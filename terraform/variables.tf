@@ -27,11 +27,6 @@ variable "bastion_enabled" {
   default     = false
 }
 
-variable "certificate_arn" {
-  description = "ALB の HTTPS リスナーに付ける ACM 証明書の ARN(東京リージョン)"
-  type        = string
-}
-
 variable "collector_image" {
   description = "ADOT Collector のサイドカーのイメージ。null なら ECR のプルスルーキャッシュの collector_image_tag のタグを使う"
   type        = string
@@ -54,6 +49,11 @@ variable "db_instance_class" {
   description = "RDS のインスタンスクラス"
   type        = string
   default     = "db.t4g.micro"
+}
+
+variable "domain_name" {
+  description = "ALB に付けるドメイン名。Route 53 で登録したドメインで、同じ名前のパブリックホストゾーンがあること"
+  type        = string
 }
 
 variable "local_port" {

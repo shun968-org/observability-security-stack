@@ -302,7 +302,8 @@ terraform destroy
 | CloudWatch Logs(ECS、WAF のログ) | 取り込み $0.76/GB、保存 $0.033/GB・月 | 約 $1〜2 |
 | CloudWatch アラーム 3 つ | $0.10/アラーム・月 | $0.30 |
 | Secrets Manager(マスターパスワードのシークレット) | $0.40/シークレット・月 | $0.40 |
-| SNS、ECR、S3(state)、データ転送 | — | 1 ドル未満 |
+| ECR(API と ADOT Collector のイメージ) | 保存 $0.10/GB・月。基本スキャン(`scan_on_push`)とプルスルーキャッシュは追加料金なし | 1 GB 未満なので $0.1 未満 |
+| SNS、S3(state)、データ転送 | — | 1 ドル未満 |
 | AMP | 最初の 40M サンプルと 10 GB が無料 | $0 |
 | X-Ray | 最初の 10 万トレースが無料 | $0 |
 

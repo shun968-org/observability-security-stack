@@ -95,3 +95,8 @@ output "waf_web_acl_arn" {
   description = "ALB に付けた WAF の Web ACL の ARN"
   value       = aws_wafv2_web_acl.this.arn
 }
+
+output "web_image" {
+  description = "タスクに指定した Web のコンテナイメージ"
+  value       = local.web_image
+}

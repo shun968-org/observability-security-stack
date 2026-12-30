@@ -94,3 +94,26 @@ variable "vpc_cidr" {
   type        = string
   default     = "10.20.0.0/16"
 }
+
+variable "web_desired_count" {
+  description = "Web の ECS サービスのタスク数。2 つの AZ に 1 つずつ置く"
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.web_desired_count >= 1
+    error_message = "web_desired_count には 1 以上の値を指定する。"
+  }
+}
+
+variable "web_image" {
+  description = "Web のコンテナイメージ。null なら ECR リポジトリの web_image_tag のタグを使う"
+  type        = string
+  default     = null
+}
+
+variable "web_image_tag" {
+  description = "Web のイメージのタグ。ECR はイミュータブルなので、push のたびに新しいタグにする"
+  type        = string
+  default     = "v0.1.0"
+}

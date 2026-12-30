@@ -21,11 +21,15 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - VPC エンドポイント
   - インターフェース型 9 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SSM 3 種)を 2 AZ に置く
   - S3 のゲートウェイ型 1 つ(プライベートサブネットのルートテーブルに関連付ける)
-- セキュリティグループ 5 つとルール(ALB、タスク、DB、踏み台、VPC エンドポイント)
-- ECR リポジトリ 1 つ(API 用。タグはイミュータブル、ライフサイクルポリシー、push 時の基本スキャン)と、public.ecr.aws のプルスルーキャッシュ
+- セキュリティグループ 6 つとルール(ALB、タスク、Web、DB、踏み台、VPC エンドポイント)
+- ECR リポジトリ 2 つ(API 用と Web 用。タグはイミュータブル、ライフサイクルポリシー、push 時の基本スキャン)と、public.ecr.aws のプルスルーキャッシュ
 - ECS クラスタ、タスク定義(API と ADOT Collector のサイドカー)、サービス(2 タスク)
-- ALB とターゲットグループ、HTTPS(443)のリスナー
-  - リスナーの既定のアクションで ALB の OIDC 認証(Google に直接)を行い、認証済みのリクエストだけをタスクへ転送する
+- Web の ECS サービス(ADR-0005 の 2 つ目のサービス)
+  - タスク定義(React の SPA を配る Web と ADOT Collector のサイドカー。0.25 vCPU・0.5 GB)、サービス(2 タスク)
+  - タスクロールとタスク実行ロールは API と同じものを共有し、セキュリティグループは Web 用に分ける
+- ALB とターゲットグループ(API 用と Web 用)、HTTPS(443)のリスナー
+  - リスナーの既定のアクションで ALB の OIDC 認証(Google に直接)を行い、認証済みのリクエストだけを Web へ転送する
+  - パスが `/api/*` のときは同じ OIDC 認証を通してから API へ、それ以外(`/`)は Web へ振り分ける
   - OAuth クライアントの ID とシークレットは Secrets Manager のシークレット(`obs-sec-stack/google-oauth`)から読み、このモジュールでは作らない(手作業で作る)
 - ACM の証明書(ドメイン名、DNS 検証)、検証用の CNAME、ドメインを ALB に向けるエイリアス A レコード
 - AWS WAF の Web ACL(マネージドルール 1 つ)と ALB への関連付け、ログの CloudWatch Logs への出力
@@ -41,13 +45,14 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 
 このモジュールに含めていないものは次のとおりである。
 
-- フロントエンドの Web サービス(ADR-0005 の 2 つ目の ECS サービス)。構成図と `design.md` の「構成」は API のタスクだけを描いているため、ここでも API だけを作る。
 - アプリ用パスワードのローテーション Lambda。PostgreSQL のドライバを Lambda に同梱する必要があるため含めていない(検証 V12)。マスターパスワードは RDS が管理する。
 
 通信の流れは次のとおりである。
 
 ```text
-利用者 --(HTTPS 443)--> ALB(WAF) --(HTTP 8080)--> タスク(API + ADOT Collector) --(5432)--> RDS
+利用者 --(HTTPS 443)--> ALB(WAF)
+                           |-- /api/* --(HTTP 8080)--> タスク(API + ADOT Collector) --(5432)--> RDS
+                           |-- / ------ (HTTP 8080)--> タスク(Web + ADOT Collector)
                                                         |
                                                         +--(HTTPS 443)--> VPC エンドポイント --> X-Ray、AMP、CloudWatch Logs など
 ```
@@ -66,14 +71,15 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - `variables.tf`: タスク数、ドメイン名、Slack の ID、踏み台の有無などを定義する。
 - `network.tf`: VPC、サブネット、インターネットゲートウェイ、ルートテーブルを定義する。
 - `endpoints.tf`: インターフェース型 9 種と S3 のゲートウェイ型の VPC エンドポイントを定義する。
-- `security.tf`: 5 つのセキュリティグループと許可のルールを定義する。
-- `ecr.tf`: ECR リポジトリ、ライフサイクルポリシー、public.ecr.aws のプルスルーキャッシュを定義する。
+- `security.tf`: 6 つのセキュリティグループ(ALB、タスク、Web、DB、踏み台、VPC エンドポイント)と許可のルールを定義する。
+- `ecr.tf`: API 用の ECR リポジトリ、ライフサイクルポリシー、public.ecr.aws のプルスルーキャッシュを定義する。
 - `iam.tf`: ECS のタスク実行ロールとタスクロール、AMG のロール、踏み台のロールを定義する。
 - `database.tf`: DB サブネットグループと RDS for PostgreSQL を定義する。
-- `alb.tf`: ALB、ターゲットグループ、HTTPS のリスナー(OIDC 認証)、Google OAuth のシークレットの参照を定義する。
+- `alb.tf`: ALB、API のターゲットグループ、HTTPS のリスナー(OIDC 認証。既定は Web へ、`/api/*` は API へ振り分ける)、Google OAuth のシークレットの参照を定義する。
 - `certificate.tf`: ACM の証明書、DNS 検証用の CNAME と検証を定義する。
 - `dns.tf`: ホストゾーンの参照と、ドメインを ALB に向けるエイリアス A レコードを定義する。
-- `compute.tf`: ロググループ、ECS クラスタ、タスク定義、サービスを定義する。
+- `compute.tf`: ロググループ、ECS クラスタ、API のタスク定義とサービスを定義する。
+- `web.tf`: Web 用の ECR リポジトリとライフサイクルポリシー、Web のターゲットグループ、タスク定義(Web と ADOT Collector のサイドカー)、サービスを定義する。
 - `observability.tf`: AMP と AMG のワークスペースを定義する。
 - `waf.tf`: WAF の Web ACL、ALB への関連付け、ログ出力を定義する。
 - `sns.tf`: アラーム用と脅威検知用の SNS トピックとトピックポリシーを定義する。
@@ -100,15 +106,16 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
    - プライベート用: `10.20.10.0/24`、`10.20.11.0/24`(2 つの AZ)
 5. インターネットゲートウェイを作って VPC にアタッチし、パブリック用のルートテーブルに `0.0.0.0/0` のルートを追加する。
    プライベート用のルートテーブルにはルートを追加しない。
-6. セキュリティグループを 5 つ作る(ALB、タスク、DB、踏み台、VPC エンドポイント)。
+6. セキュリティグループを 6 つ作る(ALB、タスク、Web、DB、踏み台、VPC エンドポイント)。
    それぞれの既定のアウトバウンドを消し、次のルールを足す。
-   - ALB: インバウンド 443 を `0.0.0.0/0` から。アウトバウンド 8080 をタスクのグループへ。
+   - ALB: インバウンド 443 を `0.0.0.0/0` から。アウトバウンド 8080 をタスクと Web のグループへ。
    - タスク: インバウンド 8080 を ALB のグループから。アウトバウンド 443 を VPC エンドポイントのグループと S3 のプレフィックスリストへ、5432 を DB のグループへ。
+   - Web: インバウンド 8080 を ALB のグループから。アウトバウンド 443 を VPC エンドポイントのグループへ。
    - DB: インバウンド 5432 をタスクのグループと踏み台のグループから。
    - 踏み台: インバウンドなし。アウトバウンド 5432 を DB のグループへ、443 を VPC エンドポイントのグループへ。
-   - VPC エンドポイント: インバウンド 443 をタスクのグループと踏み台のグループから。
+   - VPC エンドポイント: インバウンド 443 をタスクと Web のグループと踏み台のグループから。
 7. VPC コンソールの「エンドポイント」で、インターフェース型を 9 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SSM 3 種)を 2 AZ に、S3 のゲートウェイ型をプライベート用ルートテーブルに関連付けて作る。
-8. ECR で API 用のリポジトリを作り、イメージを push する。ADOT Collector のイメージ用に、`ecr-public` のプルスルーキャッシュのルールを作る。
+8. ECR で API 用と Web 用のリポジトリを作り、イメージを push する。ADOT Collector のイメージ用に、`ecr-public` のプルスルーキャッシュのルールを作る。
 9. RDS で DB サブネットグループ(プライベート用サブネット 2 つ)を作り、PostgreSQL のデータベースを作る。
    インスタンスクラスは `db.t4g.micro`、パブリックアクセスは「なし」、セキュリティグループは DB 用、
    認証情報の管理は「AWS Secrets Manager で管理」を選び、CloudWatch Logs への PostgreSQL ログのエクスポートを有効にする。
@@ -117,10 +124,13 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
    - タスクロール(`AmazonPrometheusRemoteWriteAccess`、`AWSXRayDaemonWriteAccess`、DB のシークレットの取得)
    - AMG のロール(信頼されたエンティティは `grafana.amazonaws.com`。CloudWatch、X-Ray、AMP の読み取り)
    - 踏み台のロール(`AmazonSSMManagedInstanceCore`)とインスタンスプロファイル
-11. ECS でクラスタを作り、タスク定義を作る(Fargate、0.5 vCPU・1 GB)。
-    コンテナは API(ポート 8080)と ADOT Collector の 2 つで、Collector の設定は環境変数 `AOT_CONFIG_CONTENT` で渡す。
-12. ALB を作り、ターゲットグループ(HTTP 8080、`target_type = ip`)と HTTPS 443 のリスナー(手順 2 の証明書)を付ける。Route 53 でドメインのエイリアス A レコードを ALB に向ける。
-    その後、ECS のサービスを作り、プライベートサブネット 2 つ、タスクのセキュリティグループ、パブリック IP なしで動かす。
+11. ECS でクラスタを作り、タスク定義を 2 つ作る(Fargate)。
+    - API(0.5 vCPU・1 GB): コンテナは API(ポート 8080)と ADOT Collector の 2 つ。
+    - Web(0.25 vCPU・0.5 GB): コンテナは Web(ポート 8080)と ADOT Collector の 2 つ。
+    Collector の設定は環境変数 `AOT_CONFIG_CONTENT` で渡す。
+12. ALB を作り、ターゲットグループ 2 つ(API 用と Web 用。HTTP 8080、`target_type = ip`)と HTTPS 443 のリスナー(手順 2 の証明書)を付ける。
+    リスナーの既定のアクションは OIDC 認証のあと Web へ転送し、`/api/*` のルールは OIDC 認証のあと API へ転送する。Route 53 でドメインのエイリアス A レコードを ALB に向ける。
+    その後、ECS のサービスを 2 つ(API と Web)作り、どちらもプライベートサブネット 2 つ、それぞれのセキュリティグループ、パブリック IP なしで動かす。
 13. WAF で Web ACL を作り、ALB に関連付ける。ログは `aws-waf-logs-` で始まる名前のロググループへ出力する。
 14. AMP と AMG のワークスペースを作る。AMG のログインには IAM Identity Center を使う。
 15. SNS トピックを 2 つ作り、CloudWatch と EventBridge から発行できるトピックポリシーを付ける。
@@ -207,17 +217,20 @@ terraform apply
 - state のロックは `use_lockfile = true` で S3 の `<key>.tflock` を使う。DynamoDB のテーブルは要らない。
 - Route 53 で登録したドメイン(同じ名前のパブリックホストゾーンがあること)と、Slack のワークスペース・チャンネルの ID が必要である。
 - 証明書は ACM で DNS 検証で発行し、検証用の CNAME と ALB へのエイリアス A レコードも Terraform が作る。
-- `apply` のあとに API のイメージを ECR へ push する。push するまでは、ECS のタスクはイメージを取れずに止まる。
+- `apply` のあとに API と Web のイメージを ECR へ push する。push するまでは、ECS のタスクはイメージを取れずに止まる。
 
 ```bash
 aws ecr get-login-password --region ap-northeast-1 | docker login --username AWS --password-stdin "$(terraform output -raw api_image | cut -d/ -f1)"
 docker build -t "$(terraform output -raw api_image)" ../examples/otel-go
 docker push "$(terraform output -raw api_image)"
+
+docker build -t "$(terraform output -raw web_image)" ../examples/web
+docker push "$(terraform output -raw web_image)"
 ```
 
 - API の Dockerfile は `examples/otel-go/Dockerfile` にある(マルチステージで、実行用は distroless)。
 - ECR のタグはイミュータブルなので、`v0.1.0` を push したあとに同じタグでは push できない。
-  新しいイメージは `api_image_tag` を `v0.2.0` などに変えて `apply` し、そのタグで push する。
+  API の新しいイメージは `api_image_tag` を、Web の新しいイメージは `web_image_tag` を `v0.2.0` などに変えて `apply` し、そのタグで push する。
 
 ### ベースイメージと依存の更新
 
@@ -318,20 +331,20 @@ terraform apply -var multi_az=false
 - ロールは `admin`、`manager`、`operator`、`viewer` の 4 つで、1 人 1 ロールとする。
 - ユーザは複数のグループに所属できる(`users` と `user_groups` の多対多)。権限の範囲は、自分が所属するグループを基準に決める。
 - できること:
-  - `viewer`: 閲覧(`GET /orders`)
-  - `operator`: `viewer` に加えて、注文の作成(`POST /orders`)
+  - `viewer`: 閲覧(`GET /api/orders`)
+  - `operator`: `viewer` に加えて、注文の作成(`POST /api/orders`)
   - `manager`: `operator` に加えて、自分が所属するグループを共有するユーザに対して次のことができる。
-    - 共有グループのユーザの一覧(`GET /users`、共有グループのユーザのみ)
-    - `viewer` / `operator` の範囲でのロール変更(`PUT /users/{email}`)
-    - 自分も所属するグループからの除籍(`DELETE /users/{email}/groups/{group}`、対象が `viewer` / `operator` のときのみ。`admin` / `manager` と自分自身は不可)
-  - `admin`: 全ユーザの一覧・ロール変更(`admin` / `manager` の付与も可)・未登録ユーザの登録、グループへの追加(`PUT /users/{email}/groups/{group}`)、任意のグループからの除籍(`DELETE /users/{email}/groups/{group}`)、ユーザの削除(`DELETE /users/{email}`、最後の `admin` は不可)
+    - 共有グループのユーザの一覧(`GET /api/users`、共有グループのユーザのみ)
+    - `viewer` / `operator` の範囲でのロール変更(`PUT /api/users/{email}`)
+    - 自分も所属するグループからの除籍(`DELETE /api/users/{email}/groups/{group}`、対象が `viewer` / `operator` のときのみ。`admin` / `manager` と自分自身は不可)
+  - `admin`: 全ユーザの一覧・ロール変更(`admin` / `manager` の付与も可)・未登録ユーザの登録、グループへの追加(`PUT /api/users/{email}/groups/{group}`)、任意のグループからの除籍(`DELETE /api/users/{email}/groups/{group}`)、ユーザの削除(`DELETE /api/users/{email}`、最後の `admin` は不可)
 - 自分自身のロール変更と除籍は、どのロールでもできない。
 - 除籍はグループのメンバーシップを消すだけで、ユーザ自体は消さない。
 - `users` に登録のないメールアドレスでログインすると 403 になる。
 - 最初の `admin` ユーザは、`users` テーブルが空のときだけ `TF_VAR_initial_admin_email` の値で投入される(グループなし)。
 - ログアウトは `/logout` を開く。
 
-ユーザとロールを扱う API のパスは `/users` である。詳細は ADR-0010 を参照する。
+ユーザとロールを扱う API のパスは `/api/users` である。詳細は ADR-0010 を参照する。
 
 ## 確認
 
@@ -350,10 +363,10 @@ aws guardduty create-sample-findings --detector-id "$(terraform output -raw guar
   curl -sS -o /dev/null -D - --resolve "<ドメイン>:443:<ALB の IP>" "$(terraform output -raw api_url)/healthz"
   ```
 
-- `admin` でログインし、`PUT /users/{email}` で他のユーザのロールを変えられることを確かめる。`PUT /users/{email}/groups/{group}` でグループに追加でき、`DELETE /users/{email}/groups/{group}` で任意のグループから除籍できることを確かめる。
-- `manager` でログインし、共有グループの `viewer` / `operator` のロールを `PUT /users/{email}` で変えられることを確かめる。`admin` / `manager` や共有しないグループのユーザを変えようとすると 403 になる。
-- `manager` でログインし、共有グループの `viewer` を `DELETE /users/{email}/groups/{group}` で除籍できることを確かめる。`admin` / `manager`、自分自身、共有しないグループのユーザを除籍しようとすると 403 になる。
-- ロール外の操作(例: `viewer` で `POST /orders` を呼ぶ、`operator` で `GET /users` を呼ぶ)は 403 になることを確かめる。
+- `admin` でログインし、`PUT /api/users/{email}` で他のユーザのロールを変えられることを確かめる。`PUT /api/users/{email}/groups/{group}` でグループに追加でき、`DELETE /api/users/{email}/groups/{group}` で任意のグループから除籍できることを確かめる。
+- `manager` でログインし、共有グループの `viewer` / `operator` のロールを `PUT /api/users/{email}` で変えられることを確かめる。`admin` / `manager` や共有しないグループのユーザを変えようとすると 403 になる。
+- `manager` でログインし、共有グループの `viewer` を `DELETE /api/users/{email}/groups/{group}` で除籍できることを確かめる。`admin` / `manager`、自分自身、共有しないグループのユーザを除籍しようとすると 403 になる。
+- ロール外の操作(例: `viewer` で `POST /api/orders` を呼ぶ、`operator` で `GET /api/users` を呼ぶ)は 403 になることを確かめる。
 - 登録のないメールアドレスでログインすると 403 になることを確かめる。
 
 - 直接タスクへは届かない。
@@ -381,13 +394,14 @@ terraform destroy
 | 項目 | 単価 | 月額の見込み |
 | --- | --- | --- |
 | インターフェース型 VPC エンドポイント 9 種 × 2 AZ | $0.014/エンドポイント・AZ・時間 | $183.96 |
-| ECS Fargate(0.5 vCPU・1 GB × 2 タスク) | vCPU $0.05056/時間、メモリ $0.00553/GB・時間 | $44.98 |
+| ECS Fargate(API: 0.5 vCPU・1 GB × 2 タスク) | vCPU $0.05056/時間、メモリ $0.00553/GB・時間 | $44.98 |
+| ECS Fargate(Web: 0.25 vCPU・0.5 GB × 2 タスク、Collector 込み) | vCPU $0.05056/時間、メモリ $0.00553/GB・時間 | $22.49(1 タスク $11.25) |
 | RDS for PostgreSQL(`db.t4g.micro`、20 GB、シングル AZ) | インスタンス $0.025/時間、gp3 ストレージ $0.138/GB・月 | $21.01(インスタンス $18.25 + ストレージ $2.76) |
 | ALB | $0.0243/時間 | $17.74(LCU は別) |
 | AMG(Editor 1 人) | $9/人・月 | $9.00 |
 | WAF(WebACL $5、ルール 1 つ $1) | $5/WebACL、$1/ルール | $6.00(リクエストは別) |
-| GuardDuty のランタイム監視(0.5 vCPU × 2 タスク = 1 vCPU) | $2/vCPU・月(最初の 500 vCPU まで) | $2.00 |
-| 小計 | | **約 $284.7** |
+| GuardDuty のランタイム監視(API 0.5 vCPU × 2 タスク + Web 0.25 vCPU × 2 タスク = 1.5 vCPU) | $2/vCPU・月(最初の 500 vCPU まで) | $3.00 |
+| 小計 | | **約 $308.2** |
 
 ### 従量分(検証の規模での見込み)
 
@@ -399,7 +413,7 @@ terraform destroy
 | CloudWatch Logs(ECS、WAF のログ) | 取り込み $0.76/GB、保存 $0.033/GB・月 | 約 $1〜2 |
 | CloudWatch アラーム 3 つ | $0.10/アラーム・月 | $0.30 |
 | Secrets Manager(マスターパスワードのシークレット) | $0.40/シークレット・月 | $0.40(Google OAuth 用にもう 1 つ作るので $0.80) |
-| ECR(API と ADOT Collector のイメージ) | 保存 $0.10/GB・月。基本スキャン(`scan_on_push`)とプルスルーキャッシュは追加料金なし | 1 GB 未満なので $0.1 未満 |
+| ECR(API、Web と ADOT Collector のイメージ) | 保存 $0.10/GB・月。基本スキャン(`scan_on_push`)とプルスルーキャッシュは追加料金なし | 1 GB 未満なので $0.1 未満 |
 | SNS、S3(state)、データ転送 | — | 1 ドル未満 |
 | AMP | 最初の 40M サンプルと 10 GB が無料 | $0 |
 | X-Ray | 最初の 10 万トレースが無料 | $0 |
@@ -408,11 +422,11 @@ terraform destroy
 
 | 条件 | 月額の見込み |
 | --- | --- |
-| 既定(シングル AZ、踏み台なし) | **約 $290**(1 日あたり約 $9.5、1 時間あたり約 $0.40) |
-| `multi_az = true`(RDS が Multi-AZ) | 約 $310(RDS が約 $21.0 → 約 $42.0) |
+| 既定(シングル AZ、踏み台なし) | **約 $313**(1 日あたり約 $10.4、1 時間あたり約 $0.43) |
+| `multi_az = true`(RDS が Multi-AZ) | 約 $334(RDS が約 $21.0 → 約 $42.0) |
 | `bastion_enabled = true`(踏み台を出している間だけ) | 約 $5 増(1 日あたり約 $0.16) |
 
-VPC エンドポイント($184.0)と常時起動のタスク($44.98)の固定費が大半を占める。
+VPC エンドポイント($184.0)と常時起動のタスク(API $44.98、Web $22.49)の固定費が大半を占める。
 検証が終わったら `terraform destroy` で消す。踏み台は使い終わったら `bastion_enabled = false` で消す。
 
 コスト配分タグ(`Project`、`Exercise`)はまだ Activate していない。コストをタグで分けて見るために、後で設定する。

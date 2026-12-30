@@ -36,6 +36,26 @@ locals {
     "${aws_ecr_repository.api.repository_url}:${var.api_image_tag}",
   )
 
+  # Web のイメージ。ECR はタグを上書きできないので、push のたびに新しいタグにする。
+  web_image = coalesce(
+    var.web_image,
+    "${aws_ecr_repository.web.repository_url}:${var.web_image_tag}",
+  )
+
+  # ALB の OIDC 認証(Google)の設定。
+  oidc_authenticate = {
+    authorization_endpoint     = "https://accounts.google.com/o/oauth2/v2/auth"
+    client_id                  = local.google_oauth.client_id
+    client_secret              = local.google_oauth.client_secret
+    issuer                     = "https://accounts.google.com"
+    token_endpoint             = "https://oauth2.googleapis.com/token"
+    user_info_endpoint         = "https://openidconnect.googleapis.com/v1/userinfo"
+    scope                      = "openid email profile"
+    session_cookie_name        = "AWSELB_obs_sec_stack"
+    session_timeout            = 3600
+    on_unauthenticated_request = "authenticate"
+  }
+
   # ADOT Collector のイメージは public.ecr.aws にあり、NAT Gateway がないため
   # タスクから直接は取れない。プルスルーキャッシュで自分の ECR に取り込んだ先から取る。
   # タグはバージョンで固定する(latest は使わない)。

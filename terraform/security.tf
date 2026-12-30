@@ -44,6 +44,16 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_task" {
   to_port                      = 8080
 }
 
+# Web のタスクへ転送する。
+resource "aws_vpc_security_group_egress_rule" "alb_to_web" {
+  security_group_id            = aws_security_group.alb.id
+  description                  = "HTTP to the Web task"
+  referenced_security_group_id = aws_security_group.web.id
+  ip_protocol                  = "tcp"
+  from_port                    = 8080
+  to_port                      = 8080
+}
+
 # --- タスクのセキュリティグループ ---
 
 resource "aws_security_group" "task" {
@@ -96,6 +106,40 @@ resource "aws_vpc_security_group_egress_rule" "task_to_db" {
   ip_protocol                  = "tcp"
   from_port                    = 5432
   to_port                      = 5432
+}
+
+# --- Web のタスクのセキュリティグループ ---
+
+resource "aws_security_group" "web" {
+  name_prefix = "${local.name}-web-"
+  description = "ECS Fargate task (Web and ADOT Collector)"
+  vpc_id      = aws_vpc.this.id
+
+  tags = {
+    Name = "${local.name}-web"
+  }
+}
+
+# ALB からのアプリのポートだけを受ける。
+resource "aws_vpc_security_group_ingress_rule" "web_from_alb" {
+  security_group_id            = aws_security_group.web.id
+  description                  = "HTTP from the ALB"
+  referenced_security_group_id = aws_security_group.alb.id
+  ip_protocol                  = "tcp"
+  from_port                    = 8080
+  to_port                      = 8080
+}
+
+# 外へ出るのは、CloudWatch Logs などの VPC エンドポイントへの HTTPS だけである。
+# Collector がログを CloudWatch Logs のエンドポイントへ送るために使う。
+# Web のタスクは Secrets Manager や DB へは行かない。
+resource "aws_vpc_security_group_egress_rule" "web_to_endpoints" {
+  security_group_id            = aws_security_group.web.id
+  description                  = "HTTPS to the VPC endpoints"
+  referenced_security_group_id = aws_security_group.endpoints.id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
 }
 
 # --- DB のセキュリティグループ ---
@@ -177,6 +221,15 @@ resource "aws_vpc_security_group_ingress_rule" "endpoints_from_task" {
   security_group_id            = aws_security_group.endpoints.id
   description                  = "HTTPS from the API task"
   referenced_security_group_id = aws_security_group.task.id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+}
+
+resource "aws_vpc_security_group_ingress_rule" "endpoints_from_web" {
+  security_group_id            = aws_security_group.endpoints.id
+  description                  = "HTTPS from the Web task"
+  referenced_security_group_id = aws_security_group.web.id
   ip_protocol                  = "tcp"
   from_port                    = 443
   to_port                      = 443

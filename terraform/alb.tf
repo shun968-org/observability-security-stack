@@ -59,6 +59,7 @@ locals {
 
 # リスナー: HTTPS(443)だけを受ける。証明書は ACM(東京リージョン)のものを使う。
 # まず ALB が Google の OIDC 認証を行い、認証済みのリクエストだけをタスクへ転送する。
+# パスが /api/* のときは API へ、それ以外(/ を含む)は Web へ振り分ける。
 resource "aws_lb_listener" "https" {
   load_balancer_arn = aws_lb.this.arn
   port              = 443
@@ -67,25 +68,69 @@ resource "aws_lb_listener" "https" {
 
   # 未ログインなら Google のログイン画面へリダイレクトする。
   # 認証後のセッションは ALB が Cookie で持ち、1 時間(3600 秒)で切れる。
-  default_action {
-    type = "authenticate-oidc"
+  dynamic "default_action" {
+    for_each = [local.oidc_authenticate]
 
-    authenticate_oidc {
-      authorization_endpoint     = "https://accounts.google.com/o/oauth2/v2/auth"
-      client_id                  = local.google_oauth.client_id
-      client_secret              = local.google_oauth.client_secret
-      issuer                     = "https://accounts.google.com"
-      token_endpoint             = "https://oauth2.googleapis.com/token"
-      user_info_endpoint         = "https://openidconnect.googleapis.com/v1/userinfo"
-      scope                      = "openid email profile"
-      session_cookie_name        = "AWSELB_obs_sec_stack"
-      session_timeout            = 3600
-      on_unauthenticated_request = "authenticate"
+    content {
+      type = "authenticate-oidc"
+
+      authenticate_oidc {
+        authorization_endpoint     = default_action.value.authorization_endpoint
+        client_id                  = default_action.value.client_id
+        client_secret              = default_action.value.client_secret
+        issuer                     = default_action.value.issuer
+        token_endpoint             = default_action.value.token_endpoint
+        user_info_endpoint         = default_action.value.user_info_endpoint
+        scope                      = default_action.value.scope
+        session_cookie_name        = default_action.value.session_cookie_name
+        session_timeout            = default_action.value.session_timeout
+        on_unauthenticated_request = default_action.value.on_unauthenticated_request
+      }
     }
   }
 
   default_action {
     type             = "forward"
+    target_group_arn = aws_lb_target_group.web.arn
+  }
+}
+
+# パスが /api/* のリクエストは API へ振り分ける。
+# ALB はパスを書き換えないので、API は /api 配下のルートで受ける。
+# Web と同じく、まず ALB の OIDC 認証を通す。
+resource "aws_lb_listener_rule" "api" {
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 1
+
+  dynamic "action" {
+    for_each = [local.oidc_authenticate]
+
+    content {
+      type = "authenticate-oidc"
+
+      authenticate_oidc {
+        authorization_endpoint     = action.value.authorization_endpoint
+        client_id                  = action.value.client_id
+        client_secret              = action.value.client_secret
+        issuer                     = action.value.issuer
+        token_endpoint             = action.value.token_endpoint
+        user_info_endpoint         = action.value.user_info_endpoint
+        scope                      = action.value.scope
+        session_cookie_name        = action.value.session_cookie_name
+        session_timeout            = action.value.session_timeout
+        on_unauthenticated_request = action.value.on_unauthenticated_request
+      }
+    }
+  }
+
+  action {
+    type             = "forward"
     target_group_arn = aws_lb_target_group.api.arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/*"]
+    }
   }
 }

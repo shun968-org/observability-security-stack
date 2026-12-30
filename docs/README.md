@@ -11,6 +11,7 @@
 | [database.md](database.md) | DB の選定(RDS と Aurora DSQL の比較)と、DB の中身を調べる接続 |
 | [frontend.md](frontend.md) | フロントエンドの置き場所。CloudFront の地理的制限、ドメイン、内部向けの ALB |
 | [glossary/](glossary/README.md) | 辞書。使う技術の用語、導入の手順、確かめた結果 |
+| [local-development.md](local-development.md) | ローカル開発環境の手順。docker compose での起動、DB への接続、マイグレーション、シード、テスト |
 | [adr/](adr/) | 設計判断の記録(ADR)。Nygard 形式。書き方は `.claude/skills/managing-adrs/` にある |
 
 ADR は一覧を持たない。各 ADR のステータス欄を唯一の情報源とし、次で確かめる。
@@ -22,7 +23,7 @@ grep -H "^- ステータス:" docs/adr/*.md
 ## ドキュメントの置き方
 
 - リポジトリの入口は、ルートの [README.md](../README.md) である。リポジトリの説明と、フォルダの役割を書く。
-- `docs/` の直下に、構成を決めた文書を 1 テーマ 1 ファイルで置く。ファイル名は小文字のケバブケースにする。
+- `docs/` の直下に、構成を決めた文書を 1 テーマ 1 ファイルで置く。ファイル名は小文字のケバブケースにする。ローカル開発の手順は `docs/local-development.md` に置く。
 - `docs/adr/` に、決定を 1 件 1 ファイルで置く。採用済みの ADR のコンテキストと決定は書き換えない。
 - `docs/glossary/` に、用語の解説を 1 技術 1 ファイルで置く。
 - 図は、使う文書と同じ階層の `images/` に `.drawio` と `.png` を対で置く。

@@ -12,6 +12,18 @@ updates:
     schedule:
       interval: "weekly"
 
+  # Web の npm の依存(React、Vite、Vitest など)。
+  - package-ecosystem: "npm"
+    directory: "/examples/web"
+    schedule:
+      interval: "weekly"
+
+  # Web のコンテナのベースイメージ(node、nginx)。
+  - package-ecosystem: "docker"
+    directory: "/examples/web"
+    schedule:
+      interval: "weekly"
+
   # Terraform の provider(aws)。
   - package-ecosystem: "terraform"
     directory: "/terraform"

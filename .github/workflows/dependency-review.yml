@@ -1,0 +1,22 @@
+name: Dependency Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  dependency-review:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # PR が依存を追加・更新したとき、脆弱性のあるバージョンを入れていないかを確認する。
+      # public リポジトリでは無料で使える。
+      - name: Dependency Review
+        uses: actions/dependency-review-action@v5

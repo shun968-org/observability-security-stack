@@ -274,19 +274,8 @@ func (a *api) handleUpsertUser(w http.ResponseWriter, r *http.Request) {
 
 	switch caller.Role {
 	case RoleAdmin:
-		// admin から降格するときは、最後の admin を守る。
-		if found && existing.Role == RoleAdmin && body.Role != RoleAdmin {
-			n, err := a.store.CountAdmins(ctx)
-			if err != nil {
-				slog.ErrorContext(ctx, "admin の人数の取得に失敗した", "error", err)
-				http.Error(w, "サーバーエラー", http.StatusInternalServerError)
-				return
-			}
-			if n <= 1 {
-				http.Error(w, "最後の admin は降格できない", http.StatusBadRequest)
-				return
-			}
-		}
+		// admin は全ユーザのロールを変更できる。自分自身は上で 400 にしているので、
+		// 最後の admin が自分を降格することはない。
 	case RoleManager:
 		// manager は未登録のユーザを登録できない。
 		if !found {

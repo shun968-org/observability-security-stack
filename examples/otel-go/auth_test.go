@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -541,4 +542,314 @@ func TestMatchPath(t *testing.T) {
 			t.Errorf("matchPath(%q, %q) = %v, want %v", tc.pattern, tc.path, got, tc.want)
 		}
 	}
+}
+
+// failingUserStore は、指定したメソッドだけエラーを返す UserStore。500 の分岐を試すのに使う。
+type failingUserStore struct {
+	*memoryUserStore
+	getErr    error
+	getErrFor string // 空ならすべての email でエラー、値があればその email だけエラー
+	listErr   error
+	upsertErr error
+	deleteErr error
+	countErr  error
+	addErr    error
+	removeErr error
+}
+
+func (s *failingUserStore) Get(ctx context.Context, email string) (User, error) {
+	if s.getErr != nil && (s.getErrFor == "" || normalizeEmail(email) == s.getErrFor) {
+		return User{}, s.getErr
+	}
+	return s.memoryUserStore.Get(ctx, email)
+}
+
+func (s *failingUserStore) List(ctx context.Context) ([]User, error) {
+	if s.listErr != nil {
+		return nil, s.listErr
+	}
+	return s.memoryUserStore.List(ctx)
+}
+
+func (s *failingUserStore) Upsert(ctx context.Context, email string, role Role) error {
+	if s.upsertErr != nil {
+		return s.upsertErr
+	}
+	return s.memoryUserStore.Upsert(ctx, email, role)
+}
+
+func (s *failingUserStore) Delete(ctx context.Context, email string) error {
+	if s.deleteErr != nil {
+		return s.deleteErr
+	}
+	return s.memoryUserStore.Delete(ctx, email)
+}
+
+func (s *failingUserStore) CountAdmins(ctx context.Context) (int, error) {
+	if s.countErr != nil {
+		return 0, s.countErr
+	}
+	return s.memoryUserStore.CountAdmins(ctx)
+}
+
+func (s *failingUserStore) AddToGroup(ctx context.Context, email, group string) error {
+	if s.addErr != nil {
+		return s.addErr
+	}
+	return s.memoryUserStore.AddToGroup(ctx, email, group)
+}
+
+func (s *failingUserStore) RemoveFromGroup(ctx context.Context, email, group string) error {
+	if s.removeErr != nil {
+		return s.removeErr
+	}
+	return s.memoryUserStore.RemoveFromGroup(ctx, email, group)
+}
+
+// newFailingHandler は、ベースのメモリ実装に admin と viewer を入れたエラー注入用のハンドラを作る。
+func newFailingHandler(t *testing.T, configure func(s *failingUserStore)) (http.Handler, *failingUserStore) {
+	t.Helper()
+	base := newMemoryUserStore("")
+	ctx := context.Background()
+	_ = base.Upsert(ctx, "admin@example.com", RoleAdmin)
+	_ = base.Upsert(ctx, "viewer@example.com", RoleViewer)
+	_ = base.AddToGroup(ctx, "viewer@example.com", "team-a")
+	store := &failingUserStore{memoryUserStore: base}
+	if configure != nil {
+		configure(store)
+	}
+	counter, err := meter.Int64Counter("orders.created")
+	if err != nil {
+		t.Fatalf("メトリクスを作れない: %v", err)
+	}
+	return newHandler(store, counter), store
+}
+
+func TestStoreErrorsReturn500(t *testing.T) {
+	boom := errors.New("テスト用のエラー")
+
+	cases := []struct {
+		name      string
+		configure func(s *failingUserStore)
+		method    string
+		path      string
+		email     string
+		body      string
+	}{
+		{
+			name:      "認可のユーザ取得に失敗する",
+			configure: func(s *failingUserStore) { s.getErr = boom },
+			method:    http.MethodGet, path: "/orders", email: "admin@example.com",
+		},
+		{
+			name:      "一覧の取得に失敗する",
+			configure: func(s *failingUserStore) { s.listErr = boom },
+			method:    http.MethodGet, path: "/users", email: "admin@example.com",
+		},
+		{
+			name:      "対象ユーザの取得に失敗する",
+			configure: func(s *failingUserStore) { s.getErr = boom; s.getErrFor = "viewer@example.com" },
+			method:    http.MethodPut, path: "/users/viewer@example.com", email: "admin@example.com",
+			body: `{"role":"operator"}`,
+		},
+		{
+			name:      "ロールの保存に失敗する",
+			configure: func(s *failingUserStore) { s.upsertErr = boom },
+			method:    http.MethodPut, path: "/users/viewer@example.com", email: "admin@example.com",
+			body: `{"role":"operator"}`,
+		},
+		{
+			name:      "削除するユーザの取得に失敗する",
+			configure: func(s *failingUserStore) { s.getErr = boom; s.getErrFor = "viewer@example.com" },
+			method:    http.MethodDelete, path: "/users/viewer@example.com", email: "admin@example.com",
+		},
+		{
+			name:      "admin の人数の取得に失敗する",
+			configure: func(s *failingUserStore) { s.countErr = boom },
+			method:    http.MethodDelete, path: "/users/admin@example.com", email: "admin@example.com",
+		},
+		{
+			name:      "ユーザの削除に失敗する",
+			configure: func(s *failingUserStore) { s.deleteErr = boom },
+			method:    http.MethodDelete, path: "/users/viewer@example.com", email: "admin@example.com",
+		},
+		{
+			name:      "グループへの追加に失敗する",
+			configure: func(s *failingUserStore) { s.addErr = boom },
+			method:    http.MethodPut, path: "/users/viewer@example.com/groups/team-b", email: "admin@example.com",
+		},
+		{
+			name:      "グループからの除籍に失敗する",
+			configure: func(s *failingUserStore) { s.removeErr = boom },
+			method:    http.MethodDelete, path: "/users/viewer@example.com/groups/team-a", email: "admin@example.com",
+		},
+		{
+			name:      "グループ追加の対象ユーザの取得に失敗する",
+			configure: func(s *failingUserStore) { s.getErr = boom; s.getErrFor = "viewer@example.com" },
+			method:    http.MethodPut, path: "/users/viewer@example.com/groups/team-b", email: "admin@example.com",
+		},
+		{
+			name:      "グループ除籍の対象ユーザの取得に失敗する",
+			configure: func(s *failingUserStore) { s.getErr = boom; s.getErrFor = "viewer@example.com" },
+			method:    http.MethodDelete, path: "/users/viewer@example.com/groups/team-a", email: "admin@example.com",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _ := newFailingHandler(t, tc.configure)
+			rec := do(t, h, tc.method, tc.path, tc.email, tc.body)
+			if rec.Code != http.StatusInternalServerError {
+				t.Fatalf("500 のはず: got %d (%s)", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestAddToGroupUnknownUserIs404(t *testing.T) {
+	h := newTestHandler(t, map[string]Role{"admin@example.com": RoleAdmin}, nil)
+	if rec := do(t, h, http.MethodPut, "/users/nobody@example.com/groups/team-a", "admin@example.com", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("存在しないユーザのグループ追加は 404 のはず: got %d", rec.Code)
+	}
+	if rec := do(t, h, http.MethodDelete, "/users/nobody@example.com/groups/team-a", "admin@example.com", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("存在しないユーザの除籍は 404 のはず: got %d", rec.Code)
+	}
+}
+
+func TestUpsertKeepsGroupsInResponse(t *testing.T) {
+	h := newTestHandler(t, map[string]Role{
+		"admin@example.com":  RoleAdmin,
+		"viewer@example.com": RoleViewer,
+	}, map[string][]string{
+		"viewer@example.com": {"team-a"},
+	})
+	rec := do(t, h, http.MethodPut, "/users/viewer@example.com", "admin@example.com", `{"role":"operator"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ロール変更は 200 のはず: got %d", rec.Code)
+	}
+	var body userResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("JSON を解釈できない: %v", err)
+	}
+	if body.Email != "viewer@example.com" || body.Role != RoleOperator {
+		t.Fatalf("返却内容が違う: %+v", body)
+	}
+	if len(body.Groups) != 1 || body.Groups[0] != "team-a" {
+		t.Fatalf("所属グループが保たれるはず: %+v", body.Groups)
+	}
+}
+
+func TestUpsertUnknownFieldIs400(t *testing.T) {
+	h := newTestHandler(t, map[string]Role{
+		"admin@example.com":  RoleAdmin,
+		"viewer@example.com": RoleViewer,
+	}, nil)
+	rec := do(t, h, http.MethodPut, "/users/viewer@example.com", "admin@example.com", `{"role":"operator","extra":1}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("知らない項目を含む JSON は 400 のはず: got %d", rec.Code)
+	}
+}
+
+func TestOrdersListReturnsCreatedOrder(t *testing.T) {
+	h := newTestHandler(t, map[string]Role{
+		"operator@example.com": RoleOperator,
+		"viewer@example.com":   RoleViewer,
+	}, nil)
+	if rec := do(t, h, http.MethodGet, "/orders", "viewer@example.com", ""); rec.Code != http.StatusOK {
+		t.Fatalf("注文が無くても GET /orders は 200 のはず: got %d", rec.Code)
+	}
+	if rec := do(t, h, http.MethodPost, "/orders", "operator@example.com", ""); rec.Code != http.StatusCreated {
+		t.Fatalf("POST /orders は 201 のはず: got %d", rec.Code)
+	}
+	rec := do(t, h, http.MethodGet, "/orders", "viewer@example.com", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /orders は 200 のはず: got %d", rec.Code)
+	}
+	var orders []order
+	if err := json.Unmarshal(rec.Body.Bytes(), &orders); err != nil {
+		t.Fatalf("JSON を解釈できない: %v", err)
+	}
+	if len(orders) != 1 || orders[0].ID != "A-001" {
+		t.Fatalf("作成した注文が返るはず: %+v", orders)
+	}
+}
+
+func TestAdminCanDeleteSelfWhenAnotherAdminExists(t *testing.T) {
+	h := newTestHandler(t, map[string]Role{
+		"admin@example.com":  RoleAdmin,
+		"admin2@example.com": RoleAdmin,
+	}, nil)
+	if rec := do(t, h, http.MethodDelete, "/users/admin@example.com", "admin@example.com", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("別の admin がいれば自分を削除できるはず: got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := do(t, h, http.MethodGet, "/orders", "admin@example.com", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("削除した admin は未登録扱いで 403 のはず: got %d", rec.Code)
+	}
+	if rec := do(t, h, http.MethodGet, "/users", "admin2@example.com", ""); rec.Code != http.StatusOK {
+		t.Fatalf("残った admin は使えるはず: got %d", rec.Code)
+	}
+}
+
+func TestManagerWithoutGroupsSeesEmptyList(t *testing.T) {
+	h := newTestHandler(t, map[string]Role{
+		"manager@example.com": RoleManager,
+		"viewer@example.com":  RoleViewer,
+	}, nil)
+	if users := listUsers(t, h, "manager@example.com"); len(users) != 0 {
+		t.Fatalf("グループのない manager には誰も見えないはず: %+v", users)
+	}
+}
+
+func TestGroupNameBlankIs400(t *testing.T) {
+	h := newTestHandler(t, map[string]Role{
+		"admin@example.com":  RoleAdmin,
+		"viewer@example.com": RoleViewer,
+	}, map[string][]string{
+		"viewer@example.com": {"team-a"},
+	})
+	// 空白だけのグループ名は空として 400 にする。
+	if rec := do(t, h, http.MethodPut, "/users/viewer@example.com/groups/%20", "admin@example.com", ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("空白だけのグループ名での追加は 400 のはず: got %d", rec.Code)
+	}
+	if rec := do(t, h, http.MethodDelete, "/users/viewer@example.com/groups/%20", "admin@example.com", ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("空白だけのグループ名での除籍は 400 のはず: got %d", rec.Code)
+	}
+}
+
+func TestRoleLevelAndOIDCHeader(t *testing.T) {
+	// 未定義のロールは 0 で、どのロールにも足りない。
+	if Role("owner").level() != 0 {
+		t.Fatal("未定義のロールの level は 0 のはず")
+	}
+	if Role("owner").atLeast(RoleViewer) {
+		t.Fatal("未定義のロールは viewer にも足りないはず")
+	}
+
+	// パディング付きの base64url でもペイロードを読める。
+	payload := base64.URLEncoding.EncodeToString([]byte(`{"email":"User@Example.com"}`))
+	email, err := emailFromOIDCHeader("aaa." + payload + ".ccc")
+	if err != nil {
+		t.Fatalf("パディング付きでも読めるはず: %v", err)
+	}
+	if email != "user@example.com" {
+		t.Fatalf("email は小文字にそろえるはず: got %q", email)
+	}
+}
+
+func TestShowsGroupNamesInList(t *testing.T) {
+	h := newTestHandler(t, map[string]Role{
+		"admin@example.com":  RoleAdmin,
+		"viewer@example.com": RoleViewer,
+	}, map[string][]string{
+		"viewer@example.com": {"team-a", "team-b"},
+	})
+	users := listUsers(t, h, "admin@example.com")
+	for _, u := range users {
+		if u.Email == "viewer@example.com" {
+			if len(u.Groups) != 2 || u.Groups[0] != "team-a" || u.Groups[1] != "team-b" {
+				t.Fatalf("グループ名が並んで返るはず: %+v", u.Groups)
+			}
+			return
+		}
+	}
+	t.Fatal("viewer が一覧にいるはず")
 }

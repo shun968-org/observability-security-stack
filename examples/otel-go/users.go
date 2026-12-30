@@ -365,16 +365,22 @@ func openUserStore(ctx context.Context) (UserStore, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := pool.Exec(ctx, createUsersTable); err != nil {
+	store, err := initPostgresStore(ctx, pool, initialAdmin)
+	if err != nil {
 		pool.Close()
-		return nil, nil, fmt.Errorf("users テーブルの作成に失敗した: %w", err)
+		return nil, nil, err
+	}
+	return store, pool.Close, nil
+}
+
+// initPostgresStore は users と user_groups のテーブルを作り、必要なら初期 admin を入れる。
+func initPostgresStore(ctx context.Context, pool *pgxpool.Pool, initialAdmin string) (*pgUserStore, error) {
+	if _, err := pool.Exec(ctx, createUsersTable); err != nil {
+		return nil, fmt.Errorf("users テーブルの作成に失敗した: %w", err)
 	}
 	if _, err := pool.Exec(ctx, createUserGroupsTable); err != nil {
-		pool.Close()
-		return nil, nil, fmt.Errorf("user_groups テーブルの作成に失敗した: %w", err)
+		return nil, fmt.Errorf("user_groups テーブルの作成に失敗した: %w", err)
 	}
-
-	store := &pgUserStore{pool: pool}
 
 	// users が 0 件のときだけ、最初の admin を登録する(グループなし)。
 	if initialAdmin != "" {
@@ -385,12 +391,11 @@ func openUserStore(ctx context.Context) (UserStore, func(), error) {
 			 ON CONFLICT (email) DO NOTHING`,
 			initialAdmin,
 		); err != nil {
-			pool.Close()
-			return nil, nil, fmt.Errorf("初期 admin の登録に失敗した: %w", err)
+			return nil, fmt.Errorf("初期 admin の登録に失敗した: %w", err)
 		}
 	}
 
-	return store, pool.Close, nil
+	return &pgUserStore{pool: pool}, nil
 }
 
 // connectDB は Secrets Manager からマスターユーザーのシークレットを取得して pgxpool で接続する。

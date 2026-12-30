@@ -279,12 +279,19 @@ terraform apply -var multi_az=false
 
 ```bash
 terraform output
-curl -sS "https://$(terraform output -raw alb_dns_name)/"
 aws ecs describe-services --cluster obs-sec-stack --services orders-api --query 'services[0].runningCount'
 aws guardduty create-sample-findings --detector-id "$(terraform output -raw guardduty_detector_id)" --finding-types Recon:EC2/Portscan
 ```
 
-- `curl` で ALB から API の応答が返ることを確かめる。直接タスクへは届かない。
+- API の応答は、証明書に含まれるドメインで確認する。ALB の DNS 名(`*.elb.amazonaws.com`)で接続すると、証明書のドメインと一致せず TLS の検証に失敗する。パスは `/healthz` を使う。
+
+  ```bash
+  curl -sS "https://<証明書のドメイン>/healthz"
+  # ドメインの DNS をまだ ALB に向けていない場合は、名前解決だけ ALB に向ける
+  curl -sS --resolve "<証明書のドメイン>:443:<ALB の IP>" "https://<証明書のドメイン>/healthz"
+  ```
+
+- 直接タスクへは届かない。
 - ECS のサービスの `runningCount` が 2 になることを確かめる。
 - GuardDuty の見本の検知結果が Slack に届くことを確かめる。
 - AMG の URL を開き、X-Ray、AMP、CloudWatch のデータソースを追加して 1 つの画面で見えることを確かめる。

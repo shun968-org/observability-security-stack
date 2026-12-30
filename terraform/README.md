@@ -163,13 +163,18 @@ aws s3api put-bucket-policy --bucket "$STATE_BUCKET" --policy "{
 AWS の認証情報を設定したうえで、このディレクトリで実行する。
 
 ```bash
-cp terraform.tfvars.example terraform.tfvars
-# terraform.tfvars に certificate_arn、slack_team_id、slack_channel_id を入れる
+# 証明書の ARN、Slack のワークスペース ID とチャンネル ID は、コードにもリポジトリにも書かない。
+# 環境変数(またはコミットしない terraform.tfvars)で渡す。
+export TF_VAR_certificate_arn="arn:aws:acm:ap-northeast-1:<アカウント>:certificate/<ID>"
+export TF_VAR_slack_team_id="T<ワークスペース ID>"
+export TF_VAR_slack_channel_id="C<チャンネル ID>"
+
 terraform init -backend-config="bucket=${STATE_BUCKET}"
 terraform plan
 terraform apply
 ```
 
+- 値は `TF_VAR_<変数名>` の環境変数で渡す(`terraform.tfvars` に書く場合はコミットしない。`.gitignore` で除外済み)。
 - バケット名は `backend.tf` に書かず、`init` の `-backend-config` で渡す。
 - すでにローカルの `terraform.tfstate` がある場合は、`terraform init -migrate-state -backend-config="bucket=${STATE_BUCKET}"` で S3 に移す。
 - state のロックは `use_lockfile = true` で S3 の `<key>.tflock` を使う。DynamoDB のテーブルは要らない。

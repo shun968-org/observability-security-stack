@@ -1,0 +1,279 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// fakeMigrationDB は migrationDB のフェイク。適用したバージョンを記録する。
+type fakeMigrationDB struct {
+	applied      map[string]bool
+	calls        []string
+	bodies       map[string]string
+	ensureErr    error
+	appliedErr   error
+	applyErr     error
+	ensureCalls  int
+	appliedCalls int
+}
+
+func newFakeMigrationDB() *fakeMigrationDB {
+	return &fakeMigrationDB{
+		applied: map[string]bool{},
+		bodies:  map[string]string{},
+	}
+}
+
+func (f *fakeMigrationDB) EnsureSchemaMigrations(_ context.Context) error {
+	f.ensureCalls++
+	return f.ensureErr
+}
+
+func (f *fakeMigrationDB) AppliedVersions(_ context.Context) (map[string]bool, error) {
+	f.appliedCalls++
+	if f.appliedErr != nil {
+		return nil, f.appliedErr
+	}
+	out := map[string]bool{}
+	for k, v := range f.applied {
+		out[k] = v
+	}
+	return out, nil
+}
+
+func (f *fakeMigrationDB) ApplyMigration(_ context.Context, version, sql string) error {
+	f.calls = append(f.calls, version)
+	if f.applyErr != nil {
+		return f.applyErr
+	}
+	f.applied[version] = true
+	f.bodies[version] = sql
+	return nil
+}
+
+// fakeSQLExecutor は sqlExecutor のフェイク。実行した SQL を記録する。
+type fakeSQLExecutor struct {
+	queries []string
+	err     error
+}
+
+func (f *fakeSQLExecutor) Exec(_ context.Context, sql string, _ ...any) (pgconn.CommandTag, error) {
+	f.queries = append(f.queries, sql)
+	return pgconn.CommandTag{}, f.err
+}
+
+func TestApplyMigrationsRecordsAndSkipsApplied(t *testing.T) {
+	// Arrange
+	ctx := context.Background()
+	db := newFakeMigrationDB()
+
+	// Act: 1 回目は未適用のマイグレーションを適用する。
+	if err := applyMigrations(ctx, db); err != nil {
+		t.Fatalf("1 回目のマイグレーション適用に失敗した: %v", err)
+	}
+	firstCalls := append([]string(nil), db.calls...)
+
+	// Assert: 0001_init が 1 回だけ適用され、記録される。seed.sql はマイグレーションに含めない。
+	if len(firstCalls) != 1 || firstCalls[0] != "0001_init" {
+		t.Fatalf("0001_init だけが適用されるはず: got %v", firstCalls)
+	}
+	if !db.applied["0001_init"] {
+		t.Fatal("適用済みのバージョンが記録されるはず")
+	}
+	body := db.bodies["0001_init"]
+	for _, want := range []string{"schema_migrations", "CREATE TABLE IF NOT EXISTS users", "CREATE TABLE IF NOT EXISTS user_groups"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("0001_init.sql に %q が含まれるはず", want)
+		}
+	}
+	if db.ensureCalls != 1 {
+		t.Fatalf("schema_migrations の用意は 1 回のはず: got %d", db.ensureCalls)
+	}
+
+	// Act: 2 回目(再起動を想定)は適用済みなので何も適用しない。
+	if err := applyMigrations(ctx, db); err != nil {
+		t.Fatalf("2 回目のマイグレーション適用に失敗した: %v", err)
+	}
+
+	// Assert
+	if len(db.calls) != 1 {
+		t.Fatalf("適用済みのマイグレーションは二重に適用しないはず: got %v", db.calls)
+	}
+}
+
+func TestApplyMigrationsErrors(t *testing.T) {
+	boom := errors.New("テスト用のエラー")
+
+	cases := []struct {
+		name    string
+		db      *fakeMigrationDB
+		wantErr string
+	}{
+		{
+			name:    "schema_migrations の用意に失敗する",
+			db:      func() *fakeMigrationDB { d := newFakeMigrationDB(); d.ensureErr = boom; return d }(),
+			wantErr: "schema_migrations テーブルの作成に失敗した",
+		},
+		{
+			name:    "適用済みの取得に失敗する",
+			db:      func() *fakeMigrationDB { d := newFakeMigrationDB(); d.appliedErr = boom; return d }(),
+			wantErr: "適用済みのマイグレーションの取得に失敗した",
+		},
+		{
+			name:    "マイグレーションの適用に失敗する",
+			db:      func() *fakeMigrationDB { d := newFakeMigrationDB(); d.applyErr = boom; return d }(),
+			wantErr: "マイグレーション 0001_init.sql の適用に失敗した",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			err := applyMigrations(context.Background(), tc.db)
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("%q を含むエラーになるはず: got %v", tc.wantErr, err)
+			}
+		})
+	}
+}
+
+func TestApplySeedExecutesSeedSQL(t *testing.T) {
+	// Arrange
+	exec := &fakeSQLExecutor{}
+
+	// Act
+	if err := applySeed(context.Background(), exec); err != nil {
+		t.Fatalf("seed の適用に失敗した: %v", err)
+	}
+
+	// Assert
+	if len(exec.queries) != 1 {
+		t.Fatalf("seed を 1 回実行するはず: got %d", len(exec.queries))
+	}
+	sql := exec.queries[0]
+	for _, want := range []string{
+		"admin@example.com", "manager@example.com", "operator@example.com", "viewer@example.com",
+		"ON CONFLICT", "DO NOTHING",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("seed.sql に %q が含まれるはず", want)
+		}
+	}
+}
+
+func TestApplySeedError(t *testing.T) {
+	// Arrange
+	exec := &fakeSQLExecutor{err: errors.New("テスト用のエラー")}
+
+	// Act
+	err := applySeed(context.Background(), exec)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "seed の適用に失敗した") {
+		t.Fatalf("seed の適用エラーになるはず: got %v", err)
+	}
+}
+
+func TestPGApplyMigrationsRecordsAndDoesNotReapply(t *testing.T) {
+	// Arrange: テーブルを消したまっさらな DB を用意する。
+	pool := setupPGPool(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `DROP TABLE IF EXISTS user_groups, users, schema_migrations CASCADE`); err != nil {
+		t.Fatalf("テーブルを消せない: %v", err)
+	}
+	db := &pgMigrationDB{pool: pool}
+
+	// Act: 1 回目
+	if err := applyMigrations(ctx, db); err != nil {
+		t.Fatalf("1 回目のマイグレーション適用に失敗した: %v", err)
+	}
+
+	// Assert: 0001_init が記録され、テーブルができる。
+	var version string
+	if err := pool.QueryRow(ctx, `SELECT version FROM schema_migrations`).Scan(&version); err != nil {
+		t.Fatalf("schema_migrations を読めない: %v", err)
+	}
+	if version != "0001_init" {
+		t.Fatalf("0001_init が記録されるはず: got %q", version)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("schema_migrations は 1 行のはず: n=%d err=%v", n, err)
+	}
+	if _, err := pool.Exec(ctx, `SELECT count(*) FROM users`); err != nil {
+		t.Fatalf("users テーブルができるはず: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `SELECT count(*) FROM user_groups`); err != nil {
+		t.Fatalf("user_groups テーブルができるはず: %v", err)
+	}
+
+	// Act: 2 回目(再起動を想定)
+	if err := applyMigrations(ctx, db); err != nil {
+		t.Fatalf("2 回目のマイグレーション適用に失敗した: %v", err)
+	}
+
+	// Assert: 二重に記録しない。
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("再適用しても schema_migrations は 1 行のはず: n=%d err=%v", n, err)
+	}
+}
+
+func TestPGApplySeedIdempotent(t *testing.T) {
+	// Arrange
+	store, pool, _ := setupPGTest(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `TRUNCATE users CASCADE`); err != nil {
+		t.Fatalf("users を空にできない: %v", err)
+	}
+
+	// Act: 2 回適用してもエラーにならない(冪等)。
+	if err := applySeed(ctx, pool); err != nil {
+		t.Fatalf("1 回目の seed 適用に失敗した: %v", err)
+	}
+	if err := applySeed(ctx, pool); err != nil {
+		t.Fatalf("2 回目の seed 適用に失敗した: %v", err)
+	}
+
+	// Assert: 期待した 4 人とグループ所属が重複せずに入る。
+	want := map[string]struct {
+		role   Role
+		groups []string
+	}{
+		"admin@example.com":    {RoleAdmin, []string{}},
+		"manager@example.com":  {RoleManager, []string{"sales"}},
+		"operator@example.com": {RoleOperator, []string{"sales"}},
+		"viewer@example.com":   {RoleViewer, []string{"sales", "support"}},
+	}
+	for email, w := range want {
+		u, err := store.Get(ctx, email)
+		if err != nil {
+			t.Fatalf("seed のユーザ %s が入っているはず: %v", email, err)
+		}
+		if u.Role != w.role {
+			t.Fatalf("%s のロールが違う: got %s want %s", email, u.Role, w.role)
+		}
+		if len(u.Groups) != len(w.groups) {
+			t.Fatalf("%s のグループが違う: got %v want %v", email, u.Groups, w.groups)
+		}
+		for i := range w.groups {
+			if u.Groups[i] != w.groups[i] {
+				t.Fatalf("%s のグループが違う: got %v want %v", email, u.Groups, w.groups)
+			}
+		}
+	}
+	var users, groups int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&users); err != nil {
+		t.Fatalf("users を数えられない: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM user_groups`).Scan(&groups); err != nil {
+		t.Fatalf("user_groups を数えられない: %v", err)
+	}
+	if users != 4 || groups != 4 {
+		t.Fatalf("重複せず 4 人・4 所属のはず: users=%d groups=%d", users, groups)
+	}
+}

@@ -87,15 +87,17 @@ type permission struct {
 }
 
 // permissions は、ルートごとの必要ロールの表。ここにないルートは 403 にする(デフォルト拒否)。
+// API は ALB で /api/* に振り分けられる(ALB はパスを書き換えない)ので、すべて /api 配下に置く。
 // GET /healthz は ALB のヘルスチェック用なので、この表ではなく isPublic で通す。
 var permissions = []permission{
-	{http.MethodGet, "/orders", RoleViewer},
-	{http.MethodPost, "/orders", RoleOperator},
-	{http.MethodGet, "/users", RoleManager},
-	{http.MethodPut, "/users/{email}", RoleManager},
-	{http.MethodPut, "/users/{email}/groups/{group}", RoleAdmin},
-	{http.MethodDelete, "/users/{email}/groups/{group}", RoleManager},
-	{http.MethodDelete, "/users/{email}", RoleAdmin},
+	{http.MethodGet, "/api/me", RoleViewer},
+	{http.MethodGet, "/api/orders", RoleViewer},
+	{http.MethodPost, "/api/orders", RoleOperator},
+	{http.MethodGet, "/api/users", RoleManager},
+	{http.MethodPut, "/api/users/{email}", RoleManager},
+	{http.MethodPut, "/api/users/{email}/groups/{group}", RoleAdmin},
+	{http.MethodDelete, "/api/users/{email}/groups/{group}", RoleManager},
+	{http.MethodDelete, "/api/users/{email}", RoleAdmin},
 }
 
 // isPublic は、認証も認可もせずに通すルートかどうかを返す。
@@ -167,9 +169,24 @@ func emailFromOIDCHeader(header string) (string, error) {
 	return email, nil
 }
 
+// resolveEmail は、リクエストの email を決める。
+// x-amzn-oidc-data ヘッダがあればヘッダを優先する。ヘッダがなく AUTH_DEV_EMAIL が
+// 設定されていれば、ローカル開発用にその email で認証されたものとして扱う。
+// AUTH_DEV_EMAIL はローカル開発専用なので、本番の Terraform には設定しない。
+func resolveEmail(header, devEmail string) (string, error) {
+	if header != "" {
+		return emailFromOIDCHeader(header)
+	}
+	if devEmail = normalizeEmail(devEmail); devEmail != "" {
+		return devEmail, nil
+	}
+	return "", errInvalidOIDC
+}
+
 // authzMiddleware は、ALB の OIDC ヘッダから email を取り出し、UserStore でロールを引いて
 // ルートごとの必要ロールと比べる。結果は slog で出す。
-func authzMiddleware(store UserStore, next http.Handler) http.Handler {
+// devEmail は AUTH_DEV_EMAIL の値で、ヘッダがないときだけ使う(ローカル開発専用)。
+func authzMiddleware(store UserStore, devEmail string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// ヘルスチェックは認証・認可なしで通す。
 		if isPublic(r.Method, r.URL.Path) {
@@ -178,7 +195,7 @@ func authzMiddleware(store UserStore, next http.Handler) http.Handler {
 		}
 
 		ctx := r.Context()
-		email, err := emailFromOIDCHeader(r.Header.Get("x-amzn-oidc-data"))
+		email, err := resolveEmail(r.Header.Get("x-amzn-oidc-data"), devEmail)
 		if err != nil {
 			logAuthz(ctx, "", "", r, false, "unauthenticated")
 			http.Error(w, "認証されていない", http.StatusUnauthorized)

@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-29
-- 関連: [ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0005](0005-split-api-and-web-into-separate-ecs-services.md)、[architecture-decision.md](../architecture-decision.md)(フロントエンドの置き場所)
+- 関連: [ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0005](0005-split-api-and-web-into-separate-ecs-services.md)、[frontend.md](../frontend.md)(フロントエンドの置き場所)
 
 ## コンテキスト
 
@@ -49,8 +49,8 @@ CloudFront はグローバルなサービスで、世界中のエッジロケー
 - 静的ファイルを配るだけでも、コンテナイメージの更新と脆弱性対応が要る。S3 + CloudFront なら要らない手間である。
 - CloudFront のエッジキャッシュと DDoS の吸収は得られない。DDoS は ALB と Shield Standard で受け、WAF は ALB に付ける。
 - タスクの費用がかかる。Web は 0.25 vCPU、0.5 GB で月 $11.25 から(Collector 込みの試算は ADR-0005)。ALB は既存のものを使う。
-- CloudFront を使えない理由と、国内限定の要件がない場合の判断基準(S3 + CloudFront が候補になる)は、[architecture-decision.md の「フロントエンドの置き場所」](../architecture-decision.md#フロントエンドの置き場所)に書いた。
+- CloudFront を使えない理由と、国内限定の要件がない場合の判断基準(S3 + CloudFront が候補になる)は、[frontend.md の「フロントエンドの置き場所」](../frontend.md#フロントエンドの置き場所)に書いた。
 - 将来 CDN が必要になったら、国内限定の要件と両立するかを確かめて、別の ADR で決める。
-- 2026-12-29 追記:ブラウザが同じ ALB の `/` と `/api` を呼ぶので、内部向けの ALB は要らない。SSR などでタスクから API を呼ぶ場合は、プライベートサブネットのタスクからインターネット向けの ALB へは届かないため、内部向けの ALB か ECS Service Connect で経路を作る。基準は [architecture-decision.md の「内部向けの ALB を使うか」](../architecture-decision.md#内部向けの-alb-を使うか)に書いた。
+- 2026-12-29 追記:ブラウザが同じ ALB の `/` と `/api` を呼ぶので、内部向けの ALB は要らない。SSR などでタスクから API を呼ぶ場合は、プライベートサブネットのタスクからインターネット向けの ALB へは届かないため、内部向けの ALB か ECS Service Connect で経路を作る。基準は [frontend.md の「内部向けの ALB を使うか」](../frontend.md#内部向けの-alb-を使うか)に書いた。
 - 参考:[CloudFront とは(世界中のエッジロケーション)](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html)、[CloudFront の地理的制限](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/georestrictions.html)、[CloudFront で使う証明書(ACM は us-east-1)](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-ssl.html)
-- 2026-12-30 追記:地理的制限が制御するのは「誰に返すか」だけで、処理するエッジの場所は固定できないことを図解した([cloudfront-geo-restriction.drawio](../images/cloudfront-geo-restriction.drawio)、[PNG](../images/cloudfront-geo-restriction.png))。architecture-decision.md の「なぜ CloudFront では国内に限定できないか」に載せた。
+- 2026-12-30 追記:地理的制限が制御するのは「誰に返すか」だけで、処理するエッジの場所は固定できないことを図解した([cloudfront-geo-restriction.drawio](../images/cloudfront-geo-restriction.drawio)、[PNG](../images/cloudfront-geo-restriction.png))。frontend.md の「なぜ CloudFront では国内に限定できないか」に載せた。

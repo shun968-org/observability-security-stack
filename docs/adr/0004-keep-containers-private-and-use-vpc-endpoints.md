@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-29
-- 関連: [ADR-0003](0003-use-managed-services-for-observability.md)、[architecture-decision.md](../architecture-decision.md)(プライベートサブネットから送る経路、検証 V3)
+- 関連: [ADR-0003](0003-use-managed-services-for-observability.md)、[network.md](../network.md)(プライベートサブネットから送る経路)、[design.md](../design.md)(検証 V3)
 
 ## コンテキスト
 
@@ -80,9 +80,9 @@ ECR のイメージの本体は S3 から取るため、S3 のゲートウェイ
 - 使う AWS のサービスが増えるたびに、エンドポイントが要る。1 種を 2 AZ に置くと、月に約 $20.4 増える。Secrets Manager、SSM、KMS などを使うときも同じである。
 - エンドポイントには「プライベート DNS」を有効にする。アプリと Collector の設定は、各サービスの通常の名前のままで済む。
 - エンドポイントのセキュリティグループは、タスクからの HTTPS(443)だけを許可する。
-  - 2026-12-30 追記:上を正し、タスクだけでなく、ローテーションの Lambda(Secrets Manager)と踏み台(SSM)からも 443 を許可する。図と Terraform の例は [architecture-decision.md の「セキュリティグループの設定」](../architecture-decision.md#セキュリティグループの設定)にある。
+  - 2026-12-30 追記:上を正し、タスクだけでなく、ローテーションの Lambda(Secrets Manager)と踏み台(SSM)からも 443 を許可する。図と Terraform の例は [network.md の「セキュリティグループの設定」](../network.md#セキュリティグループの設定)にある。
 - タスクのセキュリティグループは、ALB からのアプリのポートだけを受け付ける。Collector の受け口(4317、4318)は、同じタスクの中からしか使わないため、外向けに開けない。
-  - 2026-12-29 追記:正しい設定と誤った設定の Terraform の例、置き場所との組み合わせで何が起きるかを、[architecture-decision.md の「セキュリティグループの設定」](../architecture-decision.md#セキュリティグループの設定)に書いた。
+  - 2026-12-29 追記:正しい設定と誤った設定の Terraform の例、置き場所との組み合わせで何が起きるかを、[network.md の「セキュリティグループの設定」](../network.md#セキュリティグループの設定)に書いた。
 - GuardDuty のランタイム監視は、AWS の説明では、エージェントの自動管理を有効にすると専用の VPC エンドポイントを自動で作る。構築のときに確かめる。
 - 検証で 1 つの AZ だけに置く場合、エンドポイントの固定費は半分(月約 $51.1)になる。本番は 2 つの AZ に置く。
 - 単価は 2026-12-14 発行の価格表の値である。構築の前に、もう一度確かめる。

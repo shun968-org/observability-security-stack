@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-29
-- 関連: [architecture-decision.md](../architecture-decision.md)(判断の基準 1、検証 V1)
+- 関連: [design.md](../design.md)(判断の基準 1、検証 V1)
 
 ## コンテキスト
 

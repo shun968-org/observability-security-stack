@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-29
-- 関連: [ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0008](0008-use-rds-for-postgresql-in-private-subnets.md)、[architecture-decision.md](../architecture-decision.md)(DB の中身を調べるときの接続、検証 V13)
+- 関連: [ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0008](0008-use-rds-for-postgresql-in-private-subnets.md)、[database.md](../database.md)(DB の中身を調べるときの接続)、[design.md](../design.md)(検証 V13)
 
 ## コンテキスト
 
@@ -16,7 +16,7 @@ DB はプライベートサブネットにあり、インターネットから�
 
 手段を選ぶときは、出力や記録がどこに保存されるかを先に確かめる。
 ECS Fargate のタスクの標準出力が CloudWatch Logs に書かれることを見落とし、一時的な ECS タスクの結果を CloudWatch Logs で見る案を最初に選んでいた。
-この順で確かめることを、[architecture-decision.md の「譲れない条件」](../architecture-decision.md#譲れない条件)に書いた。
+この順で確かめることを、[design.md の「譲れない条件」](../design.md#譲れない条件)に書いた。
 
 ### 検討した選択肢
 

@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-29
-- 関連: [ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0007](0007-use-ecs-fargate-instead-of-lambda.md)、[ADR-0009](0009-investigate-database-via-ssm-port-forwarding.md)、[architecture-decision.md](../architecture-decision.md)(データベース、プライベートサブネットから送る経路、セキュリティグループ、検証 V11、V12)
+- 関連: [ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0007](0007-use-ecs-fargate-instead-of-lambda.md)、[ADR-0009](0009-investigate-database-via-ssm-port-forwarding.md)、[database.md](../database.md)(データベース)、[network.md](../network.md)(プライベートサブネットから送る経路、セキュリティグループ)、[design.md](../design.md)(検証 V11、V12)
 
 ## コンテキスト
 
@@ -58,5 +58,5 @@ Secrets Manager のシークレットの料金は 1 つ月 $0.40 で、微々た
 - DB のスパンには SQL の文が入る。個人情報を含む値は属性に残さないようにする。
 - 検証項目 V11 で、DB のスパン、RDS のメトリクス、RDS のログが AMG で見えることを確かめる。V12 で、パスワードをローテーションした後も接続できることを確かめる。Secrets Manager のエンドポイント、ローテーションの Lambda、`otelsql` の計装は未検証である。
 - 2026-12-30 追記:DB の中身を調べる踏み台(SSM Session Manager のポート転送)のために、SSM のエンドポイント 3 種も足した(ADR-0009)。固定費はインターフェース型 9 種 × 2 AZ で月約 $184.0、NAT Gateway との差は月約 $86.1、損益分岐は月約 1.7 TB になる。
-- 2026-12-30 追記:Aurora DSQL を選ばない理由は、[architecture-decision.md の「データベースに RDS を使う理由(Aurora DSQL にしない理由)」](../architecture-decision.md#データベースに-rds-を使う理由aurora-dsql-にしない理由)に書いた。PrivateLink のエンドポイントが 2 種要り、認証は IAM トークンのみ(CloudTrail に残らない)、セキュリティグループを持たず、Multi-AZ の選択肢がない。エンドポイント込みの費用は月約 $48.9 で、RDS の月約 $41.4 より高い。
+- 2026-12-30 追記:Aurora DSQL を選ばない理由は、[database.md の「データベースに RDS を使う理由(Aurora DSQL にしない理由)」](../database.md#データベースに-rds-を使う理由aurora-dsql-にしない理由)に書いた。PrivateLink のエンドポイントが 2 種要り、認証は IAM トークンのみ(CloudTrail に残らない)、セキュリティグループを持たず、Multi-AZ の選択肢がない。エンドポイント込みの費用は月約 $48.9 で、RDS の月約 $41.4 より高い。
 - 参考:[Amazon RDS の料金(PostgreSQL)](https://aws.amazon.com/rds/postgresql/pricing/)、[AWS Secrets Manager の料金](https://aws.amazon.com/secrets-manager/pricing/)、[Secrets Manager のローテーション](https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets.html)、[ローテーションのテンプレート](https://docs.aws.amazon.com/secretsmanager/latest/userguide/reference_available-rotation-templates.html)、[RDS のマスターユーザーのパスワードを Secrets Manager で管理する](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-secrets-manager.html)、[PostgreSQL のログを CloudWatch Logs に出力する](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_LogAccess.Concepts.PostgreSQL.html)、[Multi-AZ](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html)、[otelsql](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/database/sql/otelsql)

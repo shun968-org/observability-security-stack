@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-29
-- 関連: [ADR-0001](0001-use-opentelemetry-for-instrumentation.md)、[ADR-0003](0003-use-managed-services-for-observability.md)、[ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0006](0006-serve-frontend-from-ecs-without-cloudfront.md)、[architecture-decision.md](../architecture-decision.md)(実行基盤、判断の基準)
+- 関連: [ADR-0001](0001-use-opentelemetry-for-instrumentation.md)、[ADR-0003](0003-use-managed-services-for-observability.md)、[ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0006](0006-serve-frontend-from-ecs-without-cloudfront.md)、[design.md](../design.md)(実行基盤、判断の基準)
 
 ## コンテキスト
 

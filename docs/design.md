@@ -109,11 +109,7 @@ Lambda を選ぶ理由は、VPC が要らないことと、使わないときの
 | ECS + ALB(メイン) | 外す | 計算資源の管理と常時の費用がかかる |
 | CloudFront を使わず Function URL を直接公開 | 外す | CORS が要る。WAF も入口ごとに付けることになる |
 
-- Function URL は `AuthType` を `AWS_IAM` にし、CloudFront の OAC で署名する。直接呼ぶと 403 になる。
-- **POST と PUT の制約:** OAC を Lambda の Function URL に使うと、POST と PUT では、クライアントが本文の SHA-256 を `x-amz-content-sha256` ヘッダに付ける必要がある。フロントエンドで計算して付ける。付けたくない場合は、API Gateway の HTTP API をオリジンにする(東京で $1.29/100 万リクエスト)。検証 R2 で確かめる。
-- WAF は CloudFront に付ける。
-- 証明書は ACM を us-east-1 に置く(CloudFront 用)。
-- ドメインは CloudFront の 1 つのホスト名で `/` と `/api/*` を分けるので、フロントエンドと API は同じオリジンになり、CORS は要らない。
+OAC の付け方、POST と PUT の `x-amz-content-sha256` の制約、WAF と証明書(ACM は us-east-1)の置き場所、CORS が要らない理由は、[ADR-0002](adr/0002-serve-frontend-from-s3-and-cloudfront.md) の「決定」にある。
 
 ### データベース(Aurora DSQL)
 
@@ -128,17 +124,14 @@ Lambda を選ぶ理由は、VPC が要らないことと、使わないときの
 | アクセスの制御 | セキュリティグループを持たない。IAM とスキーマの GRANT | セキュリティグループとサブネットグループ |
 | 可用性 | 3 つの AZ に分散する構成が標準 | Multi-AZ を選ぶ |
 
-- 接続には公式の Go 向けコネクタ(`github.com/awslabs/aurora-dsql-connectors/go/pgx`)を使う。`pgxpool` のプールを作り、接続を開くたびにトークンを生成し、最大寿命を 55 分に設定してくれる。
-- トークンの生成は手元の署名で、料金も CloudTrail の記録もない。`dsql:DbConnect` の権限を実行ロールに付ける。
-- 接続は TLS が必須(`sslmode=require` 以上)。
-- DB の中身を調べるときは、手元からパブリックエンドポイントへ psql で接続し、トークンを発行する。本番データを扱うなら、結果をログや Slack に残さない決まりはメインの構成と同じく守る。
+- 接続プールの持ち方(モジュールスコープ、最大接続数 1〜3、最大寿命 55 分、公式の Go 向けコネクタ)と、DB の中身を調べるときの手順は、[ADR-0001](adr/0001-use-lambda-and-dsql.md) の「結果」にある。
+- 実行ロールに `dsql:DbConnect` の権限を付ける。接続は TLS が必須(`sslmode=require` 以上)。
 - 20 GB のストレージで、DPU が無料枠に収まるなら月 $7.60(19 GB × $0.40)である。
 
 ### 計測と収集(OpenTelemetry、ADOT の Lambda レイヤー)
 
 アプリは OpenTelemetry SDK で計測し、ADOT の Lambda レイヤーに OTLP で送る(ADR-0003)。
-レイヤーは呼び出しごとに Collector を動かし、`awsxray`、`prometheusremotewrite`(SigV4 の署名付き)、CloudWatch Logs へ振り分ける。
-アプリは送り先を知らないままで、Collector の設定で送り先を替えられる(基準 1)。
+レイヤーが呼び出しごとに動いて X-Ray、AMP、CloudWatch Logs へ振り分けること、Collector の設定の渡し方は、[ADR-0003](adr/0003-send-lambda-telemetry-with-adot-layer.md) の「決定」にある。
 
 | 候補 | 判定 | 理由 |
 | --- | --- | --- |
@@ -153,9 +146,9 @@ Lambda からはパブリックエンドポイント経由で送るので、VPC 
 
 | 候補 | 判定 | 理由 |
 | --- | --- | --- |
-| AWS X-Ray | 採用 | マネージド。10 万トレースの保存が無料 |
-| Amazon Managed Service for Prometheus | 採用 | PromQL で集計できる。最初の 40M サンプルと 10 GB の保存が無料 |
-| Amazon Managed Grafana | 採用 | X-Ray、AMP、CloudWatch を 1 つの画面で見られる。Editor $9/月 |
+| AWS X-Ray | 採用 | マネージド。OpenTelemetry のトレースをそのまま受け取れる |
+| Amazon Managed Service for Prometheus | 採用 | PromQL で集計できる |
+| Amazon Managed Grafana | 採用 | X-Ray、AMP、CloudWatch を 1 つの画面で見られる |
 | CloudWatch ダッシュボードだけにする | 予備 | 構成は最も簡単になる。メインの構成と見え方が変わる |
 
 ### ログ
@@ -173,7 +166,7 @@ Lambda からはパブリックエンドポイント経由で送るので、VPC 
 | GuardDuty のランタイム監視 | 対象外 | Lambda は対象外である |
 | AWS Security Hub | 次の段階 | 検知結果を集めて評価する役割である |
 
-- Lambda Protection の料金は東京で $1.18/GB(最初の 500 GB)。30 日の無料試用がある。
+- Lambda Protection の料金と無料試用は、[ADR-0003](adr/0003-send-lambda-telemetry-with-adot-layer.md) の「結果」にある。
 - 検知結果は EventBridge のルールで拾い、SNS から Amazon Q Developer in chat applications で Slack に通知する。
 
 ## メインの構成との比較

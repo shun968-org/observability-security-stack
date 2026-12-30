@@ -6,10 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -89,6 +92,10 @@ var (
 )
 
 func main() {
+	// -seed を付けたときだけ、マイグレーションの後にローカル開発用の seed.sql を適用する。
+	seed := flag.Bool("seed", false, "ローカル開発用に seed.sql を適用する")
+	flag.Parse()
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -115,8 +122,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	// ユーザの保存先を用意する。DB_HOST が空ならメモリ実装になる。
-	store, closeStore, err := openUserStore(ctx)
+	// ユーザの保存先を用意する。DATABASE_DSN と DB_HOST が空ならメモリ実装になる。
+	store, closeStore, err := openUserStore(ctx, *seed)
 	if err != nil {
 		slog.Error("ユーザの保存先の初期化に失敗した", "error", err)
 		os.Exit(1)
@@ -142,10 +149,11 @@ func main() {
 	_ = srv.Shutdown(c)
 }
 
-// order は GET /orders で返す注文。サンプルなのでメモリ上のスライスに置く。
+// order は GET /api/orders で返す注文。サンプルなのでメモリ上のスライスに置く。
 type order struct {
 	ID        string    `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
+	Item      string    `json:"item"`
+	CreatedAt time.Time `json:"-"`
 }
 
 // api はハンドラが共有する状態。
@@ -153,27 +161,47 @@ type api struct {
 	store         UserStore
 	ordersCreated metric.Int64Counter
 
-	mu     sync.Mutex
-	orders []order
+	mu      sync.Mutex
+	orders  []order
+	nextSeq int
 }
 
-// newHandler はルートを登録し、認証・認可のミドルウェアで包んだハンドラを返す。
+// newHandler は環境変数 AUTH_DEV_EMAIL を読んでハンドラを作る。
 func newHandler(store UserStore, ordersCreated metric.Int64Counter) http.Handler {
+	return newHandlerWithDevEmail(store, ordersCreated, normalizeEmail(os.Getenv("AUTH_DEV_EMAIL")))
+}
+
+// newHandlerWithDevEmail はルートを登録し、認証・認可のミドルウェアで包んだハンドラを返す。
+// devEmail はローカル開発専用の AUTH_DEV_EMAIL の値。ヘッダがないときだけ使う。
+func newHandlerWithDevEmail(store UserStore, ordersCreated metric.Int64Counter, devEmail string) http.Handler {
 	a := &api{store: store, ordersCreated: ordersCreated}
 
 	mux := http.NewServeMux()
+	// ヘルスチェックは ALB がコンテナに直接 /healthz を叩くので、/api の外に置く。
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	mux.HandleFunc("GET /orders", a.handleListOrders)
-	mux.HandleFunc("POST /orders", a.handleCreateOrder)
-	mux.HandleFunc("GET /users", a.handleListUsers)
-	mux.HandleFunc("PUT /users/{email}", a.handleUpsertUser)
-	mux.HandleFunc("PUT /users/{email}/groups/{group}", a.handleAddToGroup)
-	mux.HandleFunc("DELETE /users/{email}/groups/{group}", a.handleRemoveFromGroup)
-	mux.HandleFunc("DELETE /users/{email}", a.handleDeleteUser)
+	mux.HandleFunc("GET /api/me", a.handleMe)
+	mux.HandleFunc("GET /api/orders", a.handleListOrders)
+	mux.HandleFunc("POST /api/orders", a.handleCreateOrder)
+	mux.HandleFunc("GET /api/users", a.handleListUsers)
+	mux.HandleFunc("PUT /api/users/{email}", a.handleUpsertUser)
+	mux.HandleFunc("PUT /api/users/{email}/groups/{group}", a.handleAddToGroup)
+	mux.HandleFunc("DELETE /api/users/{email}/groups/{group}", a.handleRemoveFromGroup)
+	mux.HandleFunc("DELETE /api/users/{email}", a.handleDeleteUser)
 
-	return authzMiddleware(store, mux)
+	return authzMiddleware(store, devEmail, mux)
+}
+
+// handleMe は認証済みのユーザの email、role、所属グループを返す。全ロールで呼べる。
+func (a *api) handleMe(w http.ResponseWriter, r *http.Request) {
+	id, _ := identityFromContext(r.Context())
+	groups := append([]string(nil), id.Groups...)
+	slices.Sort(groups)
+	if groups == nil {
+		groups = []string{}
+	}
+	writeJSON(w, http.StatusOK, userResponse{Email: id.Email, Role: id.Role, Groups: groups})
 }
 
 // handleListOrders は注文の一覧を返す。viewer 以上が必要。
@@ -184,23 +212,44 @@ func (a *api) handleListOrders(w http.ResponseWriter, r *http.Request) {
 	if orders == nil {
 		orders = []order{}
 	}
-	writeJSON(w, http.StatusOK, orders)
+	writeJSON(w, http.StatusOK, map[string]any{"orders": orders})
 }
 
 // handleCreateOrder は注文を作る。operator 以上が必要。
 func (a *api) handleCreateOrder(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if err := saveOrder(ctx, "A-001"); err != nil {
+	var body struct {
+		Item string `json:"item"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
+		http.Error(w, "リクエストの JSON を解釈できない", http.StatusBadRequest)
+		return
+	}
+	item := strings.TrimSpace(body.Item)
+	if item == "" {
+		http.Error(w, "item が空", http.StatusBadRequest)
+		return
+	}
+
+	// 連番の id はロックの中で決め、同時に来ても重複しないようにする。
+	a.mu.Lock()
+	a.nextSeq++
+	id := fmt.Sprintf("A-%03d", a.nextSeq)
+	a.mu.Unlock()
+
+	if err := saveOrder(ctx, id); err != nil {
 		http.Error(w, "保存に失敗した", http.StatusInternalServerError)
 		return
 	}
 	a.ordersCreated.Add(ctx, 1, metric.WithAttributes(attribute.String("channel", "web")))
 
 	a.mu.Lock()
-	a.orders = append(a.orders, order{ID: "A-001", CreatedAt: time.Now().UTC()})
+	a.orders = append(a.orders, order{ID: id, Item: item, CreatedAt: time.Now().UTC()})
 	a.mu.Unlock()
 
-	w.WriteHeader(http.StatusCreated)
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "item": item})
 }
 
 // userResponse はユーザ管理 API が返す形。email、role、所属グループを返す。

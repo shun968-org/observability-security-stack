@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBuildDSN(t *testing.T) {
@@ -239,14 +242,150 @@ func TestMemoryUserStore(t *testing.T) {
 }
 
 func TestOpenUserStoreRequiresSecretARNWhenHostIsSet(t *testing.T) {
+	// Arrange
+	t.Setenv("DATABASE_DSN", "")
 	t.Setenv("DB_HOST", "db.example.com")
 	t.Setenv("DB_SECRET_ARN", "")
-	_, closeStore, err := openUserStore(context.Background())
+
+	// Act
+	_, closeStore, err := openUserStore(context.Background(), false)
+
+	// Assert
 	if err == nil {
 		closeStore()
 		t.Fatal("DB_HOST があるのに DB_SECRET_ARN が無ければエラーになるはず")
 	}
 	if !strings.Contains(err.Error(), "DB_SECRET_ARN") {
 		t.Fatalf("DB_SECRET_ARN のエラーのはず: got %v", err)
+	}
+}
+
+func TestConnectWithDSNError(t *testing.T) {
+	cases := []struct {
+		name    string
+		dsn     string
+		wantErr string
+	}{
+		{
+			name:    "接続に失敗する",
+			dsn:     "postgres://postgres:postgres@127.0.0.1:1/postgres?sslmode=disable",
+			wantErr: "DB への接続に失敗した",
+		},
+		{
+			name:    "DSN が壊れている",
+			dsn:     "not-a-dsn",
+			wantErr: "DB の設定に失敗した",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			_, err := connectWithDSN(context.Background(), tc.dsn)
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("%q を含むエラーになるはず: got %v", tc.wantErr, err)
+			}
+		})
+	}
+}
+
+func TestOpenUserStoreDatabaseDSNError(t *testing.T) {
+	// Arrange: DATABASE_DSN が DB_HOST より優先されることを、DB_HOST が空でも試す。
+	t.Setenv("DATABASE_DSN", "postgres://postgres:postgres@127.0.0.1:1/postgres?sslmode=disable")
+	t.Setenv("DB_HOST", "")
+
+	// Act
+	_, _, err := openUserStore(context.Background(), false)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "DB への接続に失敗した") {
+		t.Fatalf("DATABASE_DSN で接続を試みて失敗するはず: got %v", err)
+	}
+}
+
+func TestOpenUserStoreUsesDatabaseDSN(t *testing.T) {
+	// Arrange: TEST_DATABASE_DSN があるときだけ実行する。
+	dsn := os.Getenv("TEST_DATABASE_DSN")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_DSN が設定されていないので Postgres の統合テストを飛ばす")
+	}
+	// DB_HOST は使われないポートにして、DATABASE_DSN が優先されることを確かめる。
+	t.Setenv("DATABASE_DSN", dsn)
+	t.Setenv("DB_HOST", "127.0.0.1:1")
+	t.Setenv("DB_SECRET_ARN", "")
+	t.Setenv("INITIAL_ADMIN_EMAIL", "")
+
+	// Act
+	store, closeStore, err := openUserStore(context.Background(), false)
+	if err != nil {
+		t.Fatalf("DATABASE_DSN で接続できるはず: %v", err)
+	}
+	defer closeStore()
+
+	// Assert: Postgres 実装が使われ、読み書きできる。
+	ctx := context.Background()
+	email := fmt.Sprintf("dsn-test-%d@example.com", time.Now().UnixNano())
+	t.Cleanup(func() {
+		_ = store.Delete(context.Background(), email)
+	})
+	if err := store.Upsert(ctx, email, RoleViewer); err != nil {
+		t.Fatalf("Postgres 実装に Upsert できない: %v", err)
+	}
+	u, err := store.Get(ctx, email)
+	if err != nil || u.Role != RoleViewer {
+		t.Fatalf("Postgres 実装から Get できるはず: u=%+v err=%v", u, err)
+	}
+}
+
+func TestResolveEmail(t *testing.T) {
+	cases := []struct {
+		name     string
+		header   string
+		devEmail string
+		want     string
+		wantErr  bool
+	}{
+		{
+			name:     "ヘッダがあればヘッダを使う",
+			header:   oidcHeader("Header@Example.com"),
+			devEmail: "dev@example.com",
+			want:     "header@example.com",
+		},
+		{
+			name:     "ヘッダが壊れていれば devEmail があってもエラー",
+			header:   "not-a-jwt",
+			devEmail: "dev@example.com",
+			wantErr:  true,
+		},
+		{
+			name:     "ヘッダがなく devEmail があれば devEmail を使う",
+			devEmail: "Dev@Example.com",
+			want:     "dev@example.com",
+		},
+		{
+			name:    "どちらもなければエラー",
+			wantErr: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			got, err := resolveEmail(tc.header, tc.devEmail)
+
+			// Assert
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("エラーになるはず: got %q", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("エラーにならないはず: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("email が違う: got %q want %q", got, tc.want)
+			}
+		})
 	}
 }

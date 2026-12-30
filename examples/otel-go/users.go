@@ -327,45 +327,70 @@ func (s *pgUserStore) IsMember(ctx context.Context, email, group string) (bool, 
 	return ok, err
 }
 
-// createUsersTable は users テーブルを無ければ作る。
-const createUsersTable = `CREATE TABLE IF NOT EXISTS users (
-	email TEXT PRIMARY KEY,
-	role TEXT NOT NULL CHECK (role IN ('admin','manager','operator','viewer')),
-	created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-	updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-)`
-
-// createUserGroupsTable は user_groups テーブルを無ければ作る。
-// 1 人は 0 個以上のグループに所属できる。ユーザを消すと所属も消える。
-const createUserGroupsTable = `CREATE TABLE IF NOT EXISTS user_groups (
-	email TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,
-	group_name TEXT NOT NULL,
-	PRIMARY KEY (email, group_name)
-)`
-
 // dbSecret は Secrets Manager のシークレット JSON のうち、接続に使う項目。
 type dbSecret struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 }
 
+// secretFetcher は Secrets Manager からシークレット文字列を取得する。
+// テストではフェイクに差し替えて、AWS に接続せずにエラー処理を確かめる。
+type secretFetcher interface {
+	SecretString(ctx context.Context, secretARN string) (string, error)
+}
+
+// awsSecretFetcher は secretFetcher の AWS SDK 実装。
+type awsSecretFetcher struct{}
+
+func (awsSecretFetcher) SecretString(ctx context.Context, secretARN string) (string, error) {
+	cfg, err := config.LoadDefaultConfig(ctx)
+	if err != nil {
+		return "", fmt.Errorf("AWS の設定の読み込みに失敗した: %w", err)
+	}
+	client := secretsmanager.NewFromConfig(cfg)
+	out, err := client.GetSecretValue(ctx, &secretsmanager.GetSecretValueInput{
+		SecretId: aws.String(secretARN),
+	})
+	if err != nil {
+		return "", fmt.Errorf("シークレットの取得に失敗した: %w", err)
+	}
+	if out.SecretString == nil {
+		return "", errors.New("シークレットに文字列がない")
+	}
+	return *out.SecretString, nil
+}
+
 // openUserStore は環境変数からユーザの保存先を用意する。
-// DB_HOST が空なら DB を使わずメモリ実装にフォールバックする。
+// DATABASE_DSN が設定されていれば、Secrets Manager を使わずその DSN で接続する(ローカル開発用)。
+// DATABASE_DSN が空なら DB_HOST と DB_NAME、DB_SECRET_ARN(Secrets Manager)を使う。
+// どちらも空なら DB を使わずメモリ実装にフォールバックする。
+// seed が true なら、マイグレーションの後にローカル開発用の seed.sql を適用する。
 // 戻り値の close は、終了時に接続を閉じるために呼ぶ。
-func openUserStore(ctx context.Context) (UserStore, func(), error) {
+func openUserStore(ctx context.Context, seed bool) (UserStore, func(), error) {
+	dsn := strings.TrimSpace(os.Getenv("DATABASE_DSN"))
 	host := strings.TrimSpace(os.Getenv("DB_HOST"))
 	initialAdmin := normalizeEmail(os.Getenv("INITIAL_ADMIN_EMAIL"))
 
-	if host == "" {
-		slog.Info("DB_HOST が空なのでメモリのユーザストアを使う")
+	if dsn == "" && host == "" {
+		if seed {
+			slog.Warn("メモリ実装では seed.sql を適用しない")
+		}
+		slog.Info("DATABASE_DSN と DB_HOST が空なのでメモリのユーザストアを使う")
 		return newMemoryUserStore(initialAdmin), func() {}, nil
 	}
 
-	pool, err := connectDB(ctx, host)
+	var pool *pgxpool.Pool
+	var err error
+	if dsn != "" {
+		// DATABASE_DSN は DB_HOST より優先する。
+		pool, err = connectWithDSN(ctx, dsn)
+	} else {
+		pool, err = connectDB(ctx, host)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	store, err := initPostgresStore(ctx, pool, initialAdmin)
+	store, err := initPostgresStore(ctx, pool, initialAdmin, seed)
 	if err != nil {
 		pool.Close()
 		return nil, nil, err
@@ -373,13 +398,21 @@ func openUserStore(ctx context.Context) (UserStore, func(), error) {
 	return store, pool.Close, nil
 }
 
-// initPostgresStore は users と user_groups のテーブルを作り、必要なら初期 admin を入れる。
-func initPostgresStore(ctx context.Context, pool *pgxpool.Pool, initialAdmin string) (*pgUserStore, error) {
-	if _, err := pool.Exec(ctx, createUsersTable); err != nil {
-		return nil, fmt.Errorf("users テーブルの作成に失敗した: %w", err)
+// initPostgresStore はマイグレーションを適用し、必要なら seed と初期 admin を入れる。
+func initPostgresStore(ctx context.Context, pool *pgxpool.Pool, initialAdmin string, seed bool) (*pgUserStore, error) {
+	return initPostgresStoreWith(ctx, pool, initialAdmin, seed, applySeed)
+}
+
+// initPostgresStoreWith は seed の適用処理を差し替えられるようにした initPostgresStore。
+// テストで seed の失敗を試すために分けている。
+func initPostgresStoreWith(ctx context.Context, pool *pgxpool.Pool, initialAdmin string, seed bool, seedFn func(context.Context, sqlExecutor) error) (*pgUserStore, error) {
+	if err := applyMigrations(ctx, &pgMigrationDB{pool: pool}); err != nil {
+		return nil, err
 	}
-	if _, err := pool.Exec(ctx, createUserGroupsTable); err != nil {
-		return nil, fmt.Errorf("user_groups テーブルの作成に失敗した: %w", err)
+	if seed {
+		if err := seedFn(ctx, pool); err != nil {
+			return nil, err
+		}
 	}
 
 	// users が 0 件のときだけ、最初の admin を登録する(グループなし)。
@@ -398,30 +431,40 @@ func initPostgresStore(ctx context.Context, pool *pgxpool.Pool, initialAdmin str
 	return &pgUserStore{pool: pool}, nil
 }
 
+// connectWithDSN は DSN でそのまま pgxpool に接続する。ローカル開発用に使う。
+func connectWithDSN(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return nil, fmt.Errorf("DB の設定に失敗した: %w", err)
+	}
+	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := pool.Ping(pingCtx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("DB への接続に失敗した: %w", err)
+	}
+	return pool, nil
+}
+
 // connectDB は Secrets Manager からマスターユーザーのシークレットを取得して pgxpool で接続する。
 func connectDB(ctx context.Context, host string) (*pgxpool.Pool, error) {
+	return connectDBWith(ctx, host, awsSecretFetcher{})
+}
+
+// connectDBWith は secretFetcher から取得したシークレットで pgxpool に接続する。
+func connectDBWith(ctx context.Context, host string, fetcher secretFetcher) (*pgxpool.Pool, error) {
 	secretARN := strings.TrimSpace(os.Getenv("DB_SECRET_ARN"))
 	if secretARN == "" {
 		return nil, errors.New("DB_SECRET_ARN が設定されていない")
 	}
 	dbName := strings.TrimSpace(os.Getenv("DB_NAME"))
 
-	cfg, err := config.LoadDefaultConfig(ctx)
+	secretString, err := fetcher.SecretString(ctx, secretARN)
 	if err != nil {
-		return nil, fmt.Errorf("AWS の設定の読み込みに失敗した: %w", err)
-	}
-	client := secretsmanager.NewFromConfig(cfg)
-	out, err := client.GetSecretValue(ctx, &secretsmanager.GetSecretValueInput{
-		SecretId: aws.String(secretARN),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("シークレットの取得に失敗した: %w", err)
-	}
-	if out.SecretString == nil {
-		return nil, errors.New("シークレットに文字列がない")
+		return nil, err
 	}
 	var secret dbSecret
-	if err := json.Unmarshal([]byte(*out.SecretString), &secret); err != nil {
+	if err := json.Unmarshal([]byte(secretString), &secret); err != nil {
 		return nil, fmt.Errorf("シークレットの JSON を解釈できない: %w", err)
 	}
 	if secret.Username == "" || secret.Password == "" {

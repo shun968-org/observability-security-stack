@@ -1,0 +1,57 @@
+# orders-api(OpenTelemetry のサンプル)
+
+Go の API に OpenTelemetry の SDK を組み込み、ALB の OIDC(Google)ヘッダからユーザを認証して、RDS のロールとグループで認可するサンプルです。React の SPA を別の ECS サービス(Web)で配る前提で、API のルートはすべて `/api` 配下にあります(ALB は `/` を Web、`/api/*` を API に振り分け、パスは書き換えません)。
+
+## エンドポイントと必要ロール
+
+| メソッド | パス | 必要ロール | 応答 |
+| --- | --- | --- | --- |
+| GET | `/healthz` | 認証なし | 200(ALB のヘルスチェック用) |
+| GET | `/api/me` | 認証済みの全ロール | 200 `{"email","role","groups"}`(groups は昇順、なければ `[]`) |
+| GET | `/api/orders` | viewer 以上 | 200 `{"orders":[{"id","item"}]}` |
+| POST | `/api/orders` | operator 以上 | body `{"item":"..."}`。item が空なら 400。201 `{"id","item"}` |
+| GET | `/api/users` | manager 以上 | 200 `{"users":[{"email","role","groups"}]}`(manager は共有グループのユーザのみ) |
+| PUT | `/api/users/{email}` | manager 以上 | body `{"role":"..."}`。200 `{"email","role","groups"}` |
+| PUT | `/api/users/{email}/groups/{group}` | admin | 204 |
+| DELETE | `/api/users/{email}/groups/{group}` | manager 以上 | 204 |
+| DELETE | `/api/users/{email}` | admin | 204(最後の admin は不可) |
+
+表にないルートはデフォルト拒否で 403 になります。詳しい権限ルールは [ADR-0010](../../docs/adr/0010-use-alb-oidc-with-google-and-rbac.md) を参照してください。
+
+## 環境変数
+
+| 名前 | 説明 |
+| --- | --- |
+| `DATABASE_DSN` | 設定されているときは Secrets Manager を使わず、この DSN で Postgres に接続する(ローカル開発用。`sslmode=disable` でもよい)。`DB_HOST` より優先 |
+| `AUTH_DEV_EMAIL` | ローカル開発専用。`x-amzn-oidc-data` ヘッダがないとき、この email で認証されたものとして扱う。ヘッダがあればヘッダを優先する。本番の Terraform には設定しない |
+| `DB_HOST` | RDS のホスト。`DATABASE_DSN` が空のとき使う |
+| `DB_NAME` | DB 名 |
+| `DB_SECRET_ARN` | マスターユーザーのシークレットの ARN(Secrets Manager) |
+| `INITIAL_ADMIN_EMAIL` | 初期 admin の email。`users` が空のときだけ投入する |
+
+`DATABASE_DSN` と `DB_HOST` がどちらも空なら、メモリのユーザストアで起動します。
+
+## マイグレーションと seed
+
+- `migrations/*.sql` を `embed` で埋め込み、起動時にファイル名順に適用します。適用済みのバージョンは `schema_migrations` に記録され、再起動しても二重に適用しません。
+- `migrations/seed.sql` はローカル開発用で、マイグレーションには含めません。`-seed` を付けて起動したときだけ、マイグレーションの後に適用します(`ON CONFLICT DO NOTHING` なので冪等)。
+  - `admin@example.com`(admin、グループなし)
+  - `manager@example.com`(manager、`sales`)
+  - `operator@example.com`(operator、`sales`)
+  - `viewer@example.com`(viewer、`sales`、`support`)
+
+## テスト
+
+Postgres の統合テストは `TEST_DATABASE_DSN` があるときだけ実行し、無ければ飛ばします。
+
+```sh
+docker run --rm -d --name pgtest -e POSTGRES_PASSWORD=postgres -p 55433:5432 postgres:17-alpine
+
+docker run --rm --network host -v "$PWD":/src -w /src \
+  -e TEST_DATABASE_DSN='postgres://postgres:postgres@127.0.0.1:55433/postgres?sslmode=disable' \
+  golang:1.27 sh -c 'go test -count=1 ./...'
+
+docker stop pgtest
+```
+
+ローカル開発環境の詳しい手順は [docs/local-development.md](../../docs/local-development.md) を参照してください。

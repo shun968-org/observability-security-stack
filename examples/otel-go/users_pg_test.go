@@ -12,9 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// setupPGTest は、TEST_DATABASE_DSN があれば実際の Postgres に接続してテスト用のストアを返す。
-// 無ければ統合テストを飛ばす。テストで作った行は終了時に消す。
-func setupPGTest(t *testing.T) (*pgUserStore, *pgxpool.Pool, string) {
+// setupPGPool は、TEST_DATABASE_DSN があれば実際の Postgres に接続してプールを返す。
+// 無ければ統合テストを飛ばす。
+func setupPGPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_DSN")
 	if dsn == "" {
@@ -29,11 +29,18 @@ func setupPGTest(t *testing.T) (*pgUserStore, *pgxpool.Pool, string) {
 	if err := pool.Ping(ctx); err != nil {
 		t.Fatalf("Postgres に ping できない: %v", err)
 	}
-	if _, err := pool.Exec(ctx, createUsersTable); err != nil {
-		t.Fatalf("users テーブルを作れない: %v", err)
-	}
-	if _, err := pool.Exec(ctx, createUserGroupsTable); err != nil {
-		t.Fatalf("user_groups テーブルを作れない: %v", err)
+	return pool
+}
+
+// setupPGTest は、TEST_DATABASE_DSN があれば実際の Postgres に接続してテスト用のストアを返す。
+// 無ければ統合テストを飛ばす。テストで作った行は終了時に消す。
+func setupPGTest(t *testing.T) (*pgUserStore, *pgxpool.Pool, string) {
+	t.Helper()
+	pool := setupPGPool(t)
+	ctx := context.Background()
+	// マイグレーションでテーブルを用意する(すでに適用済みなら何もしない)。
+	if err := applyMigrations(ctx, &pgMigrationDB{pool: pool}); err != nil {
+		t.Fatalf("マイグレーションを適用できない: %v", err)
 	}
 	// TEST_DATABASE_DSN はテスト専用の DB を指す前提で、毎回空にしてから始める。
 	// user_groups は ON DELETE CASCADE なので users を空にすれば所属も消える。
@@ -54,7 +61,7 @@ func TestInitPostgresStoreSeedsInitialAdmin(t *testing.T) {
 	ctx := context.Background()
 
 	// users が 0 件なら、最初の admin がグループなしで入る。
-	store, err := initPostgresStore(ctx, pool, "first@example.com")
+	store, err := initPostgresStore(ctx, pool, "first@example.com", false)
 	if err != nil {
 		t.Fatalf("初期化できない: %v", err)
 	}
@@ -70,7 +77,7 @@ func TestInitPostgresStoreSeedsInitialAdmin(t *testing.T) {
 	}
 
 	// users が 1 件以上あるときは、別の INITIAL_ADMIN_EMAIL は入らない。
-	store, err = initPostgresStore(ctx, pool, "second@example.com")
+	store, err = initPostgresStore(ctx, pool, "second@example.com", false)
 	if err != nil {
 		t.Fatalf("初期化できない: %v", err)
 	}
@@ -78,35 +85,58 @@ func TestInitPostgresStoreSeedsInitialAdmin(t *testing.T) {
 		t.Fatalf("users が空でないときは初期 admin を足さないはず: got %v", err)
 	}
 	// 空の initialAdmin でもエラーにならない。
-	if _, err := initPostgresStore(ctx, pool, ""); err != nil {
+	if _, err := initPostgresStore(ctx, pool, "", false); err != nil {
 		t.Fatalf("initialAdmin が空でも初期化できるはず: %v", err)
 	}
 }
 
-func TestInitPostgresStoreError(t *testing.T) {
+func TestInitPostgresStoreWithSeed(t *testing.T) {
 	_, pool, _ := setupPGTest(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `TRUNCATE users CASCADE`); err != nil {
+		t.Fatalf("users を空にできない: %v", err)
+	}
+
+	// seed を指定すると seed.sql が適用される。users が空でないので初期 admin は入らない。
+	store, err := initPostgresStore(ctx, pool, "first@example.com", true)
+	if err != nil {
+		t.Fatalf("初期化できない: %v", err)
+	}
+	if _, err := store.Get(ctx, "admin@example.com"); err != nil {
+		t.Fatalf("seed の admin が入っているはず: %v", err)
+	}
+	if _, err := store.Get(ctx, "first@example.com"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("seed で users が空でないので初期 admin は入らないはず: got %v", err)
+	}
+}
+
+func TestInitPostgresStoreSeedError(t *testing.T) {
+	// Arrange
+	_, pool, _ := setupPGTest(t)
+	boom := errors.New("テスト用のエラー")
+
+	// Act: seed の適用が失敗したらエラーを返す。
+	_, err := initPostgresStoreWith(context.Background(), pool, "", true, func(context.Context, sqlExecutor) error {
+		return boom
+	})
+
+	// Assert
+	if !errors.Is(err, boom) {
+		t.Fatalf("seed の適用エラーを返すはず: got %v", err)
+	}
+}
+
+func TestInitPostgresStoreError(t *testing.T) {
+	_ = setupPGPool(t)
 	dsn := os.Getenv("TEST_DATABASE_DSN")
 	closed, err := pgxpool.New(context.Background(), dsn)
 	if err != nil {
 		t.Fatalf("Postgres に接続できない: %v", err)
 	}
 	closed.Close()
-	// 閉じたプールに CREATE TABLE を実行するとエラーになる。
-	if _, err := initPostgresStore(context.Background(), closed, "first@example.com"); err == nil {
+	// 閉じたプールにマイグレーションを実行するとエラーになる。
+	if _, err := initPostgresStore(context.Background(), closed, "first@example.com", false); err == nil {
 		t.Fatal("閉じたプールではエラーになるはず")
-	}
-	_ = pool
-}
-
-func TestPGCreateTablesIdempotent(t *testing.T) {
-	_, pool, _ := setupPGTest(t)
-	ctx := context.Background()
-	// すでにテーブルがあっても CREATE TABLE IF NOT EXISTS はエラーにならない。
-	if _, err := pool.Exec(ctx, createUsersTable); err != nil {
-		t.Fatalf("2 回目の users テーブル作成で失敗した: %v", err)
-	}
-	if _, err := pool.Exec(ctx, createUserGroupsTable); err != nil {
-		t.Fatalf("2 回目の user_groups テーブル作成で失敗した: %v", err)
 	}
 }
 

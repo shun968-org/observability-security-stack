@@ -59,4 +59,5 @@ observability-security-stack-serverless は同じ部品(Lambda、DSQL)で国内�
 - 接続は実行環境ごとに 1〜3 本である。同時実行が増えると接続も増えるので、DSQL の接続数の上限と Lambda の同時実行数の上限を合わせて決める。
 - トークンは接続を開くたびに作る。15 分で切れるが、開いた接続は 1 時間まで使える。
 - DB の中身を調べるときは、手元からパブリックエンドポイントへ psql で接続し、トークンを発行する。本番データを扱うなら、結果をログに残さない決まりはメインの構成と同じく守る。
+- 2026-12-30 追記:本番データを扱うなら、結果をログに残さないことに加えて、Slack などにも貼らない決まりはメインの構成と同じく守る。
 - 参考:[Aurora DSQL の料金](https://aws.amazon.com/rds/aurora/dsql/pricing/)、[Aurora DSQL の認証トークン](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/SECTION_authentication-token.html)、[Aurora DSQL に PrivateLink で接続する](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/privatelink-managing-clusters.html)、[Aurora DSQL の接続プールの戦略(AWS のブログ)](https://aws.amazon.com/blogs/database/connection-pooling-strategies-in-amazon-aurora-dsql/)、[Aurora DSQL の Go 向けコネクタ](https://github.com/awslabs/aurora-dsql-connectors/blob/main/go/pgx/README.md)、[AWS Lambda の料金](https://aws.amazon.com/lambda/pricing/)

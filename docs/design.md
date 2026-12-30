@@ -124,10 +124,7 @@ S3 の東京リージョンの REST エンドポイントは TLS の終端も東
 | ECS + ALB(メインの構成) | 外す | 国内限定は守れるが、タスクの常時費用とコンテナの管理が戻る |
 | フロントエンドを Lambda で動かす | 外す | SSR なら候補。静的 SPA に計算資源は要らない |
 
-- バケットポリシーで静的ファイルの GET だけをパブリックに許可する。OAC は CloudFront の機能なので使えない。
-- S3 の REST エンドポイントは独自ドメインの HTTPS を持てない。ホスト名は `<バケット>.s3.ap-northeast-1.amazonaws.com` になる。
-- REST エンドポイントにインデックスドキュメントの設定がない。SPA のパスルーティングは、ビルド時に各パスへファイルを置くか、ハッシュルーティングで済ませる。
-- CORS が要る。API 側(API Gateway)で許可するオリジンを S3 のエンドポイントに制限する。
+- バケットポリシーでの公開のしかた、独自ドメインを持てないこと、SPA のパスルーティング、CORS の扱いは、[ADR-0002](adr/0002-serve-frontend-from-s3-without-cloudfront.md) の「決定」と「結果」にある。
 
 ### 入口(API Gateway の HTTP API、Cognito)
 
@@ -141,10 +138,7 @@ CloudFront が要らないので、OAC と `AuthType: AWS_IAM` による Functio
 | API Gateway の REST API | 予備 | WAF を付けられることは確実だが、HTTP API より単価が高い。R8 の結果で決める |
 | ALB(メインの構成) | 外す | ALB は VPC に置くリソースなので、VPC なしという前提が消える |
 
-- Function URL は `AuthType` を `AWS_IAM` にして直接の呼び出しを拒否するか、無効にする。
-- WAF が HTTP API に付けられるかは未確認である(検証 R8)。付けられるなら WebACL をこの API Gateway に付ける。
-- 独自ドメインを使う場合、ACM の証明書は東京リージョンに置く。CloudFront がないので us-east-1 には何も置かない。
-- CloudFront の DDoS の吸収はない。Shield Standard、API Gateway のスロットリング、GuardDuty で受ける。
+- Function URL の扱い、WAF の可否(R8)、証明書の置き場所、CloudFront がないことによる DDoS の吸収の差は、[ADR-0003](adr/0003-use-api-gateway-as-api-entry.md) の「結果」と「受け入れた不利益」にある。
 
 ### データベース(Aurora DSQL)
 
@@ -159,18 +153,15 @@ DSQL のパブリックエンドポイントは東京リージョンにあるの
 | アクセスの制御 | セキュリティグループを持たない。IAM とスキーマの GRANT | セキュリティグループとサブネットグループ |
 | 可用性 | 3 つの AZ に分散する構成が標準 | Multi-AZ を選ぶ |
 
-- 接続には公式の Go 向けコネクタ(`github.com/awslabs/aurora-dsql-connectors/go/pgx`)を使う。`pgxpool` のプールを作り、接続を開くたびにトークンを生成し、最大寿命を 55 分に設定してくれる。
-- トークンの生成は手元の署名で、料金も CloudTrail の記録もない。`dsql:DbConnect` の権限を実行ロールに付ける。
-- 接続は TLS が必須(`sslmode=require` 以上)。
-- DB の中身を調べるときは、手元からパブリックエンドポイントへ psql で接続し、トークンを発行する。本番データを扱うなら、結果をログや Slack に残さない決まりはメインの構成と同じく守る。
+- 接続プールの持ち方(モジュールスコープ、最大接続数 1〜3、最大寿命 55 分、公式の Go 向けコネクタ)と、DB の中身を調べるときの手順は、[ADR-0001](adr/0001-use-lambda-and-dsql.md) の「結果」にある。
+- 実行ロールに `dsql:DbConnect` の権限を付ける。接続は TLS が必須(`sslmode=require` 以上)。
 - 20 GB のストレージで、DPU が無料枠に収まるなら月 $7.60(19 GB × $0.40)である。
 
 ### 計測と収集(OpenTelemetry、ADOT の Lambda レイヤー)
 
 serverless の構成と同じである(ADR-0004)。
 アプリは OpenTelemetry SDK で計測し、ADOT の Lambda レイヤーに OTLP で送る。
-レイヤーは呼び出しごとに Collector を動かし、`awsxray`、`prometheusremotewrite`(SigV4 の署名付き)、CloudWatch Logs へ振り分ける。
-アプリは送り先を知らないままで、Collector の設定で送り先を替えられる(基準 1)。
+レイヤーが呼び出しごとに動いて X-Ray、AMP、CloudWatch Logs へ振り分けること、Collector の設定の渡し方は、[ADR-0004](adr/0004-send-lambda-telemetry-with-adot-layer.md) の「決定」にある。
 
 | 候補 | 判定 | 理由 |
 | --- | --- | --- |
@@ -185,9 +176,9 @@ serverless の構成と同じである(ADR-0004)。
 
 | 候補 | 判定 | 理由 |
 | --- | --- | --- |
-| AWS X-Ray | 採用 | マネージド。10 万トレースの保存が無料 |
-| Amazon Managed Service for Prometheus | 採用 | PromQL で集計できる。最初の 40M サンプルと 10 GB の保存が無料 |
-| Amazon Managed Grafana | 採用 | X-Ray、AMP、CloudWatch を 1 つの画面で見られる。Editor $9/月 |
+| AWS X-Ray | 採用 | マネージド。OpenTelemetry のトレースをそのまま受け取れる |
+| Amazon Managed Service for Prometheus | 採用 | PromQL で集計できる |
+| Amazon Managed Grafana | 採用 | X-Ray、AMP、CloudWatch を 1 つの画面で見られる |
 | CloudWatch ダッシュボードだけにする | 予備 | 構成は最も簡単になる。メインの構成と見え方が変わる |
 
 ### ログ
@@ -205,7 +196,7 @@ serverless の構成と同じである(ADR-0004)。
 | GuardDuty のランタイム監視 | 対象外 | Lambda は対象外である |
 | AWS Security Hub | 次の段階 | 検知結果を集めて評価する役割である |
 
-- Lambda Protection の料金は東京で $1.18/GB(最初の 500 GB)。30 日の無料試用がある。
+- Lambda Protection の料金と無料試用は、[ADR-0004](adr/0004-send-lambda-telemetry-with-adot-layer.md) の「結果」にある。
 - 検知結果は EventBridge のルールで拾い、SNS から Amazon Q Developer in chat applications で Slack に通知する。
 
 ## 既存の 2 つの構成との比較

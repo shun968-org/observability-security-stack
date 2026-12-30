@@ -7,13 +7,7 @@
 本番を想定し、タスクはパブリック IP を付けずにプライベートサブネットに置く。
 外への通信は VPC エンドポイントだけで行い、NAT Gateway は置かない。
 インターネットから届くのは ALB だけである。
-判断は [ADR-0004](adr/0004-keep-containers-private-and-use-vpc-endpoints.md) に記録した。
-
-| 経路 | 判定 | 理由 |
-| --- | --- | --- |
-| インターフェース型の VPC エンドポイント | 採用 | インターネットを通らず、決めた AWS のサービスにしか出られない。データの単価は NAT Gateway の約 6 分の 1 |
-| NAT Gateway | 外す | インターネットの任意の宛先へ出られ、侵入されたときに持ち出しを止める地点がない。固定費はほぼ同じで、データの単価が高い |
-| パブリックサブネットとパブリック IP | 外す | ALB と WAF を通らずにアプリと Collector へ直接届く。守りがセキュリティグループ 1 枚になる。何がまずいかは ADR-0004 に書いた |
+経路の比較と判断の理由は [ADR-0004](adr/0004-keep-containers-private-and-use-vpc-endpoints.md) に記録した。
 
 置く VPC エンドポイントは次のとおりである。
 
@@ -27,34 +21,9 @@
 | DB のパスワードの取得 | Secrets Manager(`secretsmanager`) | インターフェース型 |
 | 踏み台への接続(SSM) | SSM(`ssm`、`ssmmessages`、`ec2messages`) | インターフェース型 |
 
-ECR、S3、CloudWatch Logs のエンドポイントは、デプロイのときだけでなく、タスクが起動するたびに使う。
-
-| タスクが起動する場面 | 例 |
-| --- | --- |
-| デプロイ | 新しい版に入れ替える |
-| スケールアウト | 負荷が増えてタスクを足す |
-| 障害からの自動復旧 | ヘルスチェックに失敗したタスクを、ECS が新しいタスクに置き換える |
-| AWS の基盤の保守 | AWS が Fargate の基盤を更新するため、タスクを入れ替える |
-
-Fargate は起動のたびにイメージを取る。デプロイの後にエンドポイントを外すと、
-その後の自動復旧とスケールで新しいタスクが起動できなくなるため、常に置く。
-CloudWatch Logs に届かない場合も、ログの送り先がないためタスクは起動しない。
-
-ADOT Collector のイメージは、パブリックな ECR(`public.ecr.aws`)にある。
-NAT Gateway がないため、タスクからは直接取れない。
-ECR のプルスルーキャッシュで、自分のアカウントのプライベートな ECR に取り込み、そこから取る。
-取り込みは ECR のサービスが行うため、タスクにインターネットへの経路は要らない(構築のときに確かめる)。
-
-RDS for PostgreSQL は同じ VPC のプライベートサブネットに置くので、DB 自体へのエンドポイントは要らない(ADR-0008)。
-タスクからは、DB のセキュリティグループで 5432 だけを許可する。
-RDS のログの CloudWatch Logs へのエクスポートも AWS のサービスの中で行われ、タスクの経路は使わない。
-アプリは Secrets Manager に置いたパスワードで接続するので、Secrets Manager のエンドポイントを 1 種足す(2 AZ で月 $20.44、1 AZ で $10.22)。
-シークレットの料金は月 $0.40 で、外す理由にならない。パスワードのローテーションは Secrets Manager のローテーション(Lambda)で行う。
-マスターユーザーのパスワードは RDS が管理し、7 日ごとに自動で入れ替える。アプリは使わない。
-
-2 つの AZ に置くと、インターフェース型 9 種で固定費は月約 $184.0 になる(2026-12-14 発行の価格表による)。
-NAT Gateway を 2 つの AZ に置く場合は月約 $97.8 で、差は月約 $86.1 である。
-データの単価の差から、月約 1.7 TB を超えるとエンドポイントのほうが安くなる。
+- ECR、S3、CloudWatch Logs のエンドポイントをタスクの起動のたびに使う理由、ADOT Collector のイメージをプルスルーキャッシュで取り込む方法、固定費と損益分岐は、[ADR-0004](adr/0004-keep-containers-private-and-use-vpc-endpoints.md) の「結果」にある。
+- RDS for PostgreSQL は同じ VPC のプライベートサブネットに置くので、DB 自体へのエンドポイントは要らない(ADR-0008)。タスクからは、DB のセキュリティグループで 5432 だけを許可する。
+- Secrets Manager と SSM のエンドポイントを足した理由と費用は、ADR-0004、[ADR-0008](adr/0008-use-rds-for-postgresql-in-private-subnets.md)、[ADR-0009](adr/0009-investigate-database-via-ssm-port-forwarding.md) の「結果」にある。
 
 ## セキュリティグループの設定
 
@@ -342,5 +311,5 @@ resource "aws_ecs_service" "api" {
 - `aws_security_group` で作ると、AWS が既定で付ける「外へ全部許可」のルールを Terraform が消す。外への通信は、必要なものを明示して足す。
 - ルールは `aws_security_group` の中に書かず、`aws_vpc_security_group_ingress_rule` と `aws_vpc_security_group_egress_rule` で 1 つずつ書く。AWS provider の推奨の書き方である。
 
-- GuardDuty のランタイム監視は、AWS の説明では、エージェントの自動管理を有効にすると、GuardDuty が専用の VPC エンドポイントを自動で作る。構築のときに確かめる。
+- GuardDuty のランタイム監視のエージェントが作る VPC エンドポイントは、[ADR-0004](adr/0004-keep-containers-private-and-use-vpc-endpoints.md) の「結果」にある。
 - AMG から X-Ray、AMP、CloudWatch への問い合わせは、AWS のサービス同士の通信であり、VPC の経路は要らない。

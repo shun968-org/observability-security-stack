@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-30
-- 関連: observability-security-stack の ADR-0004、ADR-0007、ADR-0008(メインの構成)、[ADR-0002](0002-serve-frontend-from-s3-and-cloudfront.md)、[ADR-0003](0003-send-lambda-telemetry-with-adot-layer.md)、[architecture-decision.md](../architecture-decision.md)(要件が緩い構成)
+- 関連: observability-security-stack の ADR-0004、ADR-0007、ADR-0008(メインの構成)、[ADR-0002](0002-serve-frontend-from-s3-and-cloudfront.md)、[ADR-0003](0003-send-lambda-telemetry-with-adot-layer.md)、[design.md](../design.md)(要件が緩い構成)
 
 ## コンテキスト
 

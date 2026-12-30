@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-30
-- 関連: observability-security-stack の ADR-0001、ADR-0003、ADR-0007(メインの構成)、[ADR-0001](0001-use-lambda-and-dsql.md)、[architecture-decision.md](../architecture-decision.md)(要件が緩い構成)
+- 関連: observability-security-stack の ADR-0001、ADR-0003、ADR-0007(メインの構成)、[ADR-0001](0001-use-lambda-and-dsql.md)、[design.md](../design.md)(要件が緩い構成)
 
 ## コンテキスト
 

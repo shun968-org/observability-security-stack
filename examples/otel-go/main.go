@@ -4,11 +4,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -112,25 +115,19 @@ func main() {
 		os.Exit(1)
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /orders", func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		if err := saveOrder(ctx, "A-001"); err != nil {
-			http.Error(w, "保存に失敗した", http.StatusInternalServerError)
-			return
-		}
-		ordersCreated.Add(ctx, 1, metric.WithAttributes(attribute.String("channel", "web")))
-		w.WriteHeader(http.StatusCreated)
-	})
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	})
+	// ユーザの保存先を用意する。DB_HOST が空ならメモリ実装になる。
+	store, closeStore, err := openUserStore(ctx)
+	if err != nil {
+		slog.Error("ユーザの保存先の初期化に失敗した", "error", err)
+		os.Exit(1)
+	}
+	defer closeStore()
 
 	// otelhttp がリクエストごとにスパンを作り、HTTP のメトリクスも記録する。
 	// 受け取ったリクエストに traceparent ヘッダーがあれば、そのトレースの続きにする。
 	srv := &http.Server{
 		Addr:    ":8080",
-		Handler: otelhttp.NewHandler(mux, "orders-api"),
+		Handler: otelhttp.NewHandler(newHandler(store, ordersCreated), "orders-api"),
 	}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -143,6 +140,359 @@ func main() {
 	c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(c)
+}
+
+// order は GET /orders で返す注文。サンプルなのでメモリ上のスライスに置く。
+type order struct {
+	ID        string    `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// api はハンドラが共有する状態。
+type api struct {
+	store         UserStore
+	ordersCreated metric.Int64Counter
+
+	mu     sync.Mutex
+	orders []order
+}
+
+// newHandler はルートを登録し、認証・認可のミドルウェアで包んだハンドラを返す。
+func newHandler(store UserStore, ordersCreated metric.Int64Counter) http.Handler {
+	a := &api{store: store, ordersCreated: ordersCreated}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("GET /orders", a.handleListOrders)
+	mux.HandleFunc("POST /orders", a.handleCreateOrder)
+	mux.HandleFunc("GET /users", a.handleListUsers)
+	mux.HandleFunc("PUT /users/{email}", a.handleUpsertUser)
+	mux.HandleFunc("PUT /users/{email}/groups/{group}", a.handleAddToGroup)
+	mux.HandleFunc("DELETE /users/{email}/groups/{group}", a.handleRemoveFromGroup)
+	mux.HandleFunc("DELETE /users/{email}", a.handleDeleteUser)
+
+	return authzMiddleware(store, mux)
+}
+
+// handleListOrders は注文の一覧を返す。viewer 以上が必要。
+func (a *api) handleListOrders(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	orders := append([]order(nil), a.orders...)
+	a.mu.Unlock()
+	if orders == nil {
+		orders = []order{}
+	}
+	writeJSON(w, http.StatusOK, orders)
+}
+
+// handleCreateOrder は注文を作る。operator 以上が必要。
+func (a *api) handleCreateOrder(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if err := saveOrder(ctx, "A-001"); err != nil {
+		http.Error(w, "保存に失敗した", http.StatusInternalServerError)
+		return
+	}
+	a.ordersCreated.Add(ctx, 1, metric.WithAttributes(attribute.String("channel", "web")))
+
+	a.mu.Lock()
+	a.orders = append(a.orders, order{ID: "A-001", CreatedAt: time.Now().UTC()})
+	a.mu.Unlock()
+
+	w.WriteHeader(http.StatusCreated)
+}
+
+// userResponse はユーザ管理 API が返す形。email、role、所属グループを返す。
+type userResponse struct {
+	Email  string   `json:"email"`
+	Role   Role     `json:"role"`
+	Groups []string `json:"groups"`
+}
+
+// handleListUsers は users の一覧を返す。
+// admin は全ユーザ、manager は自分とグループを共有するユーザだけを返す。
+func (a *api) handleListUsers(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	caller, _ := identityFromContext(ctx)
+	users, err := a.store.List(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "ユーザの一覧の取得に失敗した", "error", err)
+		http.Error(w, "サーバーエラー", http.StatusInternalServerError)
+		return
+	}
+	out := make([]userResponse, 0, len(users))
+	for _, u := range users {
+		// manager には共有グループのあるユーザだけを見せる。
+		if caller.Role != RoleAdmin && !sharesGroup(caller.Groups, u.Groups) {
+			continue
+		}
+		out = append(out, userResponse{Email: u.Email, Role: u.Role, Groups: u.Groups})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"users": out})
+}
+
+// handleUpsertUser はユーザの登録・ロール変更をする。
+// admin は全ユーザのロールを変更でき、未登録の email は登録する。
+// manager は共有グループのある viewer / operator だけを viewer / operator に変更できる。
+func (a *api) handleUpsertUser(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	email := normalizeEmail(r.PathValue("email"))
+	if email == "" {
+		http.Error(w, "email が空", http.StatusBadRequest)
+		return
+	}
+
+	var body struct {
+		Role Role `json:"role"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
+		http.Error(w, "リクエストの JSON を解釈できない", http.StatusBadRequest)
+		return
+	}
+	if !body.Role.valid() {
+		http.Error(w, "role は admin / manager / operator / viewer のいずれか", http.StatusBadRequest)
+		return
+	}
+
+	caller, _ := identityFromContext(ctx)
+	// 自分自身のロールは誰も変更できない。
+	if email == caller.Email {
+		http.Error(w, "自分自身のロールは変更できない", http.StatusBadRequest)
+		return
+	}
+
+	existing, err := a.store.Get(ctx, email)
+	found := err == nil
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		slog.ErrorContext(ctx, "ユーザの取得に失敗した", "error", err)
+		http.Error(w, "サーバーエラー", http.StatusInternalServerError)
+		return
+	}
+
+	switch caller.Role {
+	case RoleAdmin:
+		// admin から降格するときは、最後の admin を守る。
+		if found && existing.Role == RoleAdmin && body.Role != RoleAdmin {
+			n, err := a.store.CountAdmins(ctx)
+			if err != nil {
+				slog.ErrorContext(ctx, "admin の人数の取得に失敗した", "error", err)
+				http.Error(w, "サーバーエラー", http.StatusInternalServerError)
+				return
+			}
+			if n <= 1 {
+				http.Error(w, "最後の admin は降格できない", http.StatusBadRequest)
+				return
+			}
+		}
+	case RoleManager:
+		// manager は未登録のユーザを登録できない。
+		if !found {
+			http.Error(w, "権限がない", http.StatusForbidden)
+			return
+		}
+		// 共有グループがなければ変更できない。
+		if !sharesGroup(caller.Groups, existing.Groups) {
+			http.Error(w, "権限がない", http.StatusForbidden)
+			return
+		}
+		// 変更できるのは viewer と operator だけ。admin / manager には触れない。
+		if existing.Role != RoleViewer && existing.Role != RoleOperator {
+			http.Error(w, "権限がない", http.StatusForbidden)
+			return
+		}
+		// 付与できるのも viewer と operator だけ。
+		if body.Role != RoleViewer && body.Role != RoleOperator {
+			http.Error(w, "権限がない", http.StatusForbidden)
+			return
+		}
+	default:
+		http.Error(w, "権限がない", http.StatusForbidden)
+		return
+	}
+
+	oldRole := Role("")
+	groups := []string{}
+	if found {
+		oldRole = existing.Role
+		groups = existing.Groups
+	}
+	if err := a.store.Upsert(ctx, email, body.Role); err != nil {
+		slog.ErrorContext(ctx, "ユーザの保存に失敗した", "error", err)
+		http.Error(w, "サーバーエラー", http.StatusInternalServerError)
+		return
+	}
+	slog.InfoContext(ctx, "ユーザのロールを変更した",
+		"actor_email", caller.Email,
+		"actor_role", string(caller.Role),
+		"target_email", email,
+		"old_role", string(oldRole),
+		"new_role", string(body.Role),
+	)
+	writeJSON(w, http.StatusOK, userResponse{Email: email, Role: body.Role, Groups: groups})
+}
+
+// handleAddToGroup はユーザをグループに追加する。admin のみ。
+func (a *api) handleAddToGroup(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	email := normalizeEmail(r.PathValue("email"))
+	group := strings.TrimSpace(r.PathValue("group"))
+	if email == "" || group == "" {
+		http.Error(w, "email か group が空", http.StatusBadRequest)
+		return
+	}
+
+	if _, err := a.store.Get(ctx, email); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			http.Error(w, "ユーザがいない", http.StatusNotFound)
+			return
+		}
+		slog.ErrorContext(ctx, "ユーザの取得に失敗した", "error", err)
+		http.Error(w, "サーバーエラー", http.StatusInternalServerError)
+		return
+	}
+
+	if err := a.store.AddToGroup(ctx, email, group); err != nil {
+		slog.ErrorContext(ctx, "グループへの追加に失敗した", "error", err)
+		http.Error(w, "サーバーエラー", http.StatusInternalServerError)
+		return
+	}
+
+	caller, _ := identityFromContext(ctx)
+	slog.InfoContext(ctx, "ユーザをグループに追加した",
+		"actor_email", caller.Email,
+		"actor_role", string(caller.Role),
+		"target_email", email,
+		"group", group,
+	)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleRemoveFromGroup はユーザをグループから除籍する(ユーザ自体は消さない)。
+// admin は任意のグループから、manager は自分も所属するグループから viewer / operator だけを
+// 除籍できる。自分自身は除籍できない。
+func (a *api) handleRemoveFromGroup(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	email := normalizeEmail(r.PathValue("email"))
+	group := strings.TrimSpace(r.PathValue("group"))
+	if email == "" || group == "" {
+		http.Error(w, "email か group が空", http.StatusBadRequest)
+		return
+	}
+
+	caller, _ := identityFromContext(ctx)
+	// 自分自身の除籍は誰もできない。
+	if email == caller.Email {
+		http.Error(w, "自分自身をグループから除籍することはできない", http.StatusBadRequest)
+		return
+	}
+
+	target, err := a.store.Get(ctx, email)
+	if errors.Is(err, ErrNotFound) {
+		http.Error(w, "ユーザがいない", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "ユーザの取得に失敗した", "error", err)
+		http.Error(w, "サーバーエラー", http.StatusInternalServerError)
+		return
+	}
+
+	switch caller.Role {
+	case RoleAdmin:
+		// admin は任意のグループから除籍できる。
+	case RoleManager:
+		// manager は自分も所属するグループからだけ除籍できる。
+		if !caller.hasGroup(group) {
+			http.Error(w, "権限がない", http.StatusForbidden)
+			return
+		}
+		// 除籍できるのは viewer と operator だけ。admin / manager には触れない。
+		if target.Role != RoleViewer && target.Role != RoleOperator {
+			http.Error(w, "権限がない", http.StatusForbidden)
+			return
+		}
+	default:
+		http.Error(w, "権限がない", http.StatusForbidden)
+		return
+	}
+
+	if err := a.store.RemoveFromGroup(ctx, email, group); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			http.Error(w, "グループに所属していない", http.StatusNotFound)
+			return
+		}
+		slog.ErrorContext(ctx, "グループからの除籍に失敗した", "error", err)
+		http.Error(w, "サーバーエラー", http.StatusInternalServerError)
+		return
+	}
+
+	slog.InfoContext(ctx, "ユーザをグループから除籍した",
+		"actor_email", caller.Email,
+		"actor_role", string(caller.Role),
+		"target_email", email,
+		"target_role", string(target.Role),
+		"group", group,
+	)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleDeleteUser はユーザ自体を削除する。admin のみ。最後の admin は削除できない。
+func (a *api) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	email := normalizeEmail(r.PathValue("email"))
+	if email == "" {
+		http.Error(w, "email が空", http.StatusBadRequest)
+		return
+	}
+
+	u, err := a.store.Get(ctx, email)
+	if errors.Is(err, ErrNotFound) {
+		http.Error(w, "ユーザがいない", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "ユーザの取得に失敗した", "error", err)
+		http.Error(w, "サーバーエラー", http.StatusInternalServerError)
+		return
+	}
+
+	if u.Role == RoleAdmin {
+		n, err := a.store.CountAdmins(ctx)
+		if err != nil {
+			slog.ErrorContext(ctx, "admin の人数の取得に失敗した", "error", err)
+			http.Error(w, "サーバーエラー", http.StatusInternalServerError)
+			return
+		}
+		if n <= 1 {
+			http.Error(w, "最後の admin は削除できない", http.StatusBadRequest)
+			return
+		}
+	}
+
+	if err := a.store.Delete(ctx, email); err != nil {
+		slog.ErrorContext(ctx, "ユーザの削除に失敗した", "error", err)
+		http.Error(w, "サーバーエラー", http.StatusInternalServerError)
+		return
+	}
+
+	caller, _ := identityFromContext(ctx)
+	slog.InfoContext(ctx, "ユーザを削除した",
+		"actor_email", caller.Email,
+		"actor_role", string(caller.Role),
+		"target_email", email,
+		"target_role", string(u.Role),
+	)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// writeJSON は JSON をレスポンスに書く。
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 // saveOrder は、自分で区切りたい処理を子スパンにする例。

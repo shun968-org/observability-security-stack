@@ -1,0 +1,47 @@
+# ローカル開発専用の構成。本番(terraform/)とは認証、DB 接続、監視の仕組みが違う。
+# 手順と本番との違いは docs/local-development.md にある。
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d orders"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./examples/otel-go
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # ローカル専用: Secrets Manager を使わず、この DSN で Postgres に直接接続する。
+      DATABASE_DSN: postgres://postgres:postgres@db:5432/orders?sslmode=disable
+      # ローカル専用: ALB の x-amzn-oidc-data ヘッダがないとき、この email で認証されたものとして扱う。
+      # 本番の Terraform には設定しない。
+      AUTH_DEV_EMAIL: admin@example.com
+      # ローカル専用: ADOT Collector がないので OpenTelemetry を無効にする。
+      OTEL_SDK_DISABLED: "true"
+      INITIAL_ADMIN_EMAIL: admin@example.com
+    # 起動時に seed.sql を適用する(ON CONFLICT DO NOTHING で冪等)。
+    command: ["-seed"]
+
+  web:
+    build: ./examples/web
+    ports:
+      - "3000:8080"
+    depends_on:
+      - api
+
+volumes:
+  db-data:

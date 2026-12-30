@@ -50,6 +50,7 @@
 送り元は IP アドレスではなく、相手のセキュリティグループで指定する。
 タスクが受けるのは ALB からのアプリのポートだけで、外へ出るのは VPC エンドポイントと S3 への HTTPS だけである。
 ALB は、OIDC 認証(Google)のために Google のエンドポイントへ HTTPS(443)で出る(ADR-0010)。
+Web タスク用のセキュリティグループ(`aws_security_group.web`)も置き、ALB からの 8080 だけを受けて、外へは VPC エンドポイントへの HTTPS だけを出す(ADR-0011)。
 
 ```hcl
 # ALB:インターネットから届くのはここだけ。HTTPS だけを受ける。
@@ -81,6 +82,15 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_google_oidc" {
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
+}
+
+# ALB から Web タスクへは、nginx の 8080 だけ(ADR-0011)。
+resource "aws_vpc_security_group_egress_rule" "alb_to_web" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = aws_security_group.web.id
+  ip_protocol                  = "tcp"
+  from_port                    = 8080
+  to_port                      = 8080
 }
 
 # タスク:ALB からのアプリのポートだけを受ける。送り元は IP ではなく ALB のセキュリティグループで指定する。
@@ -122,6 +132,29 @@ resource "aws_vpc_security_group_egress_rule" "task_to_db" {
   ip_protocol                  = "tcp"
   from_port                    = 5432
   to_port                      = 5432
+}
+
+# Web タスク:ALB からの 8080 だけを受ける。SPA を nginx で配る(ADR-0011)。
+resource "aws_security_group" "web" {
+  name   = "orders-web"
+  vpc_id = var.vpc_id
+}
+
+resource "aws_vpc_security_group_ingress_rule" "web_from_alb" {
+  security_group_id            = aws_security_group.web.id
+  referenced_security_group_id = aws_security_group.alb.id
+  ip_protocol                  = "tcp"
+  from_port                    = 8080
+  to_port                      = 8080
+}
+
+# Web タスクから外へは、VPC エンドポイントへの HTTPS だけ。
+resource "aws_vpc_security_group_egress_rule" "web_to_endpoints" {
+  security_group_id            = aws_security_group.web.id
+  referenced_security_group_id = aws_security_group.endpoints.id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
 }
 
 # DB:RDS for PostgreSQL。プライベートサブネットに置き、タスクからの 5432 だけを受ける。

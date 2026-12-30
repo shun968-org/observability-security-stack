@@ -14,7 +14,8 @@ ECS Fargate で動く Go の API を対象に、監視(トレース、メトリ�
 4. [docs/database.md](docs/database.md) — DB の選定と、DB の中身を調べる接続
 5. [docs/frontend.md](docs/frontend.md) — フロントエンドの置き場所
 6. [docs/glossary/](docs/glossary/README.md) — 辞書(用語、導入の手順、確かめた結果)
-7. [docs/adr/](docs/adr/) — 設計判断の記録(ADR)
+7. [docs/local-development.md](docs/local-development.md) — ローカル開発環境の手順
+8. [docs/adr/](docs/adr/) — 設計判断の記録(ADR)
 
 ドキュメントの一覧と置き方は [docs/README.md](docs/README.md) にある。
 
@@ -28,7 +29,9 @@ ECS Fargate で動く Go の API を対象に、監視(トレース、メトリ�
 | `docs/images/` | 設計書が使う図(`.drawio` と `.png`) |
 | `docs/glossary/images/` | 辞書が使う図(`.drawio` と `.png`) |
 | `terraform/` | 構成を Terraform で作るルートモジュール(README、構成図つき) |
+| `compose.yaml` | ローカル開発用の docker compose(Postgres、API、Web) |
 | `examples/otel-go/` | Go と OpenTelemetry のサンプル、Collector の設定例 |
+| `examples/web/` | React + Vite の SPA(本番は nginx のコンテナで配る) |
 | `scripts/` | スクリプト(ADR の書式チェック) |
 | `.github/` | Dependabot と SonarQube Cloud の設定 |
 | `.claude/skills/managing-adrs/` | ADR の書き方 |

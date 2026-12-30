@@ -25,6 +25,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - ECR リポジトリ 1 つ(API 用。タグはイミュータブル、ライフサイクルポリシー、push 時の基本スキャン)と、public.ecr.aws のプルスルーキャッシュ
 - ECS クラスタ、タスク定義(API と ADOT Collector のサイドカー)、サービス(2 タスク)
 - ALB とターゲットグループ、HTTPS(443)のリスナー
+- ACM の証明書(ドメイン名、DNS 検証)、検証用の CNAME、ドメインを ALB に向けるエイリアス A レコード
 - AWS WAF の Web ACL(マネージドルール 1 つ)と ALB への関連付け、ログの CloudWatch Logs への出力
 - RDS for PostgreSQL 1 台(`db.t4g.micro`、シングル AZ、非公開)
   - マスターパスワードは RDS が生成し、Secrets Manager に保管する(7 日ごとにローテーション)
@@ -60,7 +61,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - `providers.tf`: AWS provider の設定(リージョン、`default_tags`)を定義する。Chatbot 用に別名 provider(`ap-southeast-1`)も置く。
 - `main.tf`: AZ、アカウント ID、リージョン、S3 のプレフィックスリスト、AMI の data source を定義する。
 - `locals.tf`: 名前の接頭辞、AZ、VPC エンドポイントの一覧、コンテナイメージ、Collector の設定を定義する。
-- `variables.tf`: タスク数、証明書、Slack の ID、踏み台の有無などを定義する。
+- `variables.tf`: タスク数、ドメイン名、Slack の ID、踏み台の有無などを定義する。
 - `network.tf`: VPC、サブネット、インターネットゲートウェイ、ルートテーブルを定義する。
 - `endpoints.tf`: インターフェース型 9 種と S3 のゲートウェイ型の VPC エンドポイントを定義する。
 - `security.tf`: 5 つのセキュリティグループと許可のルールを定義する。
@@ -68,6 +69,8 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - `iam.tf`: ECS のタスク実行ロールとタスクロール、AMG のロール、踏み台のロールを定義する。
 - `database.tf`: DB サブネットグループと RDS for PostgreSQL を定義する。
 - `alb.tf`: ALB、ターゲットグループ、HTTPS のリスナーを定義する。
+- `certificate.tf`: ACM の証明書、DNS 検証用の CNAME と検証を定義する。
+- `dns.tf`: ホストゾーンの参照と、ドメインを ALB に向けるエイリアス A レコードを定義する。
 - `compute.tf`: ロググループ、ECS クラスタ、タスク定義、サービスを定義する。
 - `observability.tf`: AMP と AMG のワークスペースを定義する。
 - `waf.tf`: WAF の Web ACL、ALB への関連付け、ログ出力を定義する。
@@ -87,43 +90,44 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 
 同じものをコンソールで作る場合の手順である。リージョンは「東京」にする。
 
-1. ACM で ALB 用の証明書を取得し、ARN を控える(ドメイン名が必要)。
-2. VPC コンソールで VPC を作る(CIDR は `10.20.0.0/16`、DNS 解決と DNS ホスト名を有効)。
-3. サブネットを 4 つ作る。
+1. Route 53 でドメインを登録する(例: `example.link`)。登録すると、同じ名前のパブリックホストゾーンが自動作成される。
+2. ACM でドメインの証明書をリクエストし(DNS 検証)、ホストゾーンに検証用の CNAME を登録して発行する。
+3. VPC コンソールで VPC を作る(CIDR は `10.20.0.0/16`、DNS 解決と DNS ホスト名を有効)。
+4. サブネットを 4 つ作る。
    - パブリック用: `10.20.0.0/24`、`10.20.1.0/24`(2 つの AZ)
    - プライベート用: `10.20.10.0/24`、`10.20.11.0/24`(2 つの AZ)
-4. インターネットゲートウェイを作って VPC にアタッチし、パブリック用のルートテーブルに `0.0.0.0/0` のルートを追加する。
+5. インターネットゲートウェイを作って VPC にアタッチし、パブリック用のルートテーブルに `0.0.0.0/0` のルートを追加する。
    プライベート用のルートテーブルにはルートを追加しない。
-5. セキュリティグループを 5 つ作る(ALB、タスク、DB、踏み台、VPC エンドポイント)。
+6. セキュリティグループを 5 つ作る(ALB、タスク、DB、踏み台、VPC エンドポイント)。
    それぞれの既定のアウトバウンドを消し、次のルールを足す。
    - ALB: インバウンド 443 を `0.0.0.0/0` から。アウトバウンド 8080 をタスクのグループへ。
    - タスク: インバウンド 8080 を ALB のグループから。アウトバウンド 443 を VPC エンドポイントのグループと S3 のプレフィックスリストへ、5432 を DB のグループへ。
    - DB: インバウンド 5432 をタスクのグループと踏み台のグループから。
    - 踏み台: インバウンドなし。アウトバウンド 5432 を DB のグループへ、443 を VPC エンドポイントのグループへ。
    - VPC エンドポイント: インバウンド 443 をタスクのグループと踏み台のグループから。
-6. VPC コンソールの「エンドポイント」で、インターフェース型を 9 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SSM 3 種)を 2 AZ に、S3 のゲートウェイ型をプライベート用ルートテーブルに関連付けて作る。
-7. ECR で API 用のリポジトリを作り、イメージを push する。ADOT Collector のイメージ用に、`ecr-public` のプルスルーキャッシュのルールを作る。
-8. RDS で DB サブネットグループ(プライベート用サブネット 2 つ)を作り、PostgreSQL のデータベースを作る。
+7. VPC コンソールの「エンドポイント」で、インターフェース型を 9 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SSM 3 種)を 2 AZ に、S3 のゲートウェイ型をプライベート用ルートテーブルに関連付けて作る。
+8. ECR で API 用のリポジトリを作り、イメージを push する。ADOT Collector のイメージ用に、`ecr-public` のプルスルーキャッシュのルールを作る。
+9. RDS で DB サブネットグループ(プライベート用サブネット 2 つ)を作り、PostgreSQL のデータベースを作る。
    インスタンスクラスは `db.t4g.micro`、パブリックアクセスは「なし」、セキュリティグループは DB 用、
    認証情報の管理は「AWS Secrets Manager で管理」を選び、CloudWatch Logs への PostgreSQL ログのエクスポートを有効にする。
-9. IAM でロールを 4 つ作る。
+10. IAM でロールを 4 つ作る。
    - ECS のタスク実行ロール(`AmazonECSTaskExecutionRolePolicy`)
    - タスクロール(`AmazonPrometheusRemoteWriteAccess`、`AWSXRayDaemonWriteAccess`、DB のシークレットの取得)
    - AMG のロール(信頼されたエンティティは `grafana.amazonaws.com`。CloudWatch、X-Ray、AMP の読み取り)
    - 踏み台のロール(`AmazonSSMManagedInstanceCore`)とインスタンスプロファイル
-10. ECS でクラスタを作り、タスク定義を作る(Fargate、0.5 vCPU・1 GB)。
+11. ECS でクラスタを作り、タスク定義を作る(Fargate、0.5 vCPU・1 GB)。
     コンテナは API(ポート 8080)と ADOT Collector の 2 つで、Collector の設定は環境変数 `AOT_CONFIG_CONTENT` で渡す。
-11. ALB を作り、ターゲットグループ(HTTP 8080、`target_type = ip`)と HTTPS 443 のリスナーを付ける。
+12. ALB を作り、ターゲットグループ(HTTP 8080、`target_type = ip`)と HTTPS 443 のリスナー(手順 2 の証明書)を付ける。Route 53 でドメインのエイリアス A レコードを ALB に向ける。
     その後、ECS のサービスを作り、プライベートサブネット 2 つ、タスクのセキュリティグループ、パブリック IP なしで動かす。
-12. WAF で Web ACL を作り、ALB に関連付ける。ログは `aws-waf-logs-` で始まる名前のロググループへ出力する。
-13. AMP と AMG のワークスペースを作る。AMG のログインには IAM Identity Center を使う。
-14. SNS トピックを 2 つ作り、CloudWatch と EventBridge から発行できるトピックポリシーを付ける。
+13. WAF で Web ACL を作り、ALB に関連付ける。ログは `aws-waf-logs-` で始まる名前のロググループへ出力する。
+14. AMP と AMG のワークスペースを作る。AMG のログインには IAM Identity Center を使う。
+15. SNS トピックを 2 つ作り、CloudWatch と EventBridge から発行できるトピックポリシーを付ける。
     Amazon Q Developer in chat applications で Slack チャンネルを設定し、2 つのトピックを購読させる。
     - このサービスはグローバルで、コンソールは US East (Ohio)(`us-east-2`)、API のエンドポイントは `us-east-2`、`us-west-2`、`eu-west-1`、`ap-southeast-1` にしかない。東京にはない。
     - 先にコンソール(`us-east-2`)で「Configure new client」から Slack ワークスペースを認可しておく(この操作はコンソール専用)。Terraform は `ap-southeast-1` の別名 provider でチャンネル設定を作る。
     - 東京の SNS トピックは、別リージョンのチャンネル設定から購読できる。
-15. CloudWatch アラーム 3 つ(ALB の 5xx、ECS の CPU、RDS の CPU)を作り、アラーム用トピックに通知する。
-16. GuardDuty を有効にし、ランタイム監視の ECS on Fargate のエージェントの管理を有効にする。
+16. CloudWatch アラーム 3 つ(ALB の 5xx、ECS の CPU、RDS の CPU)を作り、アラーム用トピックに通知する。
+17. GuardDuty を有効にし、ランタイム監視の ECS on Fargate のエージェントの管理を有効にする。
     EventBridge のルール(`source = aws.guardduty`)を作り、脅威検知用トピックへ渡す。
 
 ## Terraform での実行手順
@@ -163,9 +167,9 @@ aws s3api put-bucket-policy --bucket "$STATE_BUCKET" --policy "{
 AWS の認証情報を設定したうえで、このディレクトリで実行する。
 
 ```bash
-# 証明書の ARN、Slack のワークスペース ID とチャンネル ID は、コードにもリポジトリにも書かない。
+# ドメイン名、Slack のワークスペース ID とチャンネル ID は、コードにもリポジトリにも書かない。
 # 環境変数(またはコミットしない terraform.tfvars)で渡す。
-export TF_VAR_certificate_arn="arn:aws:acm:ap-northeast-1:<アカウント>:certificate/<ID>"
+export TF_VAR_domain_name="example.link"
 export TF_VAR_slack_team_id="T<ワークスペース ID>"
 export TF_VAR_slack_channel_id="C<チャンネル ID>"
 
@@ -178,7 +182,8 @@ terraform apply
 - バケット名は `backend.tf` に書かず、`init` の `-backend-config` で渡す。
 - すでにローカルの `terraform.tfstate` がある場合は、`terraform init -migrate-state -backend-config="bucket=${STATE_BUCKET}"` で S3 に移す。
 - state のロックは `use_lockfile = true` で S3 の `<key>.tflock` を使う。DynamoDB のテーブルは要らない。
-- 証明書(ACM、東京)と Slack のワークスペース・チャンネルの ID が必要である。
+- Route 53 で登録したドメイン(同じ名前のパブリックホストゾーンがあること)と、Slack のワークスペース・チャンネルの ID が必要である。
+- 証明書は ACM で DNS 検証で発行し、検証用の CNAME と ALB へのエイリアス A レコードも Terraform が作る。
 - `apply` のあとに API のイメージを ECR へ push する。push するまでは、ECS のタスクはイメージを取れずに止まる。
 
 ```bash
@@ -291,12 +296,12 @@ aws ecs describe-services --cluster obs-sec-stack --services orders-api --query 
 aws guardduty create-sample-findings --detector-id "$(terraform output -raw guardduty_detector_id)" --finding-types Recon:EC2/Portscan
 ```
 
-- API の応答は、証明書に含まれるドメインで確認する。ALB の DNS 名(`*.elb.amazonaws.com`)で接続すると、証明書のドメインと一致せず TLS の検証に失敗する。パスは `/healthz` を使う。
+- API の応答は、ALB に付けたドメイン(`terraform output -raw api_url`)で確認する。ALB の DNS 名(`*.elb.amazonaws.com`)で接続すると、証明書のドメインと一致せず TLS の検証に失敗する。パスは `/healthz` を使う。
 
   ```bash
-  curl -sS "https://<証明書のドメイン>/healthz"
+  curl -sS "$(terraform output -raw api_url)/healthz"
   # ドメインの DNS をまだ ALB に向けていない場合は、名前解決だけ ALB に向ける
-  curl -sS --resolve "<証明書のドメイン>:443:<ALB の IP>" "https://<証明書のドメイン>/healthz"
+  curl -sS --resolve "<ドメイン>:443:<ALB の IP>" "$(terraform output -raw api_url)/healthz"
   ```
 
 - 直接タスクへは届かない。

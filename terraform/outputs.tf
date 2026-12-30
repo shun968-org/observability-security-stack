@@ -13,6 +13,11 @@ output "api_image" {
   value       = local.api_image
 }
 
+output "api_url" {
+  description = "API の URL(ALB に付けたドメイン)"
+  value       = "https://${var.domain_name}"
+}
+
 output "bastion_instance_id" {
   description = "踏み台の EC2 インスタンス ID(踏み台がないときは null)"
 

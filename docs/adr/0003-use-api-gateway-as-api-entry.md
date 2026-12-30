@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-30
-- 関連: observability-security-stack の ADR-0006(メインの構成)、observability-security-stack-serverless の ADR-0002(国内限定の条件を外した構成)、[ADR-0001](0001-use-lambda-and-dsql.md)、[ADR-0002](0002-serve-frontend-from-s3-without-cloudfront.md)、[architecture-decision.md](../architecture-decision.md)(この構成)
+- 関連: observability-security-stack の ADR-0006(メインの構成)、observability-security-stack-serverless の ADR-0002(国内限定の条件を外した構成)、[ADR-0001](0001-use-lambda-and-dsql.md)、[ADR-0002](0002-serve-frontend-from-s3-without-cloudfront.md)、[design.md](../design.md)(この構成)
 
 ## コンテキスト
 

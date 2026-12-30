@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-30
-- 関連: observability-security-stack の ADR-0004、ADR-0007、ADR-0008(メインの構成)、observability-security-stack-serverless の ADR-0001(国内限定の条件を外した構成)、[ADR-0002](0002-serve-frontend-from-s3-without-cloudfront.md)、[ADR-0003](0003-use-api-gateway-as-api-entry.md)、[ADR-0004](0004-send-lambda-telemetry-with-adot-layer.md)、[architecture-decision.md](../architecture-decision.md)(この構成)
+- 関連: observability-security-stack の ADR-0004、ADR-0007、ADR-0008(メインの構成)、observability-security-stack-serverless の ADR-0001(国内限定の条件を外した構成)、[ADR-0002](0002-serve-frontend-from-s3-without-cloudfront.md)、[ADR-0003](0003-use-api-gateway-as-api-entry.md)、[ADR-0004](0004-send-lambda-telemetry-with-adot-layer.md)、[design.md](../design.md)(この構成)
 
 ## コンテキスト
 

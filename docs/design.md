@@ -29,7 +29,7 @@ observability-security-stack-serverless は費用を 0 に近づけるために�
 
 ## 判断の基準
 
-メインの構成と同じ 6 つを使う(observability-security-stack の docs/architecture-decision.md の「判断の基準」)。
+メインの構成と同じ 6 つを使う(observability-security-stack の docs/design.md の「判断の基準」)。
 この構成では、基準 4(検証の費用を抑え、`destroy` で消せる)と国内限定の要件を同時に満たすことを目指す。
 
 ### 譲れない条件
@@ -287,7 +287,7 @@ WAF を付けられれば $5〜7 増える。
 
 ## 参考
 
-- observability-security-stack(メインの構成のリポジトリ。docs/architecture-decision.md がある)
+- observability-security-stack(メインの構成のリポジトリ。docs/design.md がある)
 - observability-security-stack-serverless(国内限定の条件を外したサーバーレス構成のリポジトリ)
 - [Amazon Aurora DSQL の料金](https://aws.amazon.com/rds/aurora/dsql/pricing/)
 - [Aurora DSQL の認証トークン](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/SECTION_authentication-token.html)

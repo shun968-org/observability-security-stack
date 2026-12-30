@@ -5,7 +5,7 @@
 
 | ファイル | 内容 |
 | --- | --- |
-| [architecture-decision.md](architecture-decision.md) | 構成。前提、判断の基準、候補の比較、費用、検証項目 |
+| [design.md](design.md) | 構成。前提、判断の基準、候補の比較、費用、検証項目 |
 | [observability-security-stack-serverless-jp.drawio](images/observability-security-stack-serverless-jp.drawio) | 構成図。書き出した PNG は [images/observability-security-stack-serverless-jp.png](images/observability-security-stack-serverless-jp.png) |
 | [adr/](adr/) | 設計判断の記録(ADR)。Nygard 形式。書き方は `.claude/skills/managing-adrs/` にある |
 
@@ -34,3 +34,11 @@ grep -H "^- ステータス:" docs/adr/*.md
 - WAF が API Gateway の HTTP API に付けられるかは未確認である(検証 R8)。
 - DSQL のトークンは既定 15 分、接続は最長 1 時間である。接続プールは実行環境のモジュールスコープに置き、公式の Go コネクタを使う(ADR-0001)。
 - GuardDuty のランタイム監視は Lambda が対象外である。Lambda Protection(ネットワーク活動)を使う(ADR-0004)。
+
+## ドキュメントの置き方
+
+- リポジトリの入口は、ルートの [README.md](../README.md) である。リポジトリの説明と、フォルダの役割を書く。
+- `docs/` の直下に、構成を決めた文書を 1 テーマ 1 ファイルで置く。ファイル名は小文字のケバブケースにする。
+- `docs/adr/` に、決定を 1 件 1 ファイルで置く。採用済みの ADR のコンテキストと決定は書き換えない。
+- 図は、使う文書と同じ階層の `images/` に `.drawio` と `.png` を対で置く。
+- スクリプトは `scripts/` に置く。

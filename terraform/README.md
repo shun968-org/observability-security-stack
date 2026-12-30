@@ -25,6 +25,8 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - ECR リポジトリ 1 つ(API 用。タグはイミュータブル、ライフサイクルポリシー、push 時の基本スキャン)と、public.ecr.aws のプルスルーキャッシュ
 - ECS クラスタ、タスク定義(API と ADOT Collector のサイドカー)、サービス(2 タスク)
 - ALB とターゲットグループ、HTTPS(443)のリスナー
+  - リスナーの既定のアクションで ALB の OIDC 認証(Google に直接)を行い、認証済みのリクエストだけをタスクへ転送する
+  - OAuth クライアントの ID とシークレットは Secrets Manager のシークレット(`obs-sec-stack/google-oauth`)から読み、このモジュールでは作らない(手作業で作る)
 - ACM の証明書(ドメイン名、DNS 検証)、検証用の CNAME、ドメインを ALB に向けるエイリアス A レコード
 - AWS WAF の Web ACL(マネージドルール 1 つ)と ALB への関連付け、ログの CloudWatch Logs への出力
 - RDS for PostgreSQL 1 台(`db.t4g.micro`、シングル AZ、非公開)
@@ -68,7 +70,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - `ecr.tf`: ECR リポジトリ、ライフサイクルポリシー、public.ecr.aws のプルスルーキャッシュを定義する。
 - `iam.tf`: ECS のタスク実行ロールとタスクロール、AMG のロール、踏み台のロールを定義する。
 - `database.tf`: DB サブネットグループと RDS for PostgreSQL を定義する。
-- `alb.tf`: ALB、ターゲットグループ、HTTPS のリスナーを定義する。
+- `alb.tf`: ALB、ターゲットグループ、HTTPS のリスナー(OIDC 認証)、Google OAuth のシークレットの参照を定義する。
 - `certificate.tf`: ACM の証明書、DNS 検証用の CNAME と検証を定義する。
 - `dns.tf`: ホストゾーンの参照と、ドメインを ALB に向けるエイリアス A レコードを定義する。
 - `compute.tf`: ロググループ、ECS クラスタ、タスク定義、サービスを定義する。
@@ -162,6 +164,25 @@ aws s3api put-bucket-policy --bucket "$STATE_BUCKET" --policy "{
 }"
 ```
 
+### 事前準備(Google OAuth と Secrets Manager のシークレット)
+
+ALB の OIDC 認証に使う OAuth クライアントとシークレットは、Terraform の外で先に作る。
+値はコードにもリポジトリにも書かない。
+
+1. Google Cloud のコンソールで OAuth クライアント ID(アプリケーションの種類は「Web アプリケーション」)を作る。
+   承認済みリダイレクト URI に `https://<ドメイン>/oauth2/idpresponse` を登録する。
+   発行されたクライアント ID とクライアントシークレットを控える。
+2. Secrets Manager にシークレットを作る(名前は `obs-sec-stack/google-oauth`、値は JSON)。
+
+   ```bash
+   aws secretsmanager create-secret --name obs-sec-stack/google-oauth \
+     --secret-string '{"client_id":"<ID>","client_secret":"<SECRET>"}'
+   ```
+
+- シークレット名は `locals.tf` の `google_oauth_secret_name` と一致させる。
+- Terraform は data source でこのシークレットを読むため、`apply` の前に作っておく必要がある。
+- 値を変えるときは `aws secretsmanager put-secret-value` で更新する。
+
 ### state を S3 に置いて実行する
 
 AWS の認証情報を設定したうえで、このディレクトリで実行する。
@@ -172,6 +193,8 @@ AWS の認証情報を設定したうえで、このディレクトリで実行�
 export TF_VAR_domain_name="example.link"
 export TF_VAR_slack_team_id="T<ワークスペース ID>"
 export TF_VAR_slack_channel_id="C<チャンネル ID>"
+# 最初の admin ユーザのメールアドレス(Google アカウント)。users テーブルが空のときだけ使う。
+export TF_VAR_initial_admin_email="admin@example.com"
 
 terraform init -backend-config="bucket=${STATE_BUCKET}"
 terraform plan
@@ -288,6 +311,28 @@ terraform apply -var multi_az=false
 - インスタンスを消すと、踏み台の `bastion_instance_id` と `ssm_port_forward_command` の output は表示されなくなる。
 - 踏み台のルートボリュームは暗号化し、IMDSv2 を必須にしている。
 
+## ロールと権限
+
+ログインしたユーザは、アプリの `users` テーブルに登録したメールアドレスとロールで認可する。
+
+- ロールは `admin`、`manager`、`operator`、`viewer` の 4 つで、1 人 1 ロールとする。
+- ユーザは複数のグループに所属できる(`users` と `user_groups` の多対多)。権限の範囲は、自分が所属するグループを基準に決める。
+- できること:
+  - `viewer`: 閲覧(`GET /orders`)
+  - `operator`: `viewer` に加えて、注文の作成(`POST /orders`)
+  - `manager`: `operator` に加えて、自分が所属するグループを共有するユーザに対して次のことができる。
+    - 共有グループのユーザの一覧(`GET /users`、共有グループのユーザのみ)
+    - `viewer` / `operator` の範囲でのロール変更(`PUT /users/{email}`)
+    - 自分も所属するグループからの除籍(`DELETE /users/{email}/groups/{group}`、対象が `viewer` / `operator` のときのみ。`admin` / `manager` と自分自身は不可)
+  - `admin`: 全ユーザの一覧・ロール変更(`admin` / `manager` の付与も可)・未登録ユーザの登録、グループへの追加(`PUT /users/{email}/groups/{group}`)、任意のグループからの除籍(`DELETE /users/{email}/groups/{group}`)、ユーザの削除(`DELETE /users/{email}`、最後の `admin` は不可)
+- 自分自身のロール変更と除籍は、どのロールでもできない。
+- 除籍はグループのメンバーシップを消すだけで、ユーザ自体は消さない。
+- `users` に登録のないメールアドレスでログインすると 403 になる。
+- 最初の `admin` ユーザは、`users` テーブルが空のときだけ `TF_VAR_initial_admin_email` の値で投入される(グループなし)。
+- ログアウトは `/logout` を開く。
+
+ユーザとロールを扱う API のパスは `/users` である。詳細は ADR-0010 を参照する。
+
 ## 確認
 
 ```bash
@@ -297,12 +342,19 @@ aws guardduty create-sample-findings --detector-id "$(terraform output -raw guar
 ```
 
 - API の応答は、ALB に付けたドメイン(`terraform output -raw api_url`)で確認する。ALB の DNS 名(`*.elb.amazonaws.com`)で接続すると、証明書のドメインと一致せず TLS の検証に失敗する。パスは `/healthz` を使う。
+- 未ログインでアクセスすると、ALB の OIDC 認証により Google のログイン画面へリダイレクトされる(302 で `accounts.google.com` へ向かう)。ブラウザで開いてログインすると、アプリの画面に届く。
 
   ```bash
-  curl -sS "$(terraform output -raw api_url)/healthz"
+  curl -sS -o /dev/null -D - "$(terraform output -raw api_url)/healthz"
   # ドメインの DNS をまだ ALB に向けていない場合は、名前解決だけ ALB に向ける
-  curl -sS --resolve "<ドメイン>:443:<ALB の IP>" "$(terraform output -raw api_url)/healthz"
+  curl -sS -o /dev/null -D - --resolve "<ドメイン>:443:<ALB の IP>" "$(terraform output -raw api_url)/healthz"
   ```
+
+- `admin` でログインし、`PUT /users/{email}` で他のユーザのロールを変えられることを確かめる。`PUT /users/{email}/groups/{group}` でグループに追加でき、`DELETE /users/{email}/groups/{group}` で任意のグループから除籍できることを確かめる。
+- `manager` でログインし、共有グループの `viewer` / `operator` のロールを `PUT /users/{email}` で変えられることを確かめる。`admin` / `manager` や共有しないグループのユーザを変えようとすると 403 になる。
+- `manager` でログインし、共有グループの `viewer` を `DELETE /users/{email}/groups/{group}` で除籍できることを確かめる。`admin` / `manager`、自分自身、共有しないグループのユーザを除籍しようとすると 403 になる。
+- ロール外の操作(例: `viewer` で `POST /orders` を呼ぶ、`operator` で `GET /users` を呼ぶ)は 403 になることを確かめる。
+- 登録のないメールアドレスでログインすると 403 になることを確かめる。
 
 - 直接タスクへは届かない。
 - ECS のサービスの `runningCount` が 2 になることを確かめる。
@@ -346,7 +398,7 @@ terraform destroy
 | GuardDuty の CloudTrail イベント分析 | $4.72/100 万イベント | 数ドル |
 | CloudWatch Logs(ECS、WAF のログ) | 取り込み $0.76/GB、保存 $0.033/GB・月 | 約 $1〜2 |
 | CloudWatch アラーム 3 つ | $0.10/アラーム・月 | $0.30 |
-| Secrets Manager(マスターパスワードのシークレット) | $0.40/シークレット・月 | $0.40 |
+| Secrets Manager(マスターパスワードのシークレット) | $0.40/シークレット・月 | $0.40(Google OAuth 用にもう 1 つ作るので $0.80) |
 | ECR(API と ADOT Collector のイメージ) | 保存 $0.10/GB・月。基本スキャン(`scan_on_push`)とプルスルーキャッシュは追加料金なし | 1 GB 未満なので $0.1 未満 |
 | SNS、S3(state)、データ転送 | — | 1 ドル未満 |
 | AMP | 最初の 40M サンプルと 10 GB が無料 | $0 |

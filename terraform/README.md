@@ -181,6 +181,22 @@ docker push "$(terraform output -raw api_image)"
 
 - 踏み台は既定では作らない。DB の中身を調べるときだけ、次の手順で立ち上げる。
 
+### RDS を Multi-AZ にする
+
+`multi_az` 変数で切り替えられる。既定は `false`(シングル AZ)である。
+
+```bash
+# Multi-AZ にする(本番想定)
+terraform apply -var multi_az=true
+
+# シングル AZ に戻す(検証用)
+terraform apply -var multi_az=false
+```
+
+- Multi-AZ では、別の AZ にスタンバイのインスタンスが作られる。RDS の費用は約 2 倍になる(`db.t4g.micro` で月約 $21 → 約 $42 前後)。
+- Multi-AZ は DB だけの話である。VPC、サブネット、ALB、ECS のタスク、VPC エンドポイントは、常に 2 つの AZ に置く。
+- `TF_VAR_multi_az=true` や `-var-file` でも渡せる。`plan` と `apply` に同じ値を渡す。
+
 ### 踏み台で DB の中身を調べる
 
 手元の PC に AWS CLI、Session Manager プラグイン、`psql`、`jq` を入れておく。

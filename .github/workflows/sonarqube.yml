@@ -15,6 +15,20 @@ jobs:
   sonarqube:
     runs-on: ubuntu-latest
 
+    # Postgres の統合テスト(users_pg_test.go)用の DB。TEST_DATABASE_DSN が設定されていると使う。
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     # 次の 3 つがそろっているときだけ解析する。そろっていなければ何もしない。
     # - secrets.SONAR_TOKEN: SonarQube Cloud で発行するトークン
     # - vars.SONAR_ORGANIZATION: SonarQube Cloud の組織キー
@@ -23,6 +37,7 @@ jobs:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
       SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+      TEST_DATABASE_DSN: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
 
     steps:
       - name: Checkout
@@ -40,7 +55,7 @@ jobs:
       - name: Test
         if: env.SONAR_TOKEN != '' && env.SONAR_ORGANIZATION != '' && env.SONAR_PROJECT_KEY != ''
         working-directory: examples/otel-go
-        run: go test ./...
+        run: go test -coverprofile=coverage.out ./...
 
       - name: SonarQube Cloud scan
         if: env.SONAR_TOKEN != '' && env.SONAR_ORGANIZATION != '' && env.SONAR_PROJECT_KEY != ''
@@ -53,3 +68,4 @@ jobs:
           args: >
             -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
             -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.go.coverage.reportPaths=examples/otel-go/coverage.out

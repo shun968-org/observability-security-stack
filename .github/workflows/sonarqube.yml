@@ -47,6 +47,8 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@v9
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          # 組織が US リージョンにあるため、接続先を US の URL にする。
+          SONAR_HOST_URL: https://sonarqube.us
         with:
           args: >
             -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}

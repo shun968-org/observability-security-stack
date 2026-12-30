@@ -1,6 +1,6 @@
 # React の SPA をビルドし、nginx で配るマルチステージのイメージ。
 
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 
 # 依存を先に入れてレイヤーを分ける。

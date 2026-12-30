@@ -24,6 +24,16 @@ resource "aws_vpc_security_group_ingress_rule" "alb_https" {
   to_port           = 443
 }
 
+# ALB の OIDC 認証(Google)のために、ALB から Google のエンドポイントへ HTTPS で出る。
+resource "aws_vpc_security_group_egress_rule" "alb_to_google_oidc" {
+  security_group_id = aws_security_group.alb.id
+  description       = "HTTPS to Google for OIDC authentication"
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+}
+
 # タスクのアプリのポートへ転送する。
 resource "aws_vpc_security_group_egress_rule" "alb_to_task" {
   security_group_id            = aws_security_group.alb.id

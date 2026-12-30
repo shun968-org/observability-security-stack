@@ -2,6 +2,10 @@ locals {
   # リソース名の接頭辞。ALB などの名前は 32 文字までと短いため短くしている。
   name = "obs-sec-stack"
 
+  # ALB の OIDC 認証(Google)に使うクライアント ID とシークレットを入れる
+  # Secrets Manager のシークレット名。シークレットは手作業で作る。
+  google_oauth_secret_name = "${local.name}/google-oauth"
+
   # AZ 名をキー、連番を値にした map。サブネットの for_each に使う。
   az_names = slice(data.aws_availability_zones.available.names, 0, 2)
   azs      = { for index, name in local.az_names : name => index }

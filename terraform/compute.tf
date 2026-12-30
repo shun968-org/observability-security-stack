@@ -50,6 +50,12 @@ resource "aws_ecs_task_definition" "api" {
           name  = "DB_SECRET_ARN"
           value = aws_db_instance.this.master_user_secret[0].secret_arn
         },
+        # 最初の admin ユーザのメールアドレス。users テーブルが空のときだけ使う。
+        # 未指定(null)のときは空文字を渡す。
+        {
+          name  = "INITIAL_ADMIN_EMAIL"
+          value = coalesce(var.initial_admin_email, "")
+        },
         # アプリは Collector の OTLP の受け口だけを知る。送り先は Collector が決める。
         {
           name  = "OTEL_EXPORTER_OTLP_ENDPOINT"

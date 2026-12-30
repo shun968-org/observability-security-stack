@@ -56,6 +56,12 @@ variable "domain_name" {
   type        = string
 }
 
+variable "initial_admin_email" {
+  description = "最初の admin ユーザとして投入するメールアドレス。アプリは users テーブルが空のときだけ使う。null なら投入しない"
+  type        = string
+  default     = null
+}
+
 variable "local_port" {
   description = "ポート転送で手元の PC に開くポート番号。PC 上の PostgreSQL と重ならない番号にする"
   type        = number

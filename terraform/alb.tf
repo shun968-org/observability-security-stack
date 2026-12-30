@@ -26,7 +26,8 @@ resource "aws_lb_target_group" "api" {
   target_type = "ip"
 
   health_check {
-    path                = "/"
+    # アプリが 200 を返すのは GET /healthz だけなので、ここに合わせる。
+    path                = "/healthz"
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 30
@@ -40,12 +41,48 @@ resource "aws_lb_target_group" "api" {
   }
 }
 
+# ALB の OIDC 認証(Google)に使うクライアント ID とシークレットを読む。
+# シークレットはこのモジュールでは作らず、手作業で作る(README の手順を参照)。
+# 値は JSON で {"client_id":"...","client_secret":"..."} とする。
+data "aws_secretsmanager_secret" "google_oauth" {
+  name = local.google_oauth_secret_name
+}
+
+data "aws_secretsmanager_secret_version" "google_oauth" {
+  secret_id = data.aws_secretsmanager_secret.google_oauth.id
+}
+
+locals {
+  # secret_string は sensitive なので、jsondecode した値も sensitive のまま扱う。
+  google_oauth = jsondecode(data.aws_secretsmanager_secret_version.google_oauth.secret_string)
+}
+
 # リスナー: HTTPS(443)だけを受ける。証明書は ACM(東京リージョン)のものを使う。
+# まず ALB が Google の OIDC 認証を行い、認証済みのリクエストだけをタスクへ転送する。
 resource "aws_lb_listener" "https" {
   load_balancer_arn = aws_lb.this.arn
   port              = 443
   protocol          = "HTTPS"
   certificate_arn   = aws_acm_certificate_validation.this.certificate_arn
+
+  # 未ログインなら Google のログイン画面へリダイレクトする。
+  # 認証後のセッションは ALB が Cookie で持ち、1 時間(3600 秒)で切れる。
+  default_action {
+    type = "authenticate-oidc"
+
+    authenticate_oidc {
+      authorization_endpoint     = "https://accounts.google.com/o/oauth2/v2/auth"
+      client_id                  = local.google_oauth.client_id
+      client_secret              = local.google_oauth.client_secret
+      issuer                     = "https://accounts.google.com"
+      token_endpoint             = "https://oauth2.googleapis.com/token"
+      user_info_endpoint         = "https://openidconnect.googleapis.com/v1/userinfo"
+      scope                      = "openid email profile"
+      session_cookie_name        = "AWSELB_obs_sec_stack"
+      session_timeout            = 3600
+      on_unauthenticated_request = "authenticate"
+    }
+  }
 
   default_action {
     type             = "forward"

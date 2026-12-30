@@ -56,6 +56,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 ## ファイル構成
 
 - `terraform.tf`: Terraform 本体と AWS provider のバージョン制約を定義する。
+- `backend.tf`: state の保存先(S3 backend、`use_lockfile` によるロック)を定義する。バケット名は `init` の引数で渡す。
 - `providers.tf`: AWS provider の設定(リージョン、`default_tags`)を定義する。
 - `main.tf`: AZ、アカウント ID、リージョン、S3 のプレフィックスリスト、AMI の data source を定義する。
 - `locals.tf`: 名前の接頭辞、AZ、VPC エンドポイントの一覧、コンテナイメージ、Collector の設定を定義する。
@@ -124,16 +125,51 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 
 ## Terraform での実行手順
 
+state は S3 backend に保存する(`backend.tf`)。まず state を置くバケットを用意する。
+
+### state を置く S3 バケットを用意する
+
+バケットはこのモジュールの外で先に作る。名前は全世界で一意にする。
+次の例は AWS CLI で作る場合である(バージョニング、SSE-S3、パブリックアクセスのブロック、HTTPS 以外の拒否)。
+
+```bash
+STATE_BUCKET="obs-sec-stack-tfstate-<任意の文字列>"
+
+aws s3api create-bucket --bucket "$STATE_BUCKET" --region ap-northeast-1 \
+  --create-bucket-configuration LocationConstraint=ap-northeast-1
+aws s3api put-bucket-versioning --bucket "$STATE_BUCKET" \
+  --versioning-configuration Status=Enabled
+aws s3api put-bucket-encryption --bucket "$STATE_BUCKET" \
+  --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+aws s3api put-public-access-block --bucket "$STATE_BUCKET" \
+  --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+aws s3api put-bucket-policy --bucket "$STATE_BUCKET" --policy "{
+  \"Version\": \"2012-10-17\",
+  \"Statement\": [{
+    \"Effect\": \"Deny\",
+    \"Principal\": \"*\",
+    \"Action\": \"s3:*\",
+    \"Resource\": [\"arn:aws:s3:::${STATE_BUCKET}\", \"arn:aws:s3:::${STATE_BUCKET}/*\"],
+    \"Condition\": {\"Bool\": {\"aws:SecureTransport\": \"false\"}}
+  }]
+}"
+```
+
+### state を S3 に置いて実行する
+
 AWS の認証情報を設定したうえで、このディレクトリで実行する。
 
 ```bash
 cp terraform.tfvars.example terraform.tfvars
 # terraform.tfvars に certificate_arn、slack_team_id、slack_channel_id を入れる
-terraform init
+terraform init -backend-config="bucket=${STATE_BUCKET}"
 terraform plan
 terraform apply
 ```
 
+- バケット名は `backend.tf` に書かず、`init` の `-backend-config` で渡す。
+- すでにローカルの `terraform.tfstate` がある場合は、`terraform init -migrate-state -backend-config="bucket=${STATE_BUCKET}"` で S3 に移す。
+- state のロックは `use_lockfile = true` で S3 の `<key>.tflock` を使う。DynamoDB のテーブルは要らない。
 - 証明書(ACM、東京)と Slack のワークスペース・チャンネルの ID が必要である。
 - `apply` のあとに API のイメージを ECR へ push する。push するまでは、ECS のタスクはイメージを取れずに止まる。
 
@@ -220,6 +256,7 @@ terraform destroy
 
 - RDS は最終スナップショットを取らずに削除する(検証用の設定)。
 - WAF のロググループなど、CloudWatch Logs のロググループも一緒に消える。
+- state の S3 バケットはこのモジュールの外にあるので残る。不要なら、state のオブジェクト(`terraform/terraform.tfstate` と `.tflock`)を消してから、バケットを削除する。
 
 ## コスト
 

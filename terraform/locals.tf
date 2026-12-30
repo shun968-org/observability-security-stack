@@ -26,16 +26,18 @@ locals {
   # AMP の remote write のエンドポイント。ワークスペースの ID から組み立てる。
   remote_write_endpoint = "https://aps-workspaces.${data.aws_region.current.region}.amazonaws.com/workspaces/${aws_prometheus_workspace.this.id}/api/v1/remote_write"
 
+  # API のイメージ。ECR はタグを上書きできないので、push のたびに新しいタグにする。
   api_image = coalesce(
     var.api_image,
-    "${aws_ecr_repository.api.repository_url}:latest",
+    "${aws_ecr_repository.api.repository_url}:${var.api_image_tag}",
   )
 
   # ADOT Collector のイメージは public.ecr.aws にあり、NAT Gateway がないため
   # タスクから直接は取れない。プルスルーキャッシュで自分の ECR に取り込んだ先から取る。
+  # タグはバージョンで固定する(latest は使わない)。
   collector_image = coalesce(
     var.collector_image,
-    "${data.aws_caller_identity.current.account_id}.dkr.ecr.${data.aws_region.current.region}.amazonaws.com/ecr-public/aws-observability/aws-otel-collector:latest",
+    "${data.aws_caller_identity.current.account_id}.dkr.ecr.${data.aws_region.current.region}.amazonaws.com/ecr-public/aws-observability/aws-otel-collector:${var.collector_image_tag}",
   )
 
   # ADOT Collector の設定。環境変数 AOT_CONFIG_CONTENT でサイドカーに渡す。

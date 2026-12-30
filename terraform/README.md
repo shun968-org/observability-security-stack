@@ -22,7 +22,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
   - インターフェース型 9 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SSM 3 種)を 2 AZ に置く
   - S3 のゲートウェイ型 1 つ(プライベートサブネットのルートテーブルに関連付ける)
 - セキュリティグループ 5 つとルール(ALB、タスク、DB、踏み台、VPC エンドポイント)
-- ECR リポジトリ 1 つ(API 用)と、public.ecr.aws のプルスルーキャッシュ
+- ECR リポジトリ 1 つ(API 用。タグはイミュータブル、ライフサイクルポリシー、push 時の基本スキャン)と、public.ecr.aws のプルスルーキャッシュ
 - ECS クラスタ、タスク定義(API と ADOT Collector のサイドカー)、サービス(2 タスク)
 - ALB とターゲットグループ、HTTPS(443)のリスナー
 - AWS WAF の Web ACL(マネージドルール 1 つ)と ALB への関連付け、ログの CloudWatch Logs への出力
@@ -64,7 +64,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - `network.tf`: VPC、サブネット、インターネットゲートウェイ、ルートテーブルを定義する。
 - `endpoints.tf`: インターフェース型 9 種と S3 のゲートウェイ型の VPC エンドポイントを定義する。
 - `security.tf`: 5 つのセキュリティグループと許可のルールを定義する。
-- `ecr.tf`: ECR リポジトリと public.ecr.aws のプルスルーキャッシュを定義する。
+- `ecr.tf`: ECR リポジトリ、ライフサイクルポリシー、public.ecr.aws のプルスルーキャッシュを定義する。
 - `iam.tf`: ECS のタスク実行ロールとタスクロール、AMG のロール、踏み台のロールを定義する。
 - `database.tf`: DB サブネットグループと RDS for PostgreSQL を定義する。
 - `alb.tf`: ALB、ターゲットグループ、HTTPS のリスナーを定義する。
@@ -175,9 +175,34 @@ terraform apply
 
 ```bash
 aws ecr get-login-password --region ap-northeast-1 | docker login --username AWS --password-stdin "$(terraform output -raw api_image | cut -d/ -f1)"
-docker build -t "$(terraform output -raw api_image)" <API の Dockerfile があるディレクトリ>
+docker build -t "$(terraform output -raw api_image)" ../examples/otel-go
 docker push "$(terraform output -raw api_image)"
 ```
+
+- API の Dockerfile は `examples/otel-go/Dockerfile` にある(マルチステージで、実行用は distroless)。
+- ECR のタグはイミュータブルなので、`v0.1.0` を push したあとに同じタグでは push できない。
+  新しいイメージは `api_image_tag` を `v0.2.0` などに変えて `apply` し、そのタグで push する。
+
+### ベースイメージと依存の更新
+
+- API のベースイメージ(`golang:1.27-bookworm`、`gcr.io/distroless/static-debian12:nonroot`)は、
+  Dockerfile でダイジェストに固定している。更新するときは新しいダイジェストに差し替えて再ビルドし、
+  新しいタグで push する。
+- ADOT Collector のイメージは、`collector_image_tag`(既定 `v0.52.0`)でバージョンを固定している。
+  新しいバージョンにするときは `collector_image_tag` を変えて `apply` する。
+  プルスルーキャッシュは最初に取ったイメージを保持するため、同じタグの中身が差し替わることはない。
+- **Dependabot**(`.github/dependabot.yml`)が、週 1 回、次の更新の PR を作る。
+  - `examples/otel-go` の Go の依存(`go.mod`、`go.sum`)
+  - `examples/otel-go` の Docker のベースイメージ(`Dockerfile`)
+  - `terraform` の AWS provider(`.terraform.lock.hcl`)
+  - GitHub Actions のアクションのバージョン
+- **SonarQube Cloud**(旧 SonarCloud)は、public リポジトリなら無料で使える。
+  解析は `.github/workflows/sonarqube.yml` が行う。動かすには、リポジトリの設定で次を登録する。
+  - Secret `SONAR_TOKEN`(SonarQube Cloud で発行するトークン)
+  - Variables `SONAR_ORGANIZATION`(組織キー)、`SONAR_PROJECT_KEY`(プロジェクトのキー)
+  - 3 つがそろっていないときは、ワークフローは何もせずに終わる。
+- コンテナイメージの脆弱性は、ECR の push 時の基本スキャン(`scan_on_push`)で見る。
+  Amazon Inspector による継続的なスキャンは入れていない。
 
 - 踏み台は既定では作らない。DB の中身を調べるときだけ、次の手順で立ち上げる。
 
@@ -317,3 +342,5 @@ terraform destroy
 
 VPC エンドポイント($184.0)と常時起動のタスク($44.98)の固定費が大半を占める。
 検証が終わったら `terraform destroy` で消す。踏み台は使い終わったら `bastion_enabled = false` で消す。
+
+コスト配分タグ(`Project`、`Exercise`)はまだ Activate していない。コストをタグで分けて見るために、後で設定する。

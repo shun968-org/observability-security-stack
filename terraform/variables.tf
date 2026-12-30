@@ -10,9 +10,15 @@ variable "api_desired_count" {
 }
 
 variable "api_image" {
-  description = "API のコンテナイメージ。null なら ECR リポジトリの latest タグを使う"
+  description = "API のコンテナイメージ。null なら ECR リポジトリの api_image_tag のタグを使う"
   type        = string
   default     = null
+}
+
+variable "api_image_tag" {
+  description = "API のイメージのタグ。ECR はイミュータブルなので、push のたびに新しいタグにする"
+  type        = string
+  default     = "v0.1.0"
 }
 
 variable "bastion_enabled" {
@@ -27,9 +33,15 @@ variable "certificate_arn" {
 }
 
 variable "collector_image" {
-  description = "ADOT Collector のサイドカーのイメージ。null なら ECR のプルスルーキャッシュから取る"
+  description = "ADOT Collector のサイドカーのイメージ。null なら ECR のプルスルーキャッシュの collector_image_tag のタグを使う"
   type        = string
   default     = null
+}
+
+variable "collector_image_tag" {
+  description = "ADOT Collector のイメージのバージョン。latest は使わない"
+  type        = string
+  default     = "v0.52.0"
 }
 
 variable "db_engine_version" {

@@ -30,6 +30,7 @@ ECS Fargate で動く Go の API を対象に、監視(トレース、メトリ�
 | `terraform/` | 構成を Terraform で作るルートモジュール(README、構成図つき) |
 | `examples/otel-go/` | Go と OpenTelemetry のサンプル、Collector の設定例 |
 | `scripts/` | スクリプト(ADR の書式チェック) |
+| `.github/` | Dependabot と SonarQube Cloud の設定 |
 | `.claude/skills/managing-adrs/` | ADR の書き方 |
 
 ## 前提

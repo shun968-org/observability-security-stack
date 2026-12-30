@@ -143,7 +143,60 @@ docker build -t "$(terraform output -raw api_image)" <API の Dockerfile があ�
 docker push "$(terraform output -raw api_image)"
 ```
 
-- 踏み台は既定では作らない。DB の中身を調べるときだけ `bastion_enabled = true` にして `apply` する。
+- 踏み台は既定では作らない。DB の中身を調べるときだけ、次の手順で立ち上げる。
+
+### 踏み台で DB の中身を調べる
+
+手元の PC に AWS CLI、Session Manager プラグイン、`psql`、`jq` を入れておく。
+踏み台はプライベートサブネットにあり、パブリック IP もインバウンドのルールもない。
+接続は SSM Session Manager のポート転送だけで行う。
+
+1. 踏み台を立ち上げる(`bastion_enabled = true` でインスタンスが 1 台作られる)。
+
+   ```bash
+   terraform plan -var bastion_enabled=true
+   terraform apply -var bastion_enabled=true
+   ```
+
+2. SSM Agent が Systems Manager に登録されるまで 1〜2 分待ち、`Online` になることを確かめる。
+
+   ```bash
+   BASTION_ID="$(terraform output -raw bastion_instance_id)"
+   aws ssm describe-instance-information \
+     --filters "Key=InstanceIds,Values=${BASTION_ID}" \
+     --query 'InstanceInformationList[].PingStatus' --output text
+   ```
+
+3. ポート転送を開始する。output にそのまま実行できるコマンドが入っている。
+
+   ```bash
+   eval "$(terraform output -raw ssm_port_forward_command)"
+   ```
+
+   `Waiting for connections...` と出たら、このターミナルは開いたままにする。
+   手元の `127.0.0.1` の `local_port`(既定 15432)が、踏み台から見た RDS の 5432 につながる。
+
+4. 別のターミナルで接続する。パスワードは Secrets Manager から取る。
+
+   ```bash
+   export PGPASSWORD="$(aws secretsmanager get-secret-value \
+     --secret-id "$(terraform output -raw db_master_secret_arn)" \
+     --query SecretString --output text | jq -r .password)"
+   psql -h 127.0.0.1 -p "$(terraform output -raw local_port)" -U postgres -d orders
+   ```
+
+5. 使い終わったら、ポート転送を止め(Ctrl-C)、踏み台を消す。
+
+   ```bash
+   terraform apply -var bastion_enabled=false
+   ```
+
+- インスタンスを停止(`aws ec2 stop-instances`)しただけでは、ルートボリュームの EBS の料金が残る。
+  `bastion_enabled = false` で消せば料金は 0 になる(セキュリティグループと IAM ロールは無料)。
+- 変数の渡し方は `-var` のほか、環境変数 `TF_VAR_bastion_enabled=true` や、`-var-file=bastion.tfvars` でもよい。
+  どの方法でも、`plan` と `apply` に同じ値を渡す。値を渡さずに `apply` すると、既定の false で踏み台は消える。
+- インスタンスを消すと、踏み台の `bastion_instance_id` と `ssm_port_forward_command` の output は表示されなくなる。
+- 踏み台のルートボリュームは暗号化し、IMDSv2 を必須にしている。
 
 ## 確認
 

@@ -44,6 +44,17 @@ variable "db_instance_class" {
   default     = "db.t4g.micro"
 }
 
+variable "local_port" {
+  description = "ポート転送で手元の PC に開くポート番号。PC 上の PostgreSQL と重ならない番号にする"
+  type        = number
+  default     = 15432
+
+  validation {
+    condition     = var.local_port >= 1024 && var.local_port <= 65535
+    error_message = "local_port には 1024 から 65535 の値を指定する。"
+  }
+}
+
 variable "multi_az" {
   description = "RDS を Multi-AZ にするかどうか。本番は true、検証は費用を抑えて false にする"
   type        = bool

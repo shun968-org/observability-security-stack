@@ -12,8 +12,3 @@ data "aws_region" "current" {}
 data "aws_ec2_managed_prefix_list" "s3" {
   name = "com.amazonaws.${data.aws_region.current.region}.s3"
 }
-
-# 踏み台の AMI。Amazon Linux 2023 の arm64 版の最新を使う(Graviton の t4g.nano 用)。
-data "aws_ssm_parameter" "al2023" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
-}

@@ -57,7 +57,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 
 - `terraform.tf`: Terraform 本体と AWS provider のバージョン制約を定義する。
 - `backend.tf`: state の保存先(S3 backend、`use_lockfile` によるロック)を定義する。バケット名は `init` の引数で渡す。
-- `providers.tf`: AWS provider の設定(リージョン、`default_tags`)を定義する。
+- `providers.tf`: AWS provider の設定(リージョン、`default_tags`)を定義する。Chatbot 用に別名 provider(`ap-southeast-1`)も置く。
 - `main.tf`: AZ、アカウント ID、リージョン、S3 のプレフィックスリスト、AMI の data source を定義する。
 - `locals.tf`: 名前の接頭辞、AZ、VPC エンドポイントの一覧、コンテナイメージ、Collector の設定を定義する。
 - `variables.tf`: タスク数、証明書、Slack の ID、踏み台の有無などを定義する。
@@ -119,6 +119,9 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 13. AMP と AMG のワークスペースを作る。AMG のログインには IAM Identity Center を使う。
 14. SNS トピックを 2 つ作り、CloudWatch と EventBridge から発行できるトピックポリシーを付ける。
     Amazon Q Developer in chat applications で Slack チャンネルを設定し、2 つのトピックを購読させる。
+    - このサービスはグローバルで、コンソールは US East (Ohio)(`us-east-2`)、API のエンドポイントは `us-east-2`、`us-west-2`、`eu-west-1`、`ap-southeast-1` にしかない。東京にはない。
+    - 先にコンソール(`us-east-2`)で「Configure new client」から Slack ワークスペースを認可しておく(この操作はコンソール専用)。Terraform は `ap-southeast-1` の別名 provider でチャンネル設定を作る。
+    - 東京の SNS トピックは、別リージョンのチャンネル設定から購読できる。
 15. CloudWatch アラーム 3 つ(ALB の 5xx、ECS の CPU、RDS の CPU)を作り、アラーム用トピックに通知する。
 16. GuardDuty を有効にし、ランタイム監視の ECS on Fargate のエージェントの管理を有効にする。
     EventBridge のルール(`source = aws.guardduty`)を作り、脅威検知用トピックへ渡す。

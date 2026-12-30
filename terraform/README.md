@@ -1,0 +1,187 @@
+# terraform: 監視と脅威検知の構成を Terraform で作る
+
+## 何の練習か
+
+[design.md](../docs/design.md) で決めた構成を、1 つのルートモジュールで作る。
+ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプライベートサブネットに置き、
+外への通信は VPC エンドポイントだけにする(NAT Gateway は置かない)。
+
+- インターネットから届くのは ALB だけにし、セキュリティグループは許可のルールだけを対で書く。
+- タスクの外への通信を、VPC エンドポイントと S3 のゲートウェイ型エンドポイントの 443 だけに絞る。
+- OpenTelemetry のトレースを X-Ray、メトリクスを AMP に送り、AMG で見る。
+- GuardDuty のランタイム監視で脅威を検知し、検知結果とアラームを Slack に通知する。
+- DB のパスワードをコードに書かず、RDS と Secrets Manager に管理させる。
+
+## 作るもの
+
+- VPC 1 つ(`10.20.0.0/16`、2 つの AZ)
+  - パブリックサブネット 2 つ(ALB 用)とインターネットゲートウェイ
+  - プライベートサブネット 2 つ(タスク、RDS、VPC エンドポイント、踏み台用)
+  - プライベートサブネットのルートテーブルには、インターネットへのルートを追加しない
+- VPC エンドポイント
+  - インターフェース型 9 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SSM 3 種)を 2 AZ に置く
+  - S3 のゲートウェイ型 1 つ(プライベートサブネットのルートテーブルに関連付ける)
+- セキュリティグループ 5 つとルール(ALB、タスク、DB、踏み台、VPC エンドポイント)
+- ECR リポジトリ 1 つ(API 用)と、public.ecr.aws のプルスルーキャッシュ
+- ECS クラスタ、タスク定義(API と ADOT Collector のサイドカー)、サービス(2 タスク)
+- ALB とターゲットグループ、HTTPS(443)のリスナー
+- AWS WAF の Web ACL(マネージドルール 1 つ)と ALB への関連付け、ログの CloudWatch Logs への出力
+- RDS for PostgreSQL 1 台(`db.t4g.micro`、シングル AZ、非公開)
+  - マスターパスワードは RDS が生成し、Secrets Manager に保管する(7 日ごとにローテーション)
+- AMP のワークスペース 1 つと、AMG のワークスペース 1 つ
+- CloudWatch Logs のロググループ(ECS のコンテナ、WAF)
+- SNS トピック 2 つ(アラーム用、脅威検知用)と Amazon Q Developer in chat applications の Slack チャンネル設定
+- CloudWatch アラーム 3 つ(ALB の 5xx、ECS の CPU、RDS の CPU)
+- GuardDuty の検知器とランタイム監視(ECS on Fargate のエージェントの自動管理)
+- EventBridge のルール(GuardDuty の検知結果を SNS に渡す)
+- 踏み台の EC2 1 台(`bastion_enabled = true` のときだけ。プライベートサブネット、パブリック IP なし、SSM のポート転送用)
+
+このモジュールに含めていないものは次のとおりである。
+
+- フロントエンドの Web サービス(ADR-0005 の 2 つ目の ECS サービス)。構成図と `design.md` の「構成」は API のタスクだけを描いているため、ここでも API だけを作る。
+- アプリ用パスワードのローテーション Lambda。PostgreSQL のドライバを Lambda に同梱する必要があるため含めていない(検証 V12)。マスターパスワードは RDS が管理する。
+
+通信の流れは次のとおりである。
+
+```text
+利用者 --(HTTPS 443)--> ALB(WAF) --(HTTP 8080)--> タスク(API + ADOT Collector) --(5432)--> RDS
+                                                        |
+                                                        +--(HTTPS 443)--> VPC エンドポイント --> X-Ray、AMP、CloudWatch Logs など
+```
+
+## 構成図
+
+![ECS Fargate の API と RDS を OpenTelemetry で計測し、X-Ray、AMP、Managed Grafana と GuardDuty で監視する構成](images/architecture.png)
+
+## ファイル構成
+
+- `terraform.tf`: Terraform 本体と AWS provider のバージョン制約を定義する。
+- `providers.tf`: AWS provider の設定(リージョン、`default_tags`)を定義する。
+- `main.tf`: AZ、アカウント ID、リージョン、S3 のプレフィックスリスト、AMI の data source を定義する。
+- `locals.tf`: 名前の接頭辞、AZ、VPC エンドポイントの一覧、コンテナイメージ、Collector の設定を定義する。
+- `variables.tf`: タスク数、証明書、Slack の ID、踏み台の有無などを定義する。
+- `network.tf`: VPC、サブネット、インターネットゲートウェイ、ルートテーブルを定義する。
+- `endpoints.tf`: インターフェース型 9 種と S3 のゲートウェイ型の VPC エンドポイントを定義する。
+- `security.tf`: 5 つのセキュリティグループと許可のルールを定義する。
+- `ecr.tf`: ECR リポジトリと public.ecr.aws のプルスルーキャッシュを定義する。
+- `iam.tf`: ECS のタスク実行ロールとタスクロール、AMG のロール、踏み台のロールを定義する。
+- `database.tf`: DB サブネットグループと RDS for PostgreSQL を定義する。
+- `alb.tf`: ALB、ターゲットグループ、HTTPS のリスナーを定義する。
+- `compute.tf`: ロググループ、ECS クラスタ、タスク定義、サービスを定義する。
+- `observability.tf`: AMP と AMG のワークスペースを定義する。
+- `waf.tf`: WAF の Web ACL、ALB への関連付け、ログ出力を定義する。
+- `sns.tf`: アラーム用と脅威検知用の SNS トピックとトピックポリシーを定義する。
+- `chatbot.tf`: Slack チャンネル設定と、そのための IAM ロールを定義する。
+- `alarms.tf`: CloudWatch アラーム 3 つを定義する。
+- `guardduty.tf`: GuardDuty の検知器、ランタイム監視、EventBridge のルールとターゲットを定義する。
+- `bastion.tf`: 踏み台の EC2 インスタンスを定義する(`count` で条件付き)。
+- `outputs.tf`: ALB の DNS 名、RDS の接続先、AMP・AMG の URL などを出力する。
+- `terraform.tfvars.example`: 渡す必要がある変数の見本。
+- `.terraform.lock.hcl`: `init` が選んだ provider のバージョンとハッシュを記録する。
+  - 自動生成されるファイルで、手では編集しない。コミットする。
+- `diagrams/architecture.drawio`: 構成図のソース。
+- `images/architecture.png`: draw.io CLI で出力した画像。直接編集しない。
+
+## AWS コンソールでの設定手順
+
+同じものをコンソールで作る場合の手順である。リージョンは「東京」にする。
+
+1. ACM で ALB 用の証明書を取得し、ARN を控える(ドメイン名が必要)。
+2. VPC コンソールで VPC を作る(CIDR は `10.20.0.0/16`、DNS 解決と DNS ホスト名を有効)。
+3. サブネットを 4 つ作る。
+   - パブリック用: `10.20.0.0/24`、`10.20.1.0/24`(2 つの AZ)
+   - プライベート用: `10.20.10.0/24`、`10.20.11.0/24`(2 つの AZ)
+4. インターネットゲートウェイを作って VPC にアタッチし、パブリック用のルートテーブルに `0.0.0.0/0` のルートを追加する。
+   プライベート用のルートテーブルにはルートを追加しない。
+5. セキュリティグループを 5 つ作る(ALB、タスク、DB、踏み台、VPC エンドポイント)。
+   それぞれの既定のアウトバウンドを消し、次のルールを足す。
+   - ALB: インバウンド 443 を `0.0.0.0/0` から。アウトバウンド 8080 をタスクのグループへ。
+   - タスク: インバウンド 8080 を ALB のグループから。アウトバウンド 443 を VPC エンドポイントのグループと S3 のプレフィックスリストへ、5432 を DB のグループへ。
+   - DB: インバウンド 5432 をタスクのグループと踏み台のグループから。
+   - 踏み台: インバウンドなし。アウトバウンド 5432 を DB のグループへ、443 を VPC エンドポイントのグループへ。
+   - VPC エンドポイント: インバウンド 443 をタスクのグループと踏み台のグループから。
+6. VPC コンソールの「エンドポイント」で、インターフェース型を 9 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SSM 3 種)を 2 AZ に、S3 のゲートウェイ型をプライベート用ルートテーブルに関連付けて作る。
+7. ECR で API 用のリポジトリを作り、イメージを push する。ADOT Collector のイメージ用に、`ecr-public` のプルスルーキャッシュのルールを作る。
+8. RDS で DB サブネットグループ(プライベート用サブネット 2 つ)を作り、PostgreSQL のデータベースを作る。
+   インスタンスクラスは `db.t4g.micro`、パブリックアクセスは「なし」、セキュリティグループは DB 用、
+   認証情報の管理は「AWS Secrets Manager で管理」を選び、CloudWatch Logs への PostgreSQL ログのエクスポートを有効にする。
+9. IAM でロールを 4 つ作る。
+   - ECS のタスク実行ロール(`AmazonECSTaskExecutionRolePolicy`)
+   - タスクロール(`AmazonPrometheusRemoteWriteAccess`、`AWSXRayDaemonWriteAccess`、DB のシークレットの取得)
+   - AMG のロール(信頼されたエンティティは `grafana.amazonaws.com`。CloudWatch、X-Ray、AMP の読み取り)
+   - 踏み台のロール(`AmazonSSMManagedInstanceCore`)とインスタンスプロファイル
+10. ECS でクラスタを作り、タスク定義を作る(Fargate、0.5 vCPU・1 GB)。
+    コンテナは API(ポート 8080)と ADOT Collector の 2 つで、Collector の設定は環境変数 `AOT_CONFIG_CONTENT` で渡す。
+11. ALB を作り、ターゲットグループ(HTTP 8080、`target_type = ip`)と HTTPS 443 のリスナーを付ける。
+    その後、ECS のサービスを作り、プライベートサブネット 2 つ、タスクのセキュリティグループ、パブリック IP なしで動かす。
+12. WAF で Web ACL を作り、ALB に関連付ける。ログは `aws-waf-logs-` で始まる名前のロググループへ出力する。
+13. AMP と AMG のワークスペースを作る。AMG のログインには IAM Identity Center を使う。
+14. SNS トピックを 2 つ作り、CloudWatch と EventBridge から発行できるトピックポリシーを付ける。
+    Amazon Q Developer in chat applications で Slack チャンネルを設定し、2 つのトピックを購読させる。
+15. CloudWatch アラーム 3 つ(ALB の 5xx、ECS の CPU、RDS の CPU)を作り、アラーム用トピックに通知する。
+16. GuardDuty を有効にし、ランタイム監視の ECS on Fargate のエージェントの管理を有効にする。
+    EventBridge のルール(`source = aws.guardduty`)を作り、脅威検知用トピックへ渡す。
+
+## Terraform での実行手順
+
+AWS の認証情報を設定したうえで、このディレクトリで実行する。
+
+```bash
+cp terraform.tfvars.example terraform.tfvars
+# terraform.tfvars に certificate_arn、slack_team_id、slack_channel_id を入れる
+terraform init
+terraform plan
+terraform apply
+```
+
+- 証明書(ACM、東京)と Slack のワークスペース・チャンネルの ID が必要である。
+- `apply` のあとに API のイメージを ECR へ push する。push するまでは、ECS のタスクはイメージを取れずに止まる。
+
+```bash
+aws ecr get-login-password --region ap-northeast-1 | docker login --username AWS --password-stdin "$(terraform output -raw api_image | cut -d/ -f1)"
+docker build -t "$(terraform output -raw api_image)" <API の Dockerfile があるディレクトリ>
+docker push "$(terraform output -raw api_image)"
+```
+
+- 踏み台は既定では作らない。DB の中身を調べるときだけ `bastion_enabled = true` にして `apply` する。
+
+## 確認
+
+```bash
+terraform output
+curl -sS "https://$(terraform output -raw alb_dns_name)/"
+aws ecs describe-services --cluster obs-sec-stack --services orders-api --query 'services[0].runningCount'
+aws guardduty create-sample-findings --detector-id "$(terraform output -raw guardduty_detector_id)" --finding-types Recon:EC2/Portscan
+```
+
+- `curl` で ALB から API の応答が返ることを確かめる。直接タスクへは届かない。
+- ECS のサービスの `runningCount` が 2 になることを確かめる。
+- GuardDuty の見本の検知結果が Slack に届くことを確かめる。
+- AMG の URL を開き、X-Ray、AMP、CloudWatch のデータソースを追加して 1 つの画面で見えることを確かめる。
+
+## 片付け
+
+```bash
+terraform destroy
+```
+
+- RDS は最終スナップショットを取らずに削除する(検証用の設定)。
+- WAF のロググループなど、CloudWatch Logs のロググループも一緒に消える。
+
+## コスト
+
+東京リージョンで 1 か月(730 時間)動かした場合の目安である(2026-12 の Price List)。
+
+| 項目 | 月額の目安 |
+| --- | --- |
+| インターフェース型 VPC エンドポイント 9 種 × 2 AZ | 約 $184.0 |
+| RDS for PostgreSQL(`db.t4g.micro`、20 GB、シングル AZ) | 約 $21.0 |
+| ECS Fargate(0.5 vCPU・1 GB × 2 タスク) | 約 $44.98 |
+| ALB | 約 $17.74 以上 |
+| AMG(Editor 1 人) | $9 |
+| WAF(WebACL $5、ルール 1 つ $1) | 約 $6 |
+| GuardDuty のランタイム監視(0.5 vCPU × 2 タスク) | 約 $2 |
+| AMP、X-Ray、CloudWatch Logs、SNS | 検証の規模なら数ドル |
+
+合計は月 $240 を超える。VPC エンドポイントと常時起動のタスクの固定費が大半である。
+検証が終わったら `terraform destroy` で消す。

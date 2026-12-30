@@ -26,4 +26,5 @@ grep -H "^- ステータス:" docs/adr/*.md
 - `docs/adr/` に、決定を 1 件 1 ファイルで置く。採用済みの ADR のコンテキストと決定は書き換えない。
 - `docs/glossary/` に、用語の解説を 1 技術 1 ファイルで置く。
 - 図は、使う文書と同じ階層の `images/` に `.drawio` と `.png` を対で置く。
+- 構成を Terraform で作るコードは `terraform/` に置く。1 つのルートモジュールとし、README と構成図を添える。
 - 動かせるコードと設定例は `examples/`、スクリプトは `scripts/` に置く。

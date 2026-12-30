@@ -27,6 +27,7 @@ ECS Fargate で動く Go の API を対象に、監視(トレース、メトリ�
 | `docs/glossary/` | 辞書 |
 | `docs/images/` | 設計書が使う図(`.drawio` と `.png`) |
 | `docs/glossary/images/` | 辞書が使う図(`.drawio` と `.png`) |
+| `terraform/` | 構成を Terraform で作るルートモジュール(README、構成図つき) |
 | `examples/otel-go/` | Go と OpenTelemetry のサンプル、Collector の設定例 |
 | `scripts/` | スクリプト(ADR の書式チェック) |
 | `.claude/skills/managing-adrs/` | ADR の書き方 |

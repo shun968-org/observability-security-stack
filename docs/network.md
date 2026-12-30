@@ -49,6 +49,7 @@
 
 送り元は IP アドレスではなく、相手のセキュリティグループで指定する。
 タスクが受けるのは ALB からのアプリのポートだけで、外へ出るのは VPC エンドポイントと S3 への HTTPS だけである。
+ALB は、OIDC 認証(Google)のために Google のエンドポイントへ HTTPS(443)で出る(ADR-0010)。
 
 ```hcl
 # ALB:インターネットから届くのはここだけ。HTTPS だけを受ける。
@@ -71,6 +72,15 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_task" {
   ip_protocol                  = "tcp"
   from_port                    = 8080
   to_port                      = 8080
+}
+
+# ALB の OIDC 認証(Google)のために、ALB から Google のエンドポイントへ HTTPS で出る(ADR-0010)。
+resource "aws_vpc_security_group_egress_rule" "alb_to_google_oidc" {
+  security_group_id = aws_security_group.alb.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
 }
 
 # タスク:ALB からのアプリのポートだけを受ける。送り元は IP ではなく ALB のセキュリティグループで指定する。

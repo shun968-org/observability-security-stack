@@ -20,3 +20,6 @@ jobs:
       # public リポジトリでは無料で使える。
       - name: Dependency Review
         uses: actions/dependency-review-action@v5
+        with:
+          # 脆弱性のある依存を入れようとしたときだけ、PR にコメントする。
+          comment-summary-in-pr: on-failure

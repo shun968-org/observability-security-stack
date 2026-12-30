@@ -35,6 +35,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: examples/otel-go/go.mod
+          cache-dependency-path: examples/otel-go/go.sum
 
       - name: Test
         if: env.SONAR_TOKEN != '' && env.SONAR_ORGANIZATION != '' && env.SONAR_PROJECT_KEY != ''

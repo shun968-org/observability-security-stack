@@ -36,6 +36,9 @@ resource "aws_iam_role_policy" "chatbot" {
 }
 
 resource "aws_chatbot_slack_channel_configuration" "this" {
+  # 東京に Chatbot のエンドポイントがないため、別名 provider(ap-southeast-1)で作る。
+  provider = aws.chatbot
+
   configuration_name = "${local.name}-alarms"
   iam_role_arn       = aws_iam_role.chatbot.arn
   slack_team_id      = var.slack_team_id

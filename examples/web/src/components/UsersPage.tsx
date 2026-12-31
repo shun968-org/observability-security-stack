@@ -11,11 +11,13 @@ import {
   ALL_ROLES,
   ROLE_LABELS,
   api,
-  errorMessage,
+  toErrorState,
+  type ErrorState,
   type Me,
   type Role,
   type User,
 } from '../api';
+import { ErrorNotice } from './ErrorNotice';
 
 interface UsersPageProps {
   me: Me;
@@ -26,7 +28,7 @@ export function UsersPage({ me }: UsersPageProps) {
   if (me.role !== 'admin' && me.role !== 'manager') {
     return (
       <section>
-        <h2>ユーザ管理</h2>
+        <h2 tabIndex={-1}>ユーザ管理</h2>
         <p role="alert" className="error">
           このページを表示する権限がありません
         </p>
@@ -45,7 +47,7 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-// 破壊的な操作の前に出す確認ダイアログ。フォーカスを中に閉じ、閉じたら元の要素に戻す。
+// 破壊的な操作や新規作成の前に出す確認ダイアログ。フォーカスを中に閉じ、閉じたら元の要素に戻す。
 function ConfirmDialog({
   title,
   description,
@@ -103,7 +105,7 @@ function ConfirmDialog({
         <h3 id={titleId}>{title}</h3>
         <p id={descriptionId}>{description}</p>
         <div className="dialog-actions">
-          <button type="button" ref={cancelRef} onClick={onCancel}>
+          <button type="button" ref={cancelRef} className="secondary" onClick={onCancel}>
             キャンセル
           </button>
           <button type="button" className="danger" onClick={onConfirm}>
@@ -119,30 +121,50 @@ function ConfirmDialog({
 type PendingConfirm =
   | { kind: 'delete'; email: string; trigger: HTMLElement }
   | { kind: 'removeGroup'; email: string; group: string; trigger: HTMLElement }
-  | { kind: 'role'; email: string; role: Role; trigger: HTMLElement };
+  | { kind: 'role'; email: string; role: Role; trigger: HTMLElement }
+  | { kind: 'addGroup'; email: string; group: string; trigger: HTMLElement };
 
-type AddGroupResult = { ok: true } | { ok: false; message: string };
+type ActionResult = { ok: true } | { ok: false; error: ErrorState };
 
 interface UserRowProps {
   user: User;
   me: Me;
-  onRoleChange: (email: string, role: Role) => Promise<void>;
-  onAddGroup: (email: string, group: string) => Promise<AddGroupResult>;
-  onRemoveGroup: (email: string, group: string) => Promise<void>;
-  onDelete: (email: string) => Promise<void>;
+  groupSuggestions: string[];
+  datalistId: string;
+  onRoleChange: (email: string, role: Role) => Promise<ActionResult>;
+  onAddGroup: (email: string, group: string) => Promise<ActionResult>;
+  onRemoveGroup: (email: string, group: string) => Promise<ActionResult>;
+  onDelete: (email: string) => Promise<ActionResult>;
 }
 
 // 1 ユーザ分の行。ロールと権限に応じて操作を出す。
-function UserRow({ user, me, onRoleChange, onAddGroup, onRemoveGroup, onDelete }: UserRowProps) {
+function UserRow({
+  user,
+  me,
+  groupSuggestions,
+  datalistId,
+  onRoleChange,
+  onAddGroup,
+  onRemoveGroup,
+  onDelete,
+}: UserRowProps) {
   const [newGroup, setNewGroup] = useState('');
-  const [groupError, setGroupError] = useState<string | null>(null);
+  const [addGroupError, setAddGroupError] = useState<ErrorState | null>(null);
   const [addingGroup, setAddingGroup] = useState(false);
+  const [roleError, setRoleError] = useState<ErrorState | null>(null);
+  const [removeError, setRemoveError] = useState<ErrorState | null>(null);
+  const [deleteError, setDeleteError] = useState<ErrorState | null>(null);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
+  const baseId = useId();
+  const addGroupId = `${baseId}-group-input`;
+  const addGroupErrorId = `${baseId}-group-error`;
+  const roleErrorId = `${baseId}-role-error`;
+  const removeErrorId = `${baseId}-remove-error`;
+  const deleteErrorId = `${baseId}-delete-error`;
+  const addButtonRef = useRef<HTMLButtonElement>(null);
   const isSelf = user.email === me.email;
   const isAdmin = me.role === 'admin';
   const isManager = me.role === 'manager';
-  const addGroupId = `add-group-${user.email}`;
-  const addGroupErrorId = `add-group-error-${user.email}`;
 
   // 管理者は自分以外の全員のロールを変えられる。
   // マネージャーは自分以外の viewer / operator のロールだけを変えられる。
@@ -173,35 +195,68 @@ function UserRow({ user, me, onRoleChange, onAddGroup, onRemoveGroup, onDelete }
     );
   };
 
+  async function applyRoleChange(email: string, role: Role) {
+    setRoleError(null);
+    const result = await onRoleChange(email, role);
+    if (!result.ok) setRoleError(result.error);
+  }
+
+  async function applyAddGroup(email: string, group: string) {
+    setAddingGroup(true);
+    setAddGroupError(null);
+    try {
+      const result = await onAddGroup(email, group);
+      if (result.ok) {
+        setNewGroup('');
+      } else {
+        setAddGroupError(result.error);
+      }
+    } finally {
+      setAddingGroup(false);
+    }
+  }
+
+  async function applyRemoveGroup(email: string, group: string) {
+    setRemoveError(null);
+    const result = await onRemoveGroup(email, group);
+    if (!result.ok) setRemoveError(result.error);
+  }
+
+  async function applyDelete(email: string) {
+    setDeleteError(null);
+    const result = await onDelete(email);
+    if (!result.ok) setDeleteError(result.error);
+  }
+
   function handleRoleSelect(event: ChangeEvent<HTMLSelectElement>) {
     const role = event.target.value as Role;
     // 権限の昇格・付与になる admin / manager への変更だけ確認する。
     if (role === 'admin' || role === 'manager') {
       setConfirm({ kind: 'role', email: user.email, role, trigger: event.currentTarget });
     } else {
-      void onRoleChange(user.email, role);
+      void applyRoleChange(user.email, role);
     }
   }
 
-  async function handleAddGroupSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleAddGroupSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = newGroup.trim();
     if (!trimmed) {
-      setGroupError('グループ名を入力してください');
+      setAddGroupError({ status: null, message: 'グループ名を入力してください' });
       return;
     }
-    setAddingGroup(true);
-    setGroupError(null);
-    try {
-      const result = await onAddGroup(user.email, trimmed);
-      if (result.ok) {
-        setNewGroup('');
-      } else {
-        setGroupError(result.message);
-      }
-    } finally {
-      setAddingGroup(false);
+    setAddGroupError(null);
+    // 候補にない名前は新しいグループを作ることになるので確認する。
+    if (!groupSuggestions.includes(trimmed)) {
+      setConfirm({
+        kind: 'addGroup',
+        email: user.email,
+        group: trimmed,
+        trigger: addButtonRef.current ?? event.currentTarget,
+      });
+      return;
     }
+    void applyAddGroup(user.email, trimmed);
   }
 
   function handleConfirm() {
@@ -209,23 +264,56 @@ function UserRow({ user, me, onRoleChange, onAddGroup, onRemoveGroup, onDelete }
     const pending = confirm;
     setConfirm(null);
     if (pending.kind === 'delete') {
-      void onDelete(pending.email);
+      void applyDelete(pending.email);
     } else if (pending.kind === 'removeGroup') {
-      void onRemoveGroup(pending.email, pending.group);
+      void applyRemoveGroup(pending.email, pending.group);
+    } else if (pending.kind === 'addGroup') {
+      void applyAddGroup(pending.email, pending.group);
     } else {
-      void onRoleChange(pending.email, pending.role);
+      void applyRoleChange(pending.email, pending.role);
     }
   }
 
+  const dialogTitle =
+    confirm?.kind === 'delete'
+      ? 'ユーザーを削除'
+      : confirm?.kind === 'removeGroup'
+        ? 'グループから外す'
+        : confirm?.kind === 'addGroup'
+          ? '新しいグループを作成'
+          : 'ロールを変更';
+
+  const dialogDescription =
+    confirm?.kind === 'delete'
+      ? `${confirm.email} を削除しますか？この操作は取り消せません。`
+      : confirm?.kind === 'removeGroup'
+        ? `${confirm.email} をグループ「${confirm.group}」から外しますか？`
+        : confirm?.kind === 'addGroup'
+          ? `新しいグループ「${confirm.group}」を作成します。よろしいですか？`
+          : confirm?.kind === 'role'
+            ? `${confirm.email} のロールを「${ROLE_LABELS[confirm.role]}」に変更しますか？`
+            : '';
+
+  const dialogConfirmLabel =
+    confirm?.kind === 'delete'
+      ? '削除する'
+      : confirm?.kind === 'removeGroup'
+        ? '外す'
+        : confirm?.kind === 'addGroup'
+          ? '作成する'
+          : '変更する';
+
   return (
     <tr>
-      <td>{user.email}</td>
-      <td>
+      <td data-label="メール">{user.email}</td>
+      <td data-label="ロール">
         {roleOptions ? (
           <select
             aria-label={`${user.email} のロール`}
             value={user.role}
             onChange={handleRoleSelect}
+            aria-invalid={roleError ? true : undefined}
+            aria-describedby={roleError ? roleErrorId : undefined}
           >
             {roleOptions.map((role) => (
               <option key={role} value={role}>
@@ -236,8 +324,11 @@ function UserRow({ user, me, onRoleChange, onAddGroup, onRemoveGroup, onDelete }
         ) : (
           ROLE_LABELS[user.role]
         )}
+        {roleError && (
+          <ErrorNotice id={roleErrorId} error={roleError} className="error field-error" />
+        )}
       </td>
-      <td>
+      <td data-label="グループ">
         <ul className="group-list">
           {user.groups.map((group) => (
             <li key={group}>
@@ -245,7 +336,9 @@ function UserRow({ user, me, onRoleChange, onAddGroup, onRemoveGroup, onDelete }
               {canRemoveGroup(group) && (
                 <button
                   type="button"
-                  aria-label={`${user.email} を ${group} から除籍`}
+                  className="danger"
+                  aria-label={`${user.email} を ${group} から外す`}
+                  aria-describedby={removeError ? removeErrorId : undefined}
                   onClick={(event) =>
                     setConfirm({
                       kind: 'removeGroup',
@@ -255,12 +348,15 @@ function UserRow({ user, me, onRoleChange, onAddGroup, onRemoveGroup, onDelete }
                     })
                   }
                 >
-                  除籍
+                  グループから外す
                 </button>
               )}
             </li>
           ))}
         </ul>
+        {removeError && (
+          <ErrorNotice id={removeErrorId} error={removeError} className="error field-error" />
+        )}
         {isAdmin && !isSelf && (
           <>
             <form className="group-form" onSubmit={handleAddGroupSubmit}>
@@ -269,26 +365,31 @@ function UserRow({ user, me, onRoleChange, onAddGroup, onRemoveGroup, onDelete }
               </label>
               <input
                 id={addGroupId}
-                aria-label="追加するグループ"
+                aria-label={`${user.email} に追加するグループ`}
                 type="text"
+                list={datalistId}
                 value={newGroup}
                 onChange={(e) => setNewGroup(e.target.value)}
-                aria-invalid={groupError ? true : undefined}
-                aria-describedby={groupError ? addGroupErrorId : undefined}
+                aria-invalid={addGroupError ? true : undefined}
+                aria-describedby={addGroupError ? addGroupErrorId : undefined}
               />
-              <button type="submit" disabled={addingGroup}>
-                追加
+              <button
+                type="submit"
+                ref={addButtonRef}
+                className="primary"
+                aria-label={`${user.email} にグループを追加`}
+                disabled={addingGroup}
+              >
+                グループを追加
               </button>
             </form>
-            {groupError && (
-              <p id={addGroupErrorId} className="error field-error" role="alert">
-                {groupError}
-              </p>
+            {addGroupError && (
+              <ErrorNotice id={addGroupErrorId} error={addGroupError} className="error field-error" />
             )}
           </>
         )}
       </td>
-      <td>
+      <td data-label="操作" className="actions-cell">
         {noOperationsReason ? (
           <span className="reason">{noOperationsReason}</span>
         ) : (
@@ -296,7 +397,9 @@ function UserRow({ user, me, onRoleChange, onAddGroup, onRemoveGroup, onDelete }
           !isSelf && (
             <button
               type="button"
+              className="danger"
               aria-label={`${user.email} を削除`}
+              aria-describedby={deleteError ? deleteErrorId : undefined}
               onClick={(event) =>
                 setConfirm({
                   kind: 'delete',
@@ -305,33 +408,18 @@ function UserRow({ user, me, onRoleChange, onAddGroup, onRemoveGroup, onDelete }
                 })
               }
             >
-              削除
+              ユーザーを削除
             </button>
           )
         )}
+        {deleteError && (
+          <ErrorNotice id={deleteErrorId} error={deleteError} className="error field-error" />
+        )}
         {confirm && (
           <ConfirmDialog
-            title={
-              confirm.kind === 'delete'
-                ? 'ユーザーを削除'
-                : confirm.kind === 'removeGroup'
-                  ? 'グループから除籍'
-                  : 'ロールを変更'
-            }
-            description={
-              confirm.kind === 'delete'
-                ? `${confirm.email} を削除しますか？この操作は取り消せません。`
-                : confirm.kind === 'removeGroup'
-                  ? `${confirm.email} をグループ「${confirm.group}」から除籍しますか？`
-                  : `${confirm.email} のロールを「${ROLE_LABELS[confirm.role]}」に変更しますか？`
-            }
-            confirmLabel={
-              confirm.kind === 'delete'
-                ? '削除する'
-                : confirm.kind === 'removeGroup'
-                  ? '除籍する'
-                  : '変更する'
-            }
+            title={dialogTitle}
+            description={dialogDescription}
+            confirmLabel={dialogConfirmLabel}
             trigger={confirm.trigger}
             onConfirm={handleConfirm}
             onCancel={() => setConfirm(null)}
@@ -346,15 +434,15 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface RegisterFormProps {
   onRegistered: (user: User) => void;
+  onStatus: (message: string) => void;
 }
 
 // 未登録ユーザーを登録するフォーム。admin だけに表示する。
-function RegisterForm({ onRegistered }: RegisterFormProps) {
+function RegisterForm({ onRegistered, onStatus }: RegisterFormProps) {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('viewer');
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [status, setStatus] = useState('');
+  const [submitError, setSubmitError] = useState<ErrorState | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const emailId = useId();
   const roleId = useId();
@@ -369,7 +457,7 @@ function RegisterForm({ onRegistered }: RegisterFormProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setStatus('');
+    onStatus('');
     setSubmitError(null);
     const trimmed = email.trim();
     if (!trimmed) {
@@ -387,9 +475,9 @@ function RegisterForm({ onRegistered }: RegisterFormProps) {
       onRegistered(user);
       setEmail('');
       setRole('viewer');
-      setStatus(`${user.email} を登録しました`);
+      onStatus(`${user.email} を登録しました`);
     } catch (e: unknown) {
-      setSubmitError(errorMessage(e));
+      setSubmitError(toErrorState(e));
     } finally {
       setSubmitting(false);
     }
@@ -404,15 +492,21 @@ function RegisterForm({ onRegistered }: RegisterFormProps) {
           <input
             id={emailId}
             type="email"
+            name="email"
+            autoComplete="off"
+            spellCheck={false}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            aria-invalid={emailError ? true : undefined}
+            aria-invalid={emailError || submitError ? true : undefined}
             aria-describedby={describedBy}
           />
           {emailError && (
             <p id={emailErrorId} className="error field-error">
               {emailError}
             </p>
+          )}
+          {submitError && (
+            <ErrorNotice id={submitErrorId} error={submitError} className="error field-error" />
           )}
         </div>
         <div className="form-field">
@@ -425,16 +519,10 @@ function RegisterForm({ onRegistered }: RegisterFormProps) {
             ))}
           </select>
         </div>
-        <button type="submit" disabled={submitting}>
-          登録
+        <button type="submit" className="primary" disabled={submitting}>
+          ユーザーを登録
         </button>
       </form>
-      {submitError && (
-        <p id={submitErrorId} className="error" role="alert">
-          {submitError}
-        </p>
-      )}
-      <p role="status">{status}</p>
     </section>
   );
 }
@@ -442,7 +530,17 @@ function RegisterForm({ onRegistered }: RegisterFormProps) {
 // ユーザ一覧と操作。API の呼び出しと状態の更新をここでまとめる。
 function UserManagement({ me }: { me: Me }) {
   const [users, setUsers] = useState<User[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [listError, setListError] = useState<ErrorState | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [statusMessage, setStatusMessage] = useState('');
+  const [filter, setFilter] = useState('');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const datalistId = useId();
+  const filterId = useId();
+  const sortId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const pendingFocusRef = useRef<{ label: string | null } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -452,17 +550,53 @@ function UserManagement({ me }: { me: Me }) {
         if (!cancelled) setUsers(list);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(errorMessage(e));
+        if (!cancelled) setListError(toErrorState(e));
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
+
+  // 削除・除籍の後、次の行の同じ操作か見出しへフォーカスを移す。
+  useEffect(() => {
+    const request = pendingFocusRef.current;
+    if (!request) return;
+    pendingFocusRef.current = null;
+    if (request.label) {
+      const buttons = tableRef.current?.querySelectorAll<HTMLElement>('button') ?? [];
+      const target = Array.from(buttons).find(
+        (button) => button.getAttribute('aria-label') === request.label,
+      );
+      if (target) {
+        target.focus();
+        return;
+      }
+    }
+    headingRef.current?.focus();
+  }, [users]);
 
   const roleDescription =
     me.role === 'admin'
       ? 'すべてのユーザーのロール変更・グループの追加と除籍・削除ができます。'
       : '共有グループに所属する閲覧者・オペレーターのロール変更と、共有グループからの除籍ができます。';
+
+  const keyword = filter.trim().toLowerCase();
+  const visibleUsers = (users ?? [])
+    .filter((user) => user.email.toLowerCase().includes(keyword))
+    .sort((a, b) => {
+      const compared = a.email.localeCompare(b.email);
+      return sortOrder === 'asc' ? compared : -compared;
+    });
+
+  const groupSuggestions = Array.from(
+    new Set((users ?? []).flatMap((user) => user.groups)),
+  ).sort((a, b) => a.localeCompare(b));
+
+  function retry() {
+    setUsers(null);
+    setListError(null);
+    setReloadKey((key) => key + 1);
+  }
 
   function replaceUser(updated: User) {
     setUsers((prev) => (prev ?? []).map((u) => (u.email === updated.email ? updated : u)));
@@ -477,17 +611,27 @@ function UserManagement({ me }: { me: Me }) {
     });
   }
 
-  async function handleRoleChange(email: string, role: Role) {
-    setError(null);
+  // 一覧の並び順で、指定した email の次の行の email を返す。
+  function nextEmailAfter(email: string): string | null {
+    const index = visibleUsers.findIndex((user) => user.email === email);
+    if (index === -1 || index + 1 >= visibleUsers.length) return null;
+    return visibleUsers[index + 1].email;
+  }
+
+  async function handleRoleChange(email: string, role: Role): Promise<ActionResult> {
+    setStatusMessage('');
     try {
       const updated = await api.updateUserRole(email, role);
       replaceUser(updated);
+      setStatusMessage(`${email} を${ROLE_LABELS[role]}に変更しました`);
+      return { ok: true };
     } catch (e: unknown) {
-      setError(errorMessage(e));
+      return { ok: false, error: toErrorState(e) };
     }
   }
 
-  async function handleAddGroup(email: string, group: string): Promise<AddGroupResult> {
+  async function handleAddGroup(email: string, group: string): Promise<ActionResult> {
+    setStatusMessage('');
     const trimmed = group.trim();
     try {
       await api.addUserGroup(email, trimmed);
@@ -498,72 +642,140 @@ function UserManagement({ me }: { me: Me }) {
             : u,
         ),
       );
+      setStatusMessage(`${email} にグループ「${trimmed}」を追加しました`);
       return { ok: true };
     } catch (e: unknown) {
-      return { ok: false, message: errorMessage(e) };
+      return { ok: false, error: toErrorState(e) };
     }
   }
 
-  async function handleRemoveGroup(email: string, group: string) {
-    setError(null);
+  async function handleRemoveGroup(email: string, group: string): Promise<ActionResult> {
+    setStatusMessage('');
     try {
       await api.removeUserGroup(email, group);
+      const nextEmail = nextEmailAfter(email);
+      pendingFocusRef.current = {
+        label: nextEmail ? `${nextEmail} を ${group} から外す` : null,
+      };
       setUsers((prev) =>
         (prev ?? []).map((u) =>
           u.email === email ? { ...u, groups: u.groups.filter((g) => g !== group) } : u,
         ),
       );
+      setStatusMessage(`${email} をグループ「${group}」から外しました`);
+      return { ok: true };
     } catch (e: unknown) {
-      setError(errorMessage(e));
+      return { ok: false, error: toErrorState(e) };
     }
   }
 
-  async function handleDelete(email: string) {
-    setError(null);
+  async function handleDelete(email: string): Promise<ActionResult> {
+    setStatusMessage('');
     try {
       await api.deleteUser(email);
+      const nextEmail = nextEmailAfter(email);
+      pendingFocusRef.current = {
+        label: nextEmail ? `${nextEmail} を削除` : null,
+      };
       setUsers((prev) => (prev ?? []).filter((u) => u.email !== email));
+      setStatusMessage(`${email} を削除しました`);
+      return { ok: true };
     } catch (e: unknown) {
-      setError(errorMessage(e));
+      return { ok: false, error: toErrorState(e) };
     }
   }
 
   return (
-    <section>
-      <h2>ユーザ管理</h2>
+    <section aria-busy={users === null && !listError}>
+      <h2 ref={headingRef} tabIndex={-1}>
+        ユーザ管理
+      </h2>
       <p className="role-description">{roleDescription}</p>
-      {me.role === 'admin' && <RegisterForm onRegistered={addOrReplaceUser} />}
-      {error && (
-        <p role="alert" className="error">
-          {error}
+      {me.role === 'admin' && (
+        <RegisterForm onRegistered={addOrReplaceUser} onStatus={setStatusMessage} />
+      )}
+      {listError && (
+        <div className="error-block">
+          <ErrorNotice error={listError} />
+          <button type="button" className="secondary" onClick={retry}>
+            再試行
+          </button>
+        </div>
+      )}
+      {statusMessage && (
+        <p role="status" aria-live="polite" className="status-message">
+          {statusMessage}
         </p>
       )}
+      <datalist id={datalistId}>
+        {groupSuggestions.map((group) => (
+          <option key={group} value={group} />
+        ))}
+      </datalist>
       {users === null ? (
-        !error && <p>読み込み中...</p>
+        !listError && <p role="status">読み込み中…</p>
+      ) : users.length === 0 ? (
+        <div className="empty-state">
+          <p>表示できるユーザーがいません</p>
+          {me.role === 'manager' && <p>共有グループに所属するユーザーはいません</p>}
+        </div>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>メール</th>
-              <th>ロール</th>
-              <th>グループ</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((user) => (
-              <UserRow
-                key={user.email}
-                user={user}
-                me={me}
-                onRoleChange={handleRoleChange}
-                onAddGroup={handleAddGroup}
-                onRemoveGroup={handleRemoveGroup}
-                onDelete={handleDelete}
+        <>
+          <div className="list-toolbar">
+            <div className="form-field">
+              <label htmlFor={filterId}>メールで絞り込み</label>
+              <input
+                id={filterId}
+                type="search"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="メールで絞り込み…"
               />
-            ))}
-          </tbody>
-        </table>
+            </div>
+            <div className="form-field">
+              <label htmlFor={sortId}>並び順</label>
+              <select
+                id={sortId}
+                value={sortOrder}
+                onChange={(e) => setSortOrder(e.target.value as 'asc' | 'desc')}
+              >
+                <option value="asc">メール昇順</option>
+                <option value="desc">メール降順</option>
+              </select>
+            </div>
+          </div>
+          {visibleUsers.length === 0 ? (
+            <p>該当するユーザーはいません</p>
+          ) : (
+            <div className="table-wrapper">
+              <table ref={tableRef} className="users-table">
+                <thead>
+                  <tr>
+                    <th>メール</th>
+                    <th>ロール</th>
+                    <th>グループ</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleUsers.map((user) => (
+                    <UserRow
+                      key={user.email}
+                      user={user}
+                      me={me}
+                      groupSuggestions={groupSuggestions}
+                      datalistId={datalistId}
+                      onRoleChange={handleRoleChange}
+                      onAddGroup={handleAddGroup}
+                      onRemoveGroup={handleRemoveGroup}
+                      onDelete={handleDelete}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

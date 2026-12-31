@@ -22,6 +22,7 @@ locals {
     "ecr.api",
     "ecr.dkr",
     "secretsmanager",
+    "email",
     "ssm",
     "ssmmessages",
     "ec2messages",

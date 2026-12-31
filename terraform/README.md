@@ -19,7 +19,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
   - プライベートサブネット 2 つ(タスク、RDS、VPC エンドポイント、踏み台用)
   - プライベートサブネットのルートテーブルには、インターネットへのルートを追加しない
 - VPC エンドポイント
-  - インターフェース型 9 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SSM 3 種)を 2 AZ に置く
+  - インターフェース型 10 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SES、SSM 3 種)を 2 AZ に置く
   - S3 のゲートウェイ型 1 つ(プライベートサブネットのルートテーブルに関連付ける)
 - セキュリティグループ 6 つとルール(ALB、タスク、Web、DB、踏み台、VPC エンドポイント)
 - ECR リポジトリ 2 つ(API 用と Web 用。タグはイミュータブル、ライフサイクルポリシー、push 時の基本スキャン)と、public.ecr.aws のプルスルーキャッシュ
@@ -33,6 +33,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
   - OAuth クライアントの ID とシークレットは Secrets Manager のシークレット(`obs-sec-stack/google-oauth`)から読み、このモジュールでは作らない(手作業で作る)
 - ACM の証明書(ドメイン名、DNS 検証)、検証用の CNAME、ドメインを ALB に向けるエイリアス A レコード
 - AWS WAF の Web ACL(マネージドルール 1 つ)と ALB への関連付け、ログの CloudWatch Logs への出力
+- Amazon SES のドメイン検証(東京リージョン、Route 53 に検証用の TXT と DKIM の CNAME 3 件)と、タスクロールへの `ses:SendEmail` の許可(招待メール用。ADR-0012)
 - RDS for PostgreSQL 1 台(`db.t4g.micro`、シングル AZ、非公開)
   - マスターパスワードは RDS が生成し、Secrets Manager に保管する(7 日ごとにローテーション)
 - AMP のワークスペース 1 つと、AMG のワークスペース 1 つ
@@ -70,7 +71,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - `locals.tf`: 名前の接頭辞、AZ、VPC エンドポイントの一覧、コンテナイメージ、Collector の設定を定義する。
 - `variables.tf`: タスク数、ドメイン名、Slack の ID、踏み台の有無などを定義する。
 - `network.tf`: VPC、サブネット、インターネットゲートウェイ、ルートテーブルを定義する。
-- `endpoints.tf`: インターフェース型 9 種と S3 のゲートウェイ型の VPC エンドポイントを定義する。
+- `endpoints.tf`: インターフェース型 10 種と S3 のゲートウェイ型の VPC エンドポイントを定義する。
 - `security.tf`: 6 つのセキュリティグループ(ALB、タスク、Web、DB、踏み台、VPC エンドポイント)と許可のルールを定義する。
 - `ecr.tf`: API 用の ECR リポジトリ、ライフサイクルポリシー、public.ecr.aws のプルスルーキャッシュを定義する。
 - `iam.tf`: ECS のタスク実行ロールとタスクロール、AMG のロール、踏み台のロールを定義する。
@@ -78,6 +79,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - `alb.tf`: ALB、API のターゲットグループ、HTTPS のリスナー(OIDC 認証。既定は Web へ、`/api/*` は API へ振り分ける)、Google OAuth のシークレットの参照を定義する。
 - `certificate.tf`: ACM の証明書、DNS 検証用の CNAME と検証を定義する。
 - `dns.tf`: ホストゾーンの参照と、ドメインを ALB に向けるエイリアス A レコードを定義する。
+- `email.tf`: 招待メールを送る Amazon SES のドメイン検証(TXT)と DKIM(CNAME)のレコードを定義する。
 - `compute.tf`: ロググループ、ECS クラスタ、API のタスク定義とサービスを定義する。
 - `web.tf`: Web 用の ECR リポジトリとライフサイクルポリシー、Web のターゲットグループ、タスク定義(Web と ADOT Collector のサイドカー)、サービスを定義する。
 - `observability.tf`: AMP と AMG のワークスペースを定義する。
@@ -114,7 +116,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
    - DB: インバウンド 5432 をタスクのグループと踏み台のグループから。
    - 踏み台: インバウンドなし。アウトバウンド 5432 を DB のグループへ、443 を VPC エンドポイントのグループへ。
    - VPC エンドポイント: インバウンド 443 をタスクと Web のグループと踏み台のグループから。
-7. VPC コンソールの「エンドポイント」で、インターフェース型を 9 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SSM 3 種)を 2 AZ に、S3 のゲートウェイ型をプライベート用ルートテーブルに関連付けて作る。
+7. VPC コンソールの「エンドポイント」で、インターフェース型を 10 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SES、SSM 3 種)を 2 AZ に、S3 のゲートウェイ型をプライベート用ルートテーブルに関連付けて作る。
 8. ECR で API 用と Web 用のリポジトリを作り、イメージを push する。ADOT Collector のイメージ用に、`ecr-public` のプルスルーキャッシュのルールを作る。
 9. RDS で DB サブネットグループ(プライベート用サブネット 2 つ)を作り、PostgreSQL のデータベースを作る。
    インスタンスクラスは `db.t4g.micro`、パブリックアクセスは「なし」、セキュリティグループは DB 用、
@@ -192,6 +194,13 @@ ALB の OIDC 認証に使う OAuth クライアントとシークレットは、
 - シークレット名は `locals.tf` の `google_oauth_secret_name` と一致させる。
 - Terraform は data source でこのシークレットを読むため、`apply` の前に作っておく必要がある。
 - 値を変えるときは `aws secretsmanager put-secret-value` で更新する。
+
+### 招待メール(Amazon SES)のサンドボックス解除
+
+招待メールは Amazon SES で送る(ADR-0012)。`apply` すると、ドメインの検証用 TXT(`_amazonses.<ドメイン>`)と DKIM の CNAME 3 件が Route 53 に置かれ、検証が通ると `noreply@<ドメイン>` から送れるようになる。
+
+- 新しいアカウントの SES はサンドボックスにあり、検証済みのアドレスにしか送れない。任意の Google アカウントへ送るには、SES のコンソール(東京)の「アカウントダッシュボード」から本番アクセスを申請し、承認を待つ
+- ホストゾーンが Terraform を実行するアカウントと同じであれば、検証と DKIM のレコードは自動で作られる。別のアカウントの場合は、`aws_route53_record` の代わりに手でレコードを追加する
 
 ### state を S3 に置いて実行する
 
@@ -393,7 +402,7 @@ terraform destroy
 
 | 項目 | 単価 | 月額の見込み |
 | --- | --- | --- |
-| インターフェース型 VPC エンドポイント 9 種 × 2 AZ | $0.014/エンドポイント・AZ・時間 | $183.96 |
+| インターフェース型 VPC エンドポイント 10 種 × 2 AZ | $0.014/エンドポイント・AZ・時間 | $204.40 |
 | ECS Fargate(API: 0.5 vCPU・1 GB × 2 タスク) | vCPU $0.05056/時間、メモリ $0.00553/GB・時間 | $44.98 |
 | ECS Fargate(Web: 0.25 vCPU・0.5 GB × 2 タスク、Collector 込み) | vCPU $0.05056/時間、メモリ $0.00553/GB・時間 | $22.49(1 タスク $11.25) |
 | RDS for PostgreSQL(`db.t4g.micro`、20 GB、シングル AZ) | インスタンス $0.025/時間、gp3 ストレージ $0.138/GB・月 | $21.01(インスタンス $18.25 + ストレージ $2.76) |
@@ -401,7 +410,7 @@ terraform destroy
 | AMG(Editor 1 人) | $9/人・月 | $9.00 |
 | WAF(WebACL $5、ルール 1 つ $1) | $5/WebACL、$1/ルール | $6.00(リクエストは別) |
 | GuardDuty のランタイム監視(API 0.5 vCPU × 2 タスク + Web 0.25 vCPU × 2 タスク = 1.5 vCPU) | $2/vCPU・月(最初の 500 vCPU まで) | $3.00 |
-| 小計 | | **約 $308.2** |
+| 小計 | | **約 $328.6** |
 
 ### 従量分(検証の規模での見込み)
 
@@ -422,11 +431,11 @@ terraform destroy
 
 | 条件 | 月額の見込み |
 | --- | --- |
-| 既定(シングル AZ、踏み台なし) | **約 $313**(1 日あたり約 $10.4、1 時間あたり約 $0.43) |
-| `multi_az = true`(RDS が Multi-AZ) | 約 $334(RDS が約 $21.0 → 約 $42.0) |
+| 既定(シングル AZ、踏み台なし) | **約 $333**(1 日あたり約 $11.1、1 時間あたり約 $0.46) |
+| `multi_az = true`(RDS が Multi-AZ) | 約 $355(RDS が約 $21.0 → 約 $42.0) |
 | `bastion_enabled = true`(踏み台を出している間だけ) | 約 $5 増(1 日あたり約 $0.16) |
 
-VPC エンドポイント($184.0)と常時起動のタスク(API $44.98、Web $22.49)の固定費が大半を占める。
+VPC エンドポイント($204.4)と常時起動のタスク(API $44.98、Web $22.49)の固定費が大半を占める。
 検証が終わったら `terraform destroy` で消す。踏み台は使い終わったら `bastion_enabled = false` で消す。
 
 コスト配分タグ(`Project`、`Exercise`)はまだ Activate していない。コストをタグで分けて見るために、後で設定する。

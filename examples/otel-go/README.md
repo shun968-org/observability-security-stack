@@ -28,6 +28,9 @@ Go の API に OpenTelemetry の SDK を組み込み、ALB の OIDC(Google)ヘ�
 | `DB_NAME` | DB 名 |
 | `DB_SECRET_ARN` | マスターユーザーのシークレットの ARN(Secrets Manager) |
 | `INITIAL_ADMIN_EMAIL` | 初期 admin の email。`users` が空のときだけ投入する |
+| `MAIL_FROM` | 招待メールの送信元。空なら招待メールを送らない |
+| `APP_BASE_URL` | 招待メールに載せるログイン画面の URL。空なら `http://localhost:3000` |
+| `SMTP_ADDR` | 設定されているときは SMTP(ローカルの Mailpit など)で招待メールを送る。空なら Amazon SES |
 
 `DATABASE_DSN` と `DB_HOST` がどちらも空なら、メモリのユーザストアで起動します。
 
@@ -40,6 +43,17 @@ Go の API に OpenTelemetry の SDK を組み込み、ALB の OIDC(Google)ヘ�
   - `manager@example.com`(manager、`sales`)
   - `operator@example.com`(operator、`sales`)
   - `viewer@example.com`(viewer、`sales`、`support`)
+
+## 招待メール
+
+admin が新しい email を登録したとき(`PUT /api/users/{email}` で未登録だったとき)だけ、招待メールを送ります。ロールの変更では送りません。
+
+- 送信の実装は `InviteMailer` インターフェースで切り替えます(`invite.go`)。
+  - `MAIL_FROM` が空: 送らない(noop)
+  - `SMTP_ADDR` がある: SMTP(認証なし。ローカルの Mailpit で使う)
+  - それ以外: Amazon SES の `SendEmail`(タスクロールの `ses:SendEmail` で送る)
+- メールには招待されたこと、ロール、ログイン URL(`APP_BASE_URL`)、ログインの手順を載せます。
+- 送信に失敗しても登録は成功として返し、ログに「招待メールの送信に失敗した」を残します。
 
 ## テスト
 

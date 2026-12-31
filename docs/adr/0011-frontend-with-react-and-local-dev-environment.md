@@ -55,4 +55,5 @@ ADR-0005 で API と Web を別の ECS サービスにし、ADR-0006 で Web は
 - ローカルの DB クライアントは DBeaver を想定する。ホスト `localhost`、ポート 5432、データベース `orders`、ユーザー `postgres`、パスワード `postgres`(`sslmode=disable`)で接続し、`users`、`user_groups`、`schema_migrations` を眺める。
 - シードのユーザは、admin@example.com(admin、グループなし)、manager@example.com(manager、groups: sales)、operator@example.com(operator、groups: sales)、viewer@example.com(viewer、groups: sales, support)である。
 - マイグレーションを起動時に適用するので、API のタスクが複数同時に起動したときに同じ SQL を競合して適用しないよう、適用の記録(`schema_migrations`)で直列化する必要がある。ローカルは 1 タスクなので問題にならない。
+- 追記(2026-12-31): ローカルの認証は、疑似 ALB の nginx と `oauth2-proxy` で Google の OIDC を実際に通す形に変えた(本番の ALB の `authenticate-oidc` に合わせる)。`AUTH_DEV_EMAIL` は API を直接叩くときだけ使う。シード(`seed.sql`、`-seed`)は自動テスト専用にし、ローカルで手動かすときは `.env` の `INITIAL_ADMIN_EMAIL` に自分の Google アカウントを指定する。招待メールは [ADR-0012](0012-send-invitation-email-with-amazon-ses.md) を参照。
 - 参考:[Vite](https://vite.dev/)、[React](https://react.dev/)、[Vitest](https://vitest.dev/)、[Docker Compose](https://docs.docker.com/compose/)、[DBeaver](https://dbeaver.io/)

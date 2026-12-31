@@ -149,11 +149,12 @@ type PendingConfirm =
 
 type ActionResult = { ok: true } | { ok: false; error: ErrorState };
 
+const NEW_GROUP_OPTION = '__new_group__';
+
 interface UserRowProps {
   user: User;
   me: Me;
   groupSuggestions: string[];
-  datalistId: string;
   onRoleChange: (email: string, role: Role) => Promise<ActionResult>;
   onAddGroup: (email: string, group: string) => Promise<ActionResult>;
   onRemoveGroup: (email: string, group: string) => Promise<ActionResult>;
@@ -165,12 +166,13 @@ function UserRow({
   user,
   me,
   groupSuggestions,
-  datalistId,
   onRoleChange,
   onAddGroup,
   onRemoveGroup,
   onDelete,
 }: UserRowProps) {
+  const [selectedGroup, setSelectedGroup] = useState('');
+  const [addingNewGroup, setAddingNewGroup] = useState(false);
   const [newGroup, setNewGroup] = useState('');
   const [addGroupError, setAddGroupError] = useState<ErrorState | null>(null);
   const [addingGroup, setAddingGroup] = useState(false);
@@ -181,7 +183,6 @@ function UserRow({
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const baseId = useId();
-  const addGroupId = `${baseId}-group-input`;
   const addGroupErrorId = `${baseId}-group-error`;
   const roleErrorId = `${baseId}-role-error`;
   const removeErrorId = `${baseId}-remove-error`;
@@ -190,6 +191,8 @@ function UserRow({
   const isSelf = user.email === me.email;
   const isAdmin = me.role === 'admin';
   const isManager = me.role === 'manager';
+  // 既存グループが 1 つもなければ最初から新しいグループ名の入力欄を出す。
+  const showNewGroupInput = groupSuggestions.length === 0 || addingNewGroup;
 
   // 管理者は自分以外の全員のロールを変えられる。
   // マネージャーは自分以外の viewer / operator のロールだけを変えられる。
@@ -237,7 +240,9 @@ function UserRow({
     try {
       const result = await onAddGroup(email, group);
       if (result.ok) {
+        setSelectedGroup('');
         setNewGroup('');
+        setAddingNewGroup(false);
       } else {
         setAddGroupError(result.error);
       }
@@ -268,25 +273,45 @@ function UserRow({
     }
   }
 
+  function handleGroupSelectChange(event: ChangeEvent<HTMLSelectElement>) {
+    const value = event.target.value;
+    setAddGroupError(null);
+    if (value === NEW_GROUP_OPTION) {
+      setSelectedGroup('');
+      setAddingNewGroup(true);
+      return;
+    }
+    setSelectedGroup(value);
+  }
+
   function handleAddGroupSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const trimmed = newGroup.trim();
-    if (!trimmed) {
-      setAddGroupError({ status: null, message: 'グループ名を入力してください' });
+    if (showNewGroupInput) {
+      const trimmed = newGroup.trim();
+      if (!trimmed) {
+        setAddGroupError({ status: null, message: 'グループ名を入力してください' });
+        return;
+      }
+      setAddGroupError(null);
+      // 候補にない名前は新しいグループを作ることになるので確認する。
+      if (!groupSuggestions.includes(trimmed)) {
+        setConfirm({
+          kind: 'addGroup',
+          email: user.email,
+          group: trimmed,
+          trigger: addButtonRef.current ?? event.currentTarget,
+        });
+        return;
+      }
+      void applyAddGroup(user.email, trimmed);
+      return;
+    }
+    if (!selectedGroup) {
+      setAddGroupError({ status: null, message: 'グループを選択してください' });
       return;
     }
     setAddGroupError(null);
-    // 候補にない名前は新しいグループを作ることになるので確認する。
-    if (!groupSuggestions.includes(trimmed)) {
-      setConfirm({
-        kind: 'addGroup',
-        email: user.email,
-        group: trimmed,
-        trigger: addButtonRef.current ?? event.currentTarget,
-      });
-      return;
-    }
-    void applyAddGroup(user.email, trimmed);
+    void applyAddGroup(user.email, selectedGroup);
   }
 
   async function handleConfirm() {
@@ -386,25 +411,27 @@ function UserRow({
           <ul className="group-list">
             {user.groups.map((group) => (
               <li key={group}>
-                <span className="group-chip mono">{group}</span>
-                {canRemoveGroup(group) && (
-                  <button
-                    type="button"
-                    className="danger group-remove"
-                    aria-label={`${user.email} を ${group} から外す`}
-                    aria-describedby={removeError ? removeErrorId : undefined}
-                    onClick={(event) =>
-                      setConfirm({
-                        kind: 'removeGroup',
-                        email: user.email,
-                        group,
-                        trigger: event.currentTarget,
-                      })
-                    }
-                  >
-                    グループから外す
-                  </button>
-                )}
+                <span className="group-chip">
+                  <span className="group-chip-label mono">{group}</span>
+                  {canRemoveGroup(group) && (
+                    <button
+                      type="button"
+                      className="group-chip-remove"
+                      aria-label={`${user.email} を ${group} から外す`}
+                      aria-describedby={removeError ? removeErrorId : undefined}
+                      onClick={(event) =>
+                        setConfirm({
+                          kind: 'removeGroup',
+                          email: user.email,
+                          group,
+                          trigger: event.currentTarget,
+                        })
+                      }
+                    >
+                      <span aria-hidden="true">✕</span>
+                    </button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
@@ -414,29 +441,47 @@ function UserRow({
         )}
         {isAdmin && !isSelf && (
           <>
-            <form className="group-form" onSubmit={handleAddGroupSubmit}>
-              <label htmlFor={addGroupId} className="field-label">
-                追加するグループ
-              </label>
+            <form className="group-form" onSubmit={handleAddGroupSubmit} noValidate>
               <div className="group-form-row">
-                <input
-                  id={addGroupId}
-                  type="text"
-                  list={datalistId}
-                  value={newGroup}
-                  onChange={(e) => setNewGroup(e.target.value)}
-                  aria-invalid={addGroupError ? true : undefined}
-                  aria-describedby={addGroupError ? addGroupErrorId : undefined}
-                />
+                {showNewGroupInput ? (
+                  <input
+                    type="text"
+                    aria-label={`${user.email} に追加するグループ`}
+                    placeholder="新しいグループ名"
+                    value={newGroup}
+                    onChange={(e) => {
+                      setNewGroup(e.target.value);
+                      setAddGroupError(null);
+                    }}
+                    aria-invalid={addGroupError ? true : undefined}
+                    aria-describedby={addGroupError ? addGroupErrorId : undefined}
+                  />
+                ) : (
+                  <select
+                    aria-label={`${user.email} に追加するグループ`}
+                    value={selectedGroup}
+                    onChange={handleGroupSelectChange}
+                    aria-invalid={addGroupError ? true : undefined}
+                    aria-describedby={addGroupError ? addGroupErrorId : undefined}
+                  >
+                    <option value="">グループを選択</option>
+                    {groupSuggestions.map((group) => (
+                      <option key={group} value={group}>
+                        {group}
+                      </option>
+                    ))}
+                    <option value={NEW_GROUP_OPTION}>新しいグループを入力…</option>
+                  </select>
+                )}
                 <button
                   type="submit"
                   ref={addButtonRef}
-                  className="primary"
+                  className="group-add"
                   aria-label={`${user.email} にグループを追加`}
                   disabled={addingGroup}
                   aria-busy={addingGroup || undefined}
                 >
-                  {addingGroup ? '追加中...' : 'グループを追加'}
+                  {addingGroup ? '追加中...' : '＋ 追加'}
                 </button>
               </div>
             </form>
@@ -597,7 +642,6 @@ function UserManagement({ me }: { me: Me }) {
   const [statusMessage, setStatusMessage] = useState('');
   const [filter, setFilter] = useState('');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const datalistId = useId();
   const filterId = useId();
   const sortId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -796,11 +840,6 @@ function UserManagement({ me }: { me: Me }) {
           {statusMessage}
         </p>
       )}
-      <datalist id={datalistId}>
-        {groupSuggestions.map((group) => (
-          <option key={group} value={group} />
-        ))}
-      </datalist>
       {users === null ? (
         !listError && <p role="status">読み込み中…</p>
       ) : users.length === 0 ? (
@@ -862,7 +901,6 @@ function UserManagement({ me }: { me: Me }) {
                       user={user}
                       me={me}
                       groupSuggestions={groupSuggestions}
-                      datalistId={datalistId}
                       onRoleChange={handleRoleChange}
                       onAddGroup={handleAddGroup}
                       onRemoveGroup={handleRemoveGroup}

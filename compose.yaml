@@ -46,7 +46,7 @@ services:
       # 初期 admin の email。users が空のときだけ投入する。
       INITIAL_ADMIN_EMAIL: *initial_admin_email
       # 招待メールの送信元と、メールに載せるログイン画面の URL。
-      MAIL_FROM: ${MAIL_FROM:-noreply@shun968.link}
+      MAIL_FROM: ${MAIL_FROM:-noreply@example.link}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
       # ローカルは SMTP で Mailpit に送る。受信したメールは http://localhost:8025 で見られる。
       SMTP_ADDR: mailpit:1025

@@ -1,10 +1,21 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { ApiError, api, errorMessage } from './api';
+import {
+  ApiError,
+  NetworkError,
+  REQUEST_TIMEOUT_MS,
+  TimeoutError,
+  api,
+  errorMessage,
+  toErrorState,
+} from './api';
 import { server } from './test/server';
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.useRealTimers();
+});
 afterAll(() => server.close());
 
 describe('api クライアント', () => {
@@ -90,24 +101,30 @@ describe('api クライアント', () => {
     expect(result).toBeUndefined();
   });
 
-  it('JSON でないエラー応答では本文のテキストを message にする', async () => {
+  it('Content-Type が JSON でないエラー応答は本文を表示せず汎用メッセージにする', async () => {
     // Arrange
     server.use(
-      http.get('/api/orders', () => new HttpResponse('サーバーエラー', { status: 500 })),
+      http.get('/api/orders', () =>
+        new HttpResponse('<html><body>502 Bad Gateway</body></html>', {
+          status: 502,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
     );
 
     // Act
     const promise = api.listOrders();
 
     // Assert
-    await expect(promise).rejects.toMatchObject({ status: 500, message: 'サーバーエラー' });
+    await expect(promise).rejects.toMatchObject({
+      status: 502,
+      message: 'サーバーでエラーが発生しました',
+    });
   });
 
   it('message のない 403 には既定のメッセージを付ける', async () => {
     // Arrange
-    server.use(
-      http.get('/api/users', () => new HttpResponse(null, { status: 403 })),
-    );
+    server.use(http.get('/api/users', () => new HttpResponse(null, { status: 403 })));
 
     // Act
     const promise = api.listUsers();
@@ -116,17 +133,76 @@ describe('api クライアント', () => {
     await expect(promise).rejects.toMatchObject({ status: 403, message: '権限がありません' });
   });
 
-  it('errorMessage は ApiError の message を返し、それ以外は汎用メッセージを返す', () => {
+  it('応答がないときはタイムアウトして TimeoutError を投げる', async () => {
+    // Arrange
+    vi.useFakeTimers();
+    server.use(
+      http.get('/api/orders', async () => {
+        await new Promise(() => {});
+        return HttpResponse.json({ orders: [] });
+      }),
+    );
+
+    // Act
+    const promise = api.listOrders();
+    const assertion = expect(promise).rejects.toBeInstanceOf(TimeoutError);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+
+    // Assert
+    await assertion;
+    await expect(promise).rejects.toMatchObject({
+      message: '応答がありません。再試行してください',
+    });
+  });
+
+  it('通信できないときは NetworkError を投げる', async () => {
+    // Arrange
+    server.use(http.get('/api/orders', () => HttpResponse.error()));
+
+    // Act
+    const promise = api.listOrders();
+
+    // Assert
+    await expect(promise).rejects.toBeInstanceOf(NetworkError);
+    await expect(promise).rejects.toMatchObject({
+      message: 'ネットワークに接続できません。接続を確認して再試行してください',
+    });
+  });
+
+  it('errorMessage はエラーの種類に応じたメッセージを返す', () => {
     // Arrange
     const apiError = new ApiError(400, '入力が不正です');
-    const other = new Error('network');
+    const unauthorized = new ApiError(401, '認証が必要です');
+    const timeout = new TimeoutError();
+    const network = new NetworkError();
+    const other = new Error('unknown');
 
     // Act
     const fromApiError = errorMessage(apiError);
+    const fromUnauthorized = errorMessage(unauthorized);
+    const fromTimeout = errorMessage(timeout);
+    const fromNetwork = errorMessage(network);
     const fromOther = errorMessage(other);
 
     // Assert
     expect(fromApiError).toBe('入力が不正です');
+    expect(fromUnauthorized).toBe('セッションが切れました。再ログインしてください');
+    expect(fromTimeout).toBe('応答がありません。再試行してください');
+    expect(fromNetwork).toBe('ネットワークに接続できません。接続を確認して再試行してください');
     expect(fromOther).toBe('通信に失敗しました');
+  });
+
+  it('toErrorState はステータスとメッセージをまとめる', () => {
+    // Arrange
+    const apiError = new ApiError(401, '認証が必要です');
+
+    // Act
+    const state = toErrorState(apiError);
+
+    // Assert
+    expect(state).toEqual({
+      status: 401,
+      message: 'セッションが切れました。再ログインしてください',
+    });
   });
 });

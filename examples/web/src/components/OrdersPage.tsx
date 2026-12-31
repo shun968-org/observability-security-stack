@@ -1,16 +1,27 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { api, errorMessage, type Order, type Role } from '../api';
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { api, toErrorState, type ErrorState, type Order, type Role } from '../api';
+import { ErrorNotice } from './ErrorNotice';
 
 interface OrdersPageProps {
   role: Role;
 }
 
+type SortOrder = 'asc' | 'desc';
+
 // 注文ページ。一覧を表示し、operator 以上のロールにだけ作成フォームを出す。
 export function OrdersPage({ role }: OrdersPageProps) {
   const [orders, setOrders] = useState<Order[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [listError, setListError] = useState<ErrorState | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [item, setItem] = useState('');
+  const [itemError, setItemError] = useState<ErrorState | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
+  const [filter, setFilter] = useState('');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
+  const itemErrorId = useId();
+  const filterId = useId();
+  const sortId = useId();
   const canCreate = role !== 'viewer';
 
   useEffect(() => {
@@ -21,71 +32,140 @@ export function OrdersPage({ role }: OrdersPageProps) {
         if (!cancelled) setOrders(list);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(errorMessage(e));
+        if (!cancelled) setListError(toErrorState(e));
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
+
+  function retry() {
+    setOrders(null);
+    setListError(null);
+    setReloadKey((key) => key + 1);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setStatusMessage('');
+    const trimmed = item.trim();
+    if (!trimmed) {
+      setItemError({ status: null, message: '品目を入力してください' });
+      return;
+    }
+    setItemError(null);
     setSubmitting(true);
-    setError(null);
     try {
-      const created = await api.createOrder(item);
-      setOrders((prev) => [...(prev ?? []), created]);
+      const created = await api.createOrder(trimmed);
+      setOrders((prev) => [created, ...(prev ?? [])]);
       setItem('');
+      setStatusMessage(`注文 ${created.id} を作成しました`);
     } catch (e: unknown) {
-      setError(errorMessage(e));
+      setItemError(toErrorState(e));
     } finally {
       setSubmitting(false);
     }
   }
 
+  const keyword = filter.trim().toLowerCase();
+  const visibleOrders = (orders ?? [])
+    .filter((order) => order.item.toLowerCase().includes(keyword))
+    .sort((a, b) => {
+      const compared = a.id.localeCompare(b.id, undefined, { numeric: true });
+      return sortOrder === 'asc' ? compared : -compared;
+    });
+
   return (
-    <section>
-      <h2>注文</h2>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
+    <section aria-busy={orders === null && !listError}>
+      <h2 tabIndex={-1}>注文</h2>
+      {listError && (
+        <div className="error-block">
+          <ErrorNotice error={listError} />
+          <button type="button" className="secondary" onClick={retry}>
+            再試行
+          </button>
+        </div>
       )}
       {canCreate && (
-        <form className="order-form" onSubmit={handleSubmit}>
-          <label htmlFor="order-item">品目</label>
-          <input
-            id="order-item"
-            type="text"
-            value={item}
-            onChange={(e) => setItem(e.target.value)}
-          />
-          <button type="submit" disabled={submitting}>
-            作成
+        <form className="order-form" onSubmit={handleSubmit} noValidate>
+          <div className="form-field">
+            <label htmlFor="order-item">品目</label>
+            <input
+              id="order-item"
+              type="text"
+              value={item}
+              onChange={(e) => setItem(e.target.value)}
+              aria-invalid={itemError ? true : undefined}
+              aria-describedby={itemError ? itemErrorId : undefined}
+            />
+            {itemError && (
+              <ErrorNotice id={itemErrorId} error={itemError} className="error field-error" />
+            )}
+          </div>
+          <button type="submit" className="primary" disabled={submitting}>
+            注文を作成
           </button>
         </form>
       )}
+      {statusMessage && (
+        <p role="status" aria-live="polite" className="status-message">
+          {statusMessage}
+        </p>
+      )}
       {orders === null ? (
-        !error && <p>読み込み中...</p>
-      ) : orders.length === 0 ? (
-        <p>注文はありません</p>
+        !listError && <p role="status">読み込み中…</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>品目</th>
-            </tr>
-          </thead>
-          <tbody>
-            {orders.map((order) => (
-              <tr key={order.id}>
-                <td>{order.id}</td>
-                <td>{order.item}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <>
+          {orders.length > 0 && (
+            <div className="list-toolbar">
+              <div className="form-field">
+                <label htmlFor={filterId}>品目で絞り込み</label>
+                <input
+                  id={filterId}
+                  type="search"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="品目で絞り込み…"
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor={sortId}>並び順</label>
+                <select
+                  id={sortId}
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value as SortOrder)}
+                >
+                  <option value="desc">新しい順</option>
+                  <option value="asc">古い順</option>
+                </select>
+              </div>
+            </div>
+          )}
+          {orders.length === 0 ? (
+            <p>注文はありません</p>
+          ) : visibleOrders.length === 0 ? (
+            <p>該当する注文はありません</p>
+          ) : (
+            <div className="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>品目</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleOrders.map((order) => (
+                    <tr key={order.id}>
+                      <td>{order.id}</td>
+                      <td>{order.item}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

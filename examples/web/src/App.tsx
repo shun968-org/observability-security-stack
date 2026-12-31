@@ -112,34 +112,47 @@ export function App() {
         ? 'このアカウントはまだ登録されていません。管理者に登録を依頼してください'
         : error.message;
     return (
-      <main id="main" className="app-main">
-        <h1>注文・ユーザ管理</h1>
-        <h2 tabIndex={-1}>読み込みに失敗しました</h2>
-        <ErrorNotice error={{ status: error.status, message }} />
-        <div className="error-actions">
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => setReloadKey((key) => key + 1)}
-          >
-            再試行
-          </button>
-          <a href="/logout">ログアウト</a>
-        </div>
-      </main>
+      <>
+        <a className="skip-link" href="#main">
+          本文へスキップ
+        </a>
+        <main id="main" className="app-main">
+          <h1>注文・ユーザ管理</h1>
+          <h2 tabIndex={-1}>読み込みに失敗しました</h2>
+          <ErrorNotice error={{ status: error.status, message }} />
+          <div className="error-actions">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setReloadKey((key) => key + 1)}
+            >
+              再試行
+            </button>
+            <a href="/logout">ログアウト</a>
+          </div>
+        </main>
+      </>
     );
   }
 
   if (me === null) {
     return (
-      <main id="main" className="app-main" aria-busy="true">
-        <p role="status">読み込み中…</p>
-      </main>
+      <>
+        <a className="skip-link" href="#main">
+          本文へスキップ
+        </a>
+        <main id="main" className="app-main" aria-busy="true">
+          <p role="status">読み込み中…</p>
+        </main>
+      </>
     );
   }
 
   return (
     <>
+      <a className="skip-link" href="#main">
+        本文へスキップ
+      </a>
       <Header me={me} />
       <nav className="tabs-nav" aria-label="画面の切り替え">
         <div className="tabs" role="tablist" aria-label="画面の切り替え" onKeyDown={handleTabListKeyDown}>

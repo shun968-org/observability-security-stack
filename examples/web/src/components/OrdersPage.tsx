@@ -8,9 +8,16 @@ interface OrdersPageProps {
 
 type SortOrder = 'asc' | 'desc';
 
+function formatUpdatedAt(date: Date): string {
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
 // 注文ページ。一覧を表示し、operator 以上のロールにだけ作成フォームを出す。
 export function OrdersPage({ role }: OrdersPageProps) {
   const [orders, setOrders] = useState<Order[] | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [listError, setListError] = useState<ErrorState | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [item, setItem] = useState('');
@@ -24,23 +31,33 @@ export function OrdersPage({ role }: OrdersPageProps) {
   const sortId = useId();
   const canCreate = role !== 'viewer';
 
+  // 初回・再試行で取得し、別タブから戻ったとき(window の focus)も取り直す。
+  // 失敗しても取得済みの一覧は残す。
   useEffect(() => {
     let cancelled = false;
-    api
-      .listOrders()
-      .then((list) => {
-        if (!cancelled) setOrders(list);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setListError(toErrorState(e));
-      });
+    function load() {
+      api
+        .listOrders()
+        .then((list) => {
+          if (cancelled) return;
+          setOrders(list);
+          setUpdatedAt(new Date());
+          setListError(null);
+        })
+        .catch((e: unknown) => {
+          if (cancelled) return;
+          setListError(toErrorState(e));
+        });
+    }
+    load();
+    window.addEventListener('focus', load);
     return () => {
       cancelled = true;
+      window.removeEventListener('focus', load);
     };
   }, [reloadKey]);
 
   function retry() {
-    setOrders(null);
     setListError(null);
     setReloadKey((key) => key + 1);
   }
@@ -74,10 +91,26 @@ export function OrdersPage({ role }: OrdersPageProps) {
       const compared = a.id.localeCompare(b.id, undefined, { numeric: true });
       return sortOrder === 'asc' ? compared : -compared;
     });
+  const countLabel =
+    orders === null
+      ? ''
+      : keyword
+        ? `全 ${orders.length} 件中 ${visibleOrders.length} 件`
+        : `${orders.length} 件`;
 
   return (
     <section aria-busy={orders === null && !listError}>
-      <h2 tabIndex={-1}>注文</h2>
+      <div className="section-heading">
+        <h2 tabIndex={-1}>注文</h2>
+        {orders !== null && (
+          <div className="list-meta">
+            <span className="list-count">{countLabel}</span>
+            {updatedAt && (
+              <span className="last-updated">最終更新 {formatUpdatedAt(updatedAt)}</span>
+            )}
+          </div>
+        )}
+      </div>
       {listError && (
         <div className="error-block">
           <ErrorNotice error={listError} />
@@ -102,8 +135,13 @@ export function OrdersPage({ role }: OrdersPageProps) {
               <ErrorNotice id={itemErrorId} error={itemError} className="error field-error" />
             )}
           </div>
-          <button type="submit" className="primary" disabled={submitting}>
-            注文を作成
+          <button
+            type="submit"
+            className="primary"
+            disabled={submitting}
+            aria-busy={submitting || undefined}
+          >
+            {submitting ? '作成中...' : '注文を作成'}
           </button>
         </form>
       )}
@@ -142,22 +180,33 @@ export function OrdersPage({ role }: OrdersPageProps) {
             </div>
           )}
           {orders.length === 0 ? (
-            <p>注文はありません</p>
+            <div className="empty-state">
+              <p>注文はありません</p>
+              <p className="empty-hint">
+                {canCreate
+                  ? '上のフォームから最初の注文を作成できます'
+                  : '注文が作成されるとここに表示されます'}
+              </p>
+            </div>
           ) : visibleOrders.length === 0 ? (
-            <p>該当する注文はありません</p>
+            <div className="empty-state">
+              <p>該当する注文はありません</p>
+              <p className="empty-hint">絞り込みの条件を変えるか、検索語を消してください</p>
+            </div>
           ) : (
             <div className="table-wrapper">
               <table>
+                <caption className="visually-hidden">注文一覧</caption>
                 <thead>
                   <tr>
-                    <th>ID</th>
-                    <th>品目</th>
+                    <th scope="col">ID</th>
+                    <th scope="col">品目</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visibleOrders.map((order) => (
                     <tr key={order.id}>
-                      <td>{order.id}</td>
+                      <td className="mono">{order.id}</td>
                       <td>{order.item}</td>
                     </tr>
                   ))}

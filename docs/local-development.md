@@ -16,58 +16,61 @@
 | --- | --- |
 | `compose.yaml` | ローカル開発用の docker compose(Postgres、API、Web、疑似 ALB) |
 | `dev/local-alb/` | ローカル専用の疑似 ALB の nginx 設定とログインページ |
-| `examples/otel-go/` | Go の API。マイグレーション(`migrations/0001_init.sql`)とシード(`migrations/seed.sql`)を含む |
+| `.env.example` | ローカル開発用の環境変数の例(`INITIAL_ADMIN_EMAIL`) |
+| `examples/otel-go/` | Go の API。マイグレーション(`migrations/*.sql`)を含む |
 | `examples/web/` | React + Vite の SPA。本番は nginx のコンテナで配る |
 | `terraform/` | 本番の構成を Terraform で作るルートモジュール |
 
 ## 起動手順
 
-リポジトリのルートで次を実行する。
+ログインには自分の Google アカウントの email を使う。ダミーのアカウントは使わない(テスト用のアカウントは自動テストの中だけに出てくる)。
+
+リポジトリのルートで、`.env` に自分の Google アカウントの email を書いてから起動する。`.env` は git にコミットしない。
 
 ```sh
+cp .env.example .env
+# .env の INITIAL_ADMIN_EMAIL を自分の Google アカウントの email にする(例: INITIAL_ADMIN_EMAIL=your.name@gmail.com)
 docker compose up --build
 ```
 
 - ブラウザで http://localhost:3000 を開く。未ログインなので、ローカル用の疑似 ALB(`local-alb`)が `/dev/login` にリダイレクトする。
-- `/dev/login` のページでシードの 4 ユーザーのどれかを選ぶと、セッション Cookie が発行されて元の画面に戻る。
+- `/dev/login` のページで「Google でログイン」を押し、`.env` に書いた Google アカウントの email を入れると、セッション Cookie が発行されて元の画面に戻る。
+- `users` が空のときは、`INITIAL_ADMIN_EMAIL` のアカウントが admin として投入される。最初にログインするこのアカウントが admin になる。
 - 本番の ALB と同じく、疑似 ALB が `x-amzn-oidc-data` ヘッダを付けて Web(`/`)と API(`/api/*`)に振り分ける。アプリのコードは本番と同じものを使う。
 - ヘッダーの「ログアウト」を押すと、Cookie が消えて `/dev/login` に戻る。
-- API(http://localhost:8080)を直接叩くときは認証ヘッダがないので、`AUTH_DEV_EMAIL`(`admin@example.com`)のユーザーとして扱われる。`GET /healthz` は認証なしで 200 を返す。
+- API(http://localhost:8080)を直接叩くときは認証ヘッダがないので、`AUTH_DEV_EMAIL`(ローカルでは `INITIAL_ADMIN_EMAIL` と同じ値)のユーザーとして扱われる。`GET /healthz` は認証なしで 200 を返す。
 - Go のコードやマイグレーションを変えたあとは、`--build` を付けて作り直す。付けないと、前にビルドしたイメージのまま動き、新しいマイグレーションも適用されない。
+- 前の手順で `seed.sql` のダミーユーザーが DB に残っているときは、`docker compose down -v` で DB を消してから起動し直す。`users` が空でないと `INITIAL_ADMIN_EMAIL` が投入されない。
 
   ```sh
   docker compose up -d --build api
   ```
 
-別のロールで試すときは、ヘッダーの「ログアウト」を押すか `/dev/login` を開き直して、別のユーザーを選ぶ。
-
-| ロール | email | グループ |
-| --- | --- | --- |
-| admin | admin@example.com | なし |
-| manager | manager@example.com | sales |
-| operator | operator@example.com | sales |
-| viewer | viewer@example.com | sales、support |
-
-```sh
-docker compose up --build -d api web
-```
+別のロールで試すときは、admin でログインしてユーザ管理画面から別の Google アカウントの email を登録し、ヘッダーの「ログアウト」を押してからその email でログインする。登録できるロールとグループは [docs/adr/0010-use-alb-oidc-with-google-and-rbac.md](adr/0010-use-alb-oidc-with-google-and-rbac.md) にある。
 
 ## ログインとログアウトの確認
 
 本番の ALB の OIDC 認証(Google)の流れを、ローカルの疑似 ALB で curl からも確かめられる。
 
+ログインページは、入力された email をペイロードに載せた署名なしの JWT を作り、`/dev/login?token=...` に渡す。curl から同じことをするときは、次のようにトークンを作る。
+
 ```sh
+EMAIL="your.name@gmail.com"   # ログインしたい自分の Google アカウントの email
+HEADER=$(printf '%s' '{"alg":"none","typ":"JWT"}' | base64 -w0 | tr '+/' '-_' | tr -d '=')
+PAYLOAD=$(printf '{"email":"%s","sub":"dev-%s"}' "$EMAIL" "$EMAIL" | base64 -w0 | tr '+/' '-_' | tr -d '=')
+TOKEN="$HEADER.$PAYLOAD."
+
 # 未ログインで / を開くと、ログインページにリダイレクトされる(302、Location: /dev/login?next=/)
 curl -i http://localhost:3000/
 
-# ユーザーを選ぶと、Cookie が発行されて元の画面に戻る(302、Set-Cookie: dev_user=...)
-curl -i "http://localhost:3000/dev/login?user=viewer@example.com&next=/api/me"
+# ログインすると、Cookie が発行されて元の画面に戻る(302、Set-Cookie: dev_token=...)
+curl -i "http://localhost:3000/dev/login?token=$TOKEN&next=/api/me"
 
 # Cookie を付けると、そのユーザーとして API に届く
-curl -sS -b "dev_user=viewer@example.com" http://localhost:3000/api/me
+curl -sS -b "dev_token=$TOKEN" http://localhost:3000/api/me
 
-# ログアウトすると、Cookie が消えてログインページに戻る(Set-Cookie: dev_user=; Max-Age=0)
-curl -i -b "dev_user=viewer@example.com" http://localhost:3000/logout
+# ログアウトすると、Cookie が消えてログインページに戻る(Set-Cookie: dev_token=; Max-Age=0)
+curl -i -b "dev_token=$TOKEN" http://localhost:3000/logout
 ```
 
 ## フロントだけ npm で動かす
@@ -120,16 +123,15 @@ DBeaver で新しい接続を作り、次を入れる。
 スキーマを変えるときは `examples/otel-go/migrations/` に `0003_xxx.sql` のような新しいファイルを追加する。
 適用済みのファイル(`0001_init.sql` など)は書き換えない。
 
-## シード
+## テスト用の seed
 
-compose の `api` は `-seed` を付けて起動し、`examples/otel-go/migrations/seed.sql` の 4 ユーザを入れる。
-`ON CONFLICT DO NOTHING` なので、何度実行しても結果は同じである。
-
-手元で Go を直接動かすときは、環境変数を設定してから次を実行する。
+`examples/otel-go/migrations/seed.sql` は自動テスト(統合テスト)専用で、テスト用のダミーアカウントを入れるためのもの。`ON CONFLICT DO NOTHING` なので、何度適用しても結果は同じである。
+ローカルの compose では適用しない(手で動かすときは `INITIAL_ADMIN_EMAIL` の実アカウントを使う)。
+`-seed` フラグは統合テストから seed を適用するために使う。
 
 ```sh
 cd examples/otel-go
-go run . -seed
+DATABASE_DSN=... INITIAL_ADMIN_EMAIL=... go run . -seed   # テスト用 DB に対してだけ使う
 ```
 
 ## テストの実行
@@ -163,14 +165,16 @@ Vitest で実行し、カバレッジは lcov で `examples/web/coverage/lcov.in
 
 | 項目 | 本番 | ローカル |
 | --- | --- | --- |
-| 認証 | ALB の OIDC(Google)。アプリは `x-amzn-oidc-data` の email を使う | 疑似 ALB(`local-alb`)が `/dev/login` にリダイレクトし、Cookie で選んだユーザーの `x-amzn-oidc-data` を付ける。API を直接叩くときは `AUTH_DEV_EMAIL` |
+| 認証 | ALB の OIDC(Google)。アプリは `x-amzn-oidc-data` の email を使う | 疑似 ALB(`local-alb`)が `/dev/login` にリダイレクトし、入力された email の `x-amzn-oidc-data` を付ける。API を直接叩くときは `AUTH_DEV_EMAIL`(`INITIAL_ADMIN_EMAIL` と同じ) |
 | DB 接続 | Secrets Manager からパスワードを取得して RDS に接続する | `DATABASE_DSN` で Postgres に直接接続する |
 | ログとトレース | ADOT Collector から X-Ray、AMP、CloudWatch Logs へ送る | `OTEL_SDK_DISABLED=true` で無効にする |
 | 配信 | ALB がパスで `/` を Web、`/api` を API に振り分ける | nginx が `/api/` を `http://api:8080` にプロキシする |
-| シード | なし | `-seed` で `seed.sql` を適用する |
+| 初期 admin | Terraform の `initial_admin_email` | `INITIAL_ADMIN_EMAIL`(`.env`)。ダミーのシードは使わない |
 
 ## 注意
 
 - `AUTH_DEV_EMAIL` はローカル専用である。本番の Terraform には設定しない。設定すると、ALB を通らないリクエストが誰でもその email として通る。
+- `.env` には自分の Google アカウントの email を書く。`.env` は git にコミットしない(`.gitignore` に入っている)。
+- 疑似 ALB のログインは email を入力するだけで誰にでもなれる。本番の ALB は Google の OIDC で本人確認するため、この動きはローカルだけのもの。
 - 認証情報やパスワードを git に書かない。`compose.yaml` の値はローカル専用の固定値である。
 - 疑似 ALB(`dev/local-alb/`)はローカル専用で、本番の構成(Terraform)には含めない。本番の `/logout` は ALB が処理する。

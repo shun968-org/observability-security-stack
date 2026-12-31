@@ -16,13 +16,13 @@
   .chooser { margin-top: 20px; border-top: 1px solid #cbd5e1; padding-top: 16px; }
   .chooser h2 { margin: 0 0 4px; font-size: 15px; }
   .chooser p { margin: 0 0 12px; font-size: 12px; }
-  .accounts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
-  .accounts a { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #64748b; border-radius: 6px; color: #0f172a; text-decoration: none; }
-  .accounts a:hover { background: #f1f5f9; }
-  .accounts a:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
-  .avatar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px; background: #e2e8f0; color: #334155; font-weight: 700; font-size: 13px; flex: none; }
-  .email { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
-  .role { margin-left: auto; font-size: 12px; color: #475569; }
+  label { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
+  input[type="email"] { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #64748b; border-radius: 6px; box-sizing: border-box; font: inherit; font-size: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #0f172a; }
+  input[type="email"]:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+  .error { margin: 8px 0 0; padding: 8px 12px; border: 1px solid #b91c1c; border-radius: 6px; color: #b91c1c; font-size: 13px; }
+  .submit { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 12px; padding: 10px 16px; border: 1px solid #1d4ed8; border-radius: 6px; background: #1d4ed8; color: #ffffff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .submit:hover { background: #1e40af; }
+  .submit:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
   [hidden] { display: none; }
 </style>
 </head>
@@ -40,51 +40,69 @@
     Google でログイン
   </button>
   <section id="chooser" class="chooser" hidden>
-    <h2>Google アカウントを選択</h2>
-    <p>ローカルのシードに登録されているアカウントです。本番では Google の画面で選択します。</p>
-    <ul id="users" class="accounts"></ul>
+    <h2>Google アカウントでログイン</h2>
+    <p>本番では Google の画面でアカウントを選びます。ローカルでは、使う Google アカウントの email を入力します。</p>
+    <form id="login-form" novalidate>
+      <label for="email">Google アカウントの email</label>
+      <input type="email" id="email" name="email" autocomplete="email" placeholder="your.name@gmail.com" aria-describedby="email-error" required>
+      <p id="email-error" class="error" role="alert" hidden></p>
+      <button type="submit" class="submit">ログイン</button>
+    </form>
   </section>
 </main>
 <script>
   const params = new URLSearchParams(location.search);
   const rawNext = params.get("next") || "/";
   const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
-  const users = [
-    ["admin@example.com", "管理者"],
-    ["manager@example.com", "マネージャー"],
-    ["operator@example.com", "オペレーター"],
-    ["viewer@example.com", "閲覧者"],
-  ];
   const button = document.getElementById("google-login");
   const chooser = document.getElementById("chooser");
-  const list = document.getElementById("users");
-  for (const [email, role] of users) {
-    const li = document.createElement("li");
-    const a = document.createElement("a");
-    // nginx の $arg_user / $arg_next は URL デコードしないため、そのまま渡す。
-    // email は @ と . だけ、next は "/" で始まるパスだけなので、クエリにそのまま入れられる。
-    a.href = "/dev/login?user=" + email + "&next=" + next;
-    const avatar = document.createElement("span");
-    avatar.className = "avatar";
-    avatar.setAttribute("aria-hidden", "true");
-    avatar.textContent = email.slice(0, 1).toUpperCase();
-    const mail = document.createElement("span");
-    mail.className = "email";
-    mail.textContent = email;
-    const roleEl = document.createElement("span");
-    roleEl.className = "role";
-    roleEl.textContent = role;
-    a.append(avatar, mail, roleEl);
-    li.appendChild(a);
-    list.appendChild(li);
+  const form = document.getElementById("login-form");
+  const emailInput = document.getElementById("email");
+  const errorEl = document.getElementById("email-error");
+
+  // base64url の文字列にする。UTF-8 の email を想定しているが、念のため TextEncoder を通す。
+  function base64url(text) {
+    const bytes = new TextEncoder().encode(text);
+    let binary = "";
+    for (const b of bytes) binary += String.fromCharCode(b);
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
+
+  // 本番の ALB が付ける x-amzn-oidc-data と同じく、email をペイロードに載せた署名なしの JWT を作る。
+  function tokenFor(email) {
+    const header = base64url(JSON.stringify({ alg: "none", typ: "JWT" }));
+    const payload = base64url(JSON.stringify({ email: email, sub: "dev-" + email }));
+    return header + "." + payload + ".";
+  }
+
   button.addEventListener("click", () => {
     const open = chooser.hidden;
     chooser.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
-    if (open) {
-      const first = list.querySelector("a");
-      if (first) first.focus();
+    if (open) emailInput.focus();
+  });
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const email = emailInput.value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errorEl.textContent = "Google アカウントの email を入力してください(例: your.name@gmail.com)。";
+      errorEl.hidden = false;
+      emailInput.setAttribute("aria-invalid", "true");
+      emailInput.focus();
+      return;
+    }
+    errorEl.hidden = true;
+    emailInput.removeAttribute("aria-invalid");
+    // nginx の $arg_token / $arg_next は URL デコードしないため、そのまま渡す。
+    // token は base64url とドット、next は "/" で始まるパスだけなので、クエリにそのまま入れられる。
+    location.href = "/dev/login?token=" + tokenFor(email) + "&next=" + next;
+  });
+
+  emailInput.addEventListener("input", () => {
+    if (!errorEl.hidden) {
+      errorEl.hidden = true;
+      emailInput.removeAttribute("aria-invalid");
     }
   });
 </script>

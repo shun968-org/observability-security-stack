@@ -64,7 +64,9 @@
 ## コンポーネントのルール
 
 - **ヘッダー**: `.app-header` > `.header-inner`。見出しは h1。identity strip の email とチップは等幅。
-- **ロールバッジ**: `.role-badge` + `.role-{admin|manager|operator|viewer}`。文字ラベルを必ず入れる。編集可能なロールは select のまま、編集できない行とヘッダーでバッジを使う。
+- **ロールバッジ**: `.role-badge` + `.role-{admin|manager|operator|viewer}`。文字ラベルを必ず入れる。一覧のすべての行で同じバッジを出し、編集できる行はバッジの下に同じ左端・同じ幅の select(幅 10rem まで)を置く。編集できない行はバッジの下に理由のテキストを出す。
+- **グループ**: グループ名は枠線と薄いグレー地の等幅チップ(`.group-chip`)で出し、「グループから外す」ボタン(高さ 32px、`.danger`)はチップの外に分けて横に並べる(間隔 8px)。チップは折り返す。グループがなければ「グループなし」。
+- **グループ追加フォーム**: ラベルは入力欄の上。行は grid の `minmax(0, 1fr) auto` で、入力欄と「グループを追加」ボタンをどちらも高さ 40px、間隔 8px に揃える。
 - **タブ**: `role="tablist"` / `role="tab"` / `role="tabpanel"`。矢印キー、Home、End で移動でき、選択タブだけ `tabIndex=0`。フォーカスリングは内側に寄せる。
 - **台帳テーブル**: `caption` は `.visually-hidden` で読み上げ用に付け、`th` には `scope="col"`。見出し行は `--color-surface-muted` の地に太字、行の区切りは `--color-border`、行のホバーは `--color-bg`。ID とメールは等幅。
 - **件数と更新時刻**: `.section-heading` の横の `.list-meta`。件数は常に「N 件」、絞り込み中は「全 M 件中 N 件」。更新時刻は「最終更新 HH:MM」。

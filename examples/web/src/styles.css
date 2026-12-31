@@ -362,7 +362,31 @@ tbody tr:hover {
   background-color: var(--color-bg);
 }
 
+/* ロールのセル。全行にバッジを出し、編集できる行だけ同じ左端で select を重ねる。 */
+
+.role-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.role-cell select {
+  width: 100%;
+  max-width: 10rem;
+}
+
+.role-reason {
+  line-height: 1.4;
+}
+
 /* グループのチップと追加フォーム */
+
+.group-empty {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
 
 .group-list {
   display: flex;
@@ -377,23 +401,25 @@ tbody tr:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
-  padding: 0.125rem 0.125rem 0.125rem var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background-color: var(--color-surface-muted);
+  gap: var(--space-2);
 }
 
-.group-list li > span {
-  font-family: var(--font-mono);
+.group-list .group-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
   font-size: 0.75rem;
 }
 
 .group-list li button {
-  min-height: 1.75rem;
-  padding: 0.125rem var(--space-2);
-  border-radius: 999px;
+  height: 2rem;
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
   font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 .group-form,
@@ -409,16 +435,22 @@ tbody tr:hover {
 
 .group-form {
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: var(--space-1);
   margin-top: var(--space-2);
 }
 
 .group-form-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
+}
+
+.group-form-row input,
+.group-form-row button {
+  height: 2.5rem;
+  min-height: 2.5rem;
 }
 
 .field-label,

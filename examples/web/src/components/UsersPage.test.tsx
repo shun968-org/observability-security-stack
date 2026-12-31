@@ -163,11 +163,11 @@ describe('UsersPage', () => {
       await screen.findByText('bob@example.com');
 
       // Act
-      await user.selectOptions(within(rowOf('bob@example.com')).getByRole('combobox', { name: 'bob@example.com のロール' }), 'operator');
+      await user.selectOptions(within(rowOf('bob@example.com')).getByRole('combobox', { name: 'bob@example.com のロールを変更' }), 'operator');
 
       // Assert
       await waitFor(() => expect(receivedBody).toEqual({ role: 'operator' }));
-      expect(within(rowOf('bob@example.com')).getByRole('combobox', { name: 'bob@example.com のロール' })).toHaveValue('operator');
+      expect(within(rowOf('bob@example.com')).getByRole('combobox', { name: 'bob@example.com のロールを変更' })).toHaveValue('operator');
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent(
         'bob@example.com をオペレーターに変更しました',
@@ -186,7 +186,7 @@ describe('UsersPage', () => {
       render(<UsersPage me={adminMe} />);
       await screen.findByText('bob@example.com');
       const row = rowOf('bob@example.com');
-      const select = within(row).getByRole('combobox', { name: 'bob@example.com のロール' });
+      const select = within(row).getByRole('combobox', { name: 'bob@example.com のロールを変更' });
 
       // Act
       await user.selectOptions(select, 'operator');
@@ -214,7 +214,7 @@ describe('UsersPage', () => {
       );
       render(<UsersPage me={adminMe} />);
       await screen.findByText('bob@example.com');
-      const select = within(rowOf('bob@example.com')).getByRole('combobox', { name: 'bob@example.com のロール' });
+      const select = within(rowOf('bob@example.com')).getByRole('combobox', { name: 'bob@example.com のロールを変更' });
 
       // Act
       await user.selectOptions(select, 'admin');
@@ -247,7 +247,7 @@ describe('UsersPage', () => {
       await screen.findByText('bob@example.com');
 
       // Act
-      await user.selectOptions(within(rowOf('bob@example.com')).getByRole('combobox', { name: 'bob@example.com のロール' }), 'admin');
+      await user.selectOptions(within(rowOf('bob@example.com')).getByRole('combobox', { name: 'bob@example.com のロールを変更' }), 'admin');
       const dialog = screen.getByRole('alertdialog');
       const confirm = within(dialog).getByRole('button', { name: '変更する' });
       expect(confirm).toHaveClass('danger');
@@ -268,7 +268,7 @@ describe('UsersPage', () => {
       await screen.findByText('bob@example.com');
 
       // Act
-      await user.selectOptions(within(rowOf('bob@example.com')).getByRole('combobox', { name: 'bob@example.com のロール' }), 'manager');
+      await user.selectOptions(within(rowOf('bob@example.com')).getByRole('combobox', { name: 'bob@example.com のロールを変更' }), 'manager');
       const dialog = screen.getByRole('alertdialog');
       const cancel = within(dialog).getByRole('button', { name: 'キャンセル' });
       const confirm = within(dialog).getByRole('button', { name: '変更する' });
@@ -295,7 +295,7 @@ describe('UsersPage', () => {
       const row = rowOf('bob@example.com');
 
       // Assert
-      expect(within(row).getByRole('combobox', { name: 'bob@example.com のロール' })).toBeInTheDocument();
+      expect(within(row).getByRole('combobox', { name: 'bob@example.com のロールを変更' })).toBeInTheDocument();
       expect(
         within(row).getByRole('button', { name: 'bob@example.com を ops から外す' }),
       ).toBeInTheDocument();
@@ -303,6 +303,77 @@ describe('UsersPage', () => {
         within(row).getByRole('button', { name: 'bob@example.com にグループを追加' }),
       ).toBeInTheDocument();
       expect(within(row).getByRole('button', { name: 'bob@example.com を削除' })).toBeInTheDocument();
+    });
+
+    it('すべての行にロールバッジを表示し、編集できる行には select を並べる', async () => {
+      // Arrange
+      server.use(http.get('/api/users', () => HttpResponse.json({ users: adminUsers })));
+
+      // Act
+      render(<UsersPage me={adminMe} />);
+      await screen.findByText('bob@example.com');
+
+      // Assert
+      const selfBadge = rowOf('admin@example.com').querySelector('.role-badge');
+      expect(selfBadge).toHaveClass('role-badge', 'role-admin');
+      expect(selfBadge).toHaveTextContent('管理者');
+      expect(within(rowOf('admin@example.com')).queryByRole('combobox')).not.toBeInTheDocument();
+
+      const bobRow = rowOf('bob@example.com');
+      const bobBadge = bobRow.querySelector('.role-badge');
+      expect(bobBadge).toHaveClass('role-badge', 'role-viewer');
+      expect(bobBadge).toHaveTextContent('閲覧者');
+      expect(
+        within(bobRow).getByRole('combobox', { name: 'bob@example.com のロールを変更' }),
+      ).toBeInTheDocument();
+
+      const carolBadge = rowOf('carol@example.com').querySelector('.role-badge');
+      expect(carolBadge).toHaveClass('role-badge', 'role-manager');
+      expect(carolBadge).toHaveTextContent('マネージャー');
+    });
+
+    it('グループ名のチップと「グループから外す」ボタンを分けて表示する', async () => {
+      // Arrange
+      server.use(http.get('/api/users', () => HttpResponse.json({ users: adminUsers })));
+
+      // Act
+      render(<UsersPage me={adminMe} />);
+      await screen.findByText('bob@example.com');
+      const row = rowOf('bob@example.com');
+
+      // Assert
+      const chip = within(row).getByText('dev');
+      const removeButton = within(row).getByRole('button', {
+        name: 'bob@example.com を dev から外す',
+      });
+      expect(chip).toHaveClass('group-chip', 'mono');
+      expect(chip).not.toContainElement(removeButton);
+      expect(chip.parentElement).toBe(removeButton.parentElement);
+      expect(removeButton).toHaveClass('danger');
+      expect(removeButton).toHaveTextContent('グループから外す');
+    });
+
+    it('グループがない行は「グループなし」と表示する', async () => {
+      // Arrange
+      server.use(
+        http.get('/api/users', () =>
+          HttpResponse.json({
+            users: [
+              { email: 'admin@example.com', role: 'admin', groups: ['dev'] },
+              { email: 'dave@example.com', role: 'viewer', groups: [] },
+            ],
+          }),
+        ),
+      );
+
+      // Act
+      render(<UsersPage me={adminMe} />);
+      await screen.findByText('dave@example.com');
+
+      // Assert
+      const row = rowOf('dave@example.com');
+      expect(within(row).getByText('グループなし')).toBeInTheDocument();
+      expect(within(row).queryByRole('list')).not.toBeInTheDocument();
     });
 
     it('グループ名の候補に読み込み済みユーザーのグループを datalist で出す', async () => {
@@ -561,7 +632,7 @@ describe('UsersPage', () => {
       render(<UsersPage me={adminMe} />);
       await screen.findByText('bob@example.com');
       const select = within(rowOf('bob@example.com')).getByRole('combobox', {
-        name: 'bob@example.com のロール',
+        name: 'bob@example.com のロールを変更',
       });
 
       // Act
@@ -924,7 +995,7 @@ describe('UsersPage', () => {
       const row = rowOf('bob@example.com');
 
       // Act
-      await user.selectOptions(within(row).getByRole('combobox', { name: 'bob@example.com のロール' }), 'admin');
+      await user.selectOptions(within(row).getByRole('combobox', { name: 'bob@example.com のロールを変更' }), 'admin');
       await user.click(
         within(screen.getByRole('alertdialog')).getByRole('button', { name: '変更する' }),
       );
@@ -1177,7 +1248,7 @@ describe('UsersPage', () => {
       await screen.findByText('viewer@example.com');
 
       // Act
-      const select = within(rowOf('viewer@example.com')).getByRole('combobox', { name: 'viewer@example.com のロール' });
+      const select = within(rowOf('viewer@example.com')).getByRole('combobox', { name: 'viewer@example.com のロールを変更' });
       const options = within(select)
         .getAllByRole('option')
         .map((option) => (option as HTMLOptionElement).value);
@@ -1205,6 +1276,12 @@ describe('UsersPage', () => {
       expect(
         within(adminRow).getByText('このロールのユーザーは変更できません'),
       ).toBeInTheDocument();
+      const otherManagerBadge = otherManagerRow.querySelector('.role-badge');
+      expect(otherManagerBadge).toHaveClass('role-badge', 'role-manager');
+      expect(otherManagerBadge).toHaveTextContent('マネージャー');
+      const adminBadge = adminRow.querySelector('.role-badge');
+      expect(adminBadge).toHaveClass('role-badge', 'role-admin');
+      expect(adminBadge).toHaveTextContent('管理者');
     });
 
     it('自分が所属するグループからのみ外せる', async () => {

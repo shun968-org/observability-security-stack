@@ -45,10 +45,26 @@ services:
     environment:
       # 時刻は UTC で扱う。
       TZ: UTC
-    ports:
-      - "3000:8080"
     depends_on:
       - api
+
+  # ローカル専用の疑似 ALB。本番の ALB の OIDC 認証(Google)の流れを真似る。
+  # 未ログインは /dev/login にリダイレクトし、ログインすると Cookie を発行して
+  # x-amzn-oidc-data ヘッダを付けて Web と API に振り分ける。/logout は Cookie を消す。
+  # 本番の構成(Terraform)には含めない。
+  local-alb:
+    image: nginx:1.27-alpine
+    environment:
+      # 時刻は UTC で扱う。
+      TZ: UTC
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./dev/local-alb/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./dev/local-alb/login.html:/usr/share/nginx/html/login.html:ro
+    depends_on:
+      - api
+      - web
 
 volumes:
   db-data:

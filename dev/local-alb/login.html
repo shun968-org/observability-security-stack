@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ログイン(ローカル)</title>
+<style>
+  body { margin: 0; background: #f8fafc; color: #0f172a; font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; }
+  main { max-width: 480px; margin: 64px auto; padding: 24px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; }
+  h1 { margin: 0 0 8px; font-size: 20px; }
+  p { margin: 0 0 16px; font-size: 13px; color: #475569; }
+  ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  a { display: block; padding: 10px 12px; border: 1px solid #64748b; border-radius: 6px; color: #0f172a; text-decoration: none; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  a:hover { background: #f1f5f9; }
+  a span { font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; font-size: 12px; color: #475569; margin-left: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ログイン(ローカル)</h1>
+  <p>本番では ALB の OIDC 認証で Google のログイン画面にリダイレクトされます。ローカルでは、このページでユーザーを選ぶと、セッション Cookie を発行して元の画面に戻ります。</p>
+  <ul id="users"></ul>
+</main>
+<script>
+  const params = new URLSearchParams(location.search);
+  const rawNext = params.get("next") || "/";
+  const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
+  const users = [
+    ["admin@example.com", "管理者"],
+    ["manager@example.com", "マネージャー"],
+    ["operator@example.com", "オペレーター"],
+    ["viewer@example.com", "閲覧者"],
+  ];
+  const list = document.getElementById("users");
+  for (const [email, role] of users) {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = "/dev/login?user=" + encodeURIComponent(email) + "&next=" + encodeURIComponent(next);
+    a.textContent = email;
+    const span = document.createElement("span");
+    span.textContent = role;
+    a.appendChild(span);
+    li.appendChild(a);
+    list.appendChild(li);
+  }
+</script>
+</body>
+</html>

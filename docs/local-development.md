@@ -14,7 +14,8 @@
 
 | パス | 内容 |
 | --- | --- |
-| `compose.yaml` | ローカル開発用の docker compose(Postgres、API、Web) |
+| `compose.yaml` | ローカル開発用の docker compose(Postgres、API、Web、疑似 ALB) |
+| `dev/local-alb/` | ローカル専用の疑似 ALB の nginx 設定とログインページ |
 | `examples/otel-go/` | Go の API。マイグレーション(`migrations/0001_init.sql`)とシード(`migrations/seed.sql`)を含む |
 | `examples/web/` | React + Vite の SPA。本番は nginx のコンテナで配る |
 | `terraform/` | 本番の構成を Terraform で作るルートモジュール |
@@ -27,17 +28,18 @@
 docker compose up --build
 ```
 
-- Web は http://localhost:3000 で開く。nginx のコンテナの 8080 を 3000 に公開している。
-- API は http://localhost:8080 で動く。`GET /healthz` は認証なしで 200 を返す。
-- Web の `/api/` へのリクエストは、nginx が `http://api:8080` に転送する。
-- `AUTH_DEV_EMAIL` が `admin@example.com` なので、admin として見える。
+- ブラウザで http://localhost:3000 を開く。未ログインなので、ローカル用の疑似 ALB(`local-alb`)が `/dev/login` にリダイレクトする。
+- `/dev/login` のページでシードの 4 ユーザーのどれかを選ぶと、セッション Cookie が発行されて元の画面に戻る。
+- 本番の ALB と同じく、疑似 ALB が `x-amzn-oidc-data` ヘッダを付けて Web(`/`)と API(`/api/*`)に振り分ける。アプリのコードは本番と同じものを使う。
+- ヘッダーの「ログアウト」を押すと、Cookie が消えて `/dev/login` に戻る。
+- API(http://localhost:8080)を直接叩くときは認証ヘッダがないので、`AUTH_DEV_EMAIL`(`admin@example.com`)のユーザーとして扱われる。`GET /healthz` は認証なしで 200 を返す。
 - Go のコードやマイグレーションを変えたあとは、`--build` を付けて作り直す。付けないと、前にビルドしたイメージのまま動き、新しいマイグレーションも適用されない。
 
   ```sh
   docker compose up -d --build api
   ```
 
-別のロールで試すときは、`compose.yaml` の `api` の `AUTH_DEV_EMAIL` を変えて起動し直す。
+別のロールで試すときは、ヘッダーの「ログアウト」を押すか `/dev/login` を開き直して、別のユーザーを選ぶ。
 
 | ロール | email | グループ |
 | --- | --- | --- |
@@ -48,6 +50,24 @@ docker compose up --build
 
 ```sh
 docker compose up --build -d api web
+```
+
+## ログインとログアウトの確認
+
+本番の ALB の OIDC 認証(Google)の流れを、ローカルの疑似 ALB で curl からも確かめられる。
+
+```sh
+# 未ログインで / を開くと、ログインページにリダイレクトされる(302、Location: /dev/login?next=/)
+curl -i http://localhost:3000/
+
+# ユーザーを選ぶと、Cookie が発行されて元の画面に戻る(302、Set-Cookie: dev_user=...)
+curl -i "http://localhost:3000/dev/login?user=viewer@example.com&next=/api/me"
+
+# Cookie を付けると、そのユーザーとして API に届く
+curl -sS -b "dev_user=viewer@example.com" http://localhost:3000/api/me
+
+# ログアウトすると、Cookie が消えてログインページに戻る(Set-Cookie: dev_user=; Max-Age=0)
+curl -i -b "dev_user=viewer@example.com" http://localhost:3000/logout
 ```
 
 ## フロントだけ npm で動かす
@@ -143,7 +163,7 @@ Vitest で実行し、カバレッジは lcov で `examples/web/coverage/lcov.in
 
 | 項目 | 本番 | ローカル |
 | --- | --- | --- |
-| 認証 | ALB の OIDC(Google)。アプリは `x-amzn-oidc-data` の email を使う | `AUTH_DEV_EMAIL` の email で認証されたものとして扱う |
+| 認証 | ALB の OIDC(Google)。アプリは `x-amzn-oidc-data` の email を使う | 疑似 ALB(`local-alb`)が `/dev/login` にリダイレクトし、Cookie で選んだユーザーの `x-amzn-oidc-data` を付ける。API を直接叩くときは `AUTH_DEV_EMAIL` |
 | DB 接続 | Secrets Manager からパスワードを取得して RDS に接続する | `DATABASE_DSN` で Postgres に直接接続する |
 | ログとトレース | ADOT Collector から X-Ray、AMP、CloudWatch Logs へ送る | `OTEL_SDK_DISABLED=true` で無効にする |
 | 配信 | ALB がパスで `/` を Web、`/api` を API に振り分ける | nginx が `/api/` を `http://api:8080` にプロキシする |
@@ -153,4 +173,4 @@ Vitest で実行し、カバレッジは lcov で `examples/web/coverage/lcov.in
 
 - `AUTH_DEV_EMAIL` はローカル専用である。本番の Terraform には設定しない。設定すると、ALB を通らないリクエストが誰でもその email として通る。
 - 認証情報やパスワードを git に書かない。`compose.yaml` の値はローカル専用の固定値である。
-- Web の「ログアウト」リンク(`/logout`)はローカルでは案内ページを返すだけで、ログアウトはしない。別のロールに切り替えるときは `compose.yaml` の `AUTH_DEV_EMAIL` を変えて起動し直す。
+- 疑似 ALB(`dev/local-alb/`)はローカル専用で、本番の構成(Terraform)には含めない。本番の `/logout` は ALB が処理する。

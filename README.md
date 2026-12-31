@@ -29,7 +29,8 @@ ECS Fargate で動く Go の API を対象に、監視(トレース、メトリ�
 | `docs/images/` | 設計書が使う図(`.drawio` と `.png`) |
 | `docs/glossary/images/` | 辞書が使う図(`.drawio` と `.png`) |
 | `terraform/` | 構成を Terraform で作るルートモジュール(README、構成図つき) |
-| `compose.yaml` | ローカル開発用の docker compose(Postgres、API、Web) |
+| `compose.yaml` | ローカル開発用の docker compose(Postgres、API、Web、疑似 ALB) |
+| `dev/local-alb/` | ローカル専用の疑似 ALB の設定(ログインのリダイレクト、Cookie、ヘッダ付与、ログアウト) |
 | `examples/otel-go/` | Go と OpenTelemetry のサンプル、Collector の設定例 |
 | `examples/web/` | React + Vite の SPA(本番は nginx のコンテナで配る) |
 | `scripts/` | スクリプト(ADR の書式チェック) |
@@ -46,22 +47,18 @@ docker compose up --build
 
 ### 動作確認
 
-1. ブラウザで http://localhost:3000 を開く。Web の画面(注文・ユーザ管理)が表示される。
-2. API を直接確認する。Web の nginx が `/api/` を API(`http://api:8080`)に転送する。
+1. ブラウザで http://localhost:3000 を開く。未ログインなので、ローカル用の疑似 ALB(`local-alb`)が `/dev/login` にリダイレクトする。ページでシードの 4 ユーザーのどれかを選ぶと、セッション Cookie が発行されて Web の画面(注文・ユーザ管理)が表示される。本番の ALB の OIDC 認証と同じ流れをローカルで確かめられる。
+2. API を確認する。疑似 ALB が `/api/*` を API に振り分け、Cookie のユーザーの `x-amzn-oidc-data` ヘッダを付ける。
 
    ```sh
-   curl -sS http://localhost:3000/api/me      # {"email":"admin@example.com","role":"admin","groups":[]}
-   curl -sS http://localhost:3000/api/users   # シードの 4 ユーザ
-   curl -sS http://localhost:3000/api/orders  # {"orders":[]}
-   curl -sS -X POST http://localhost:3000/api/orders \
+   curl -sS -b "dev_user=admin@example.com" http://localhost:3000/api/me      # {"email":"admin@example.com","role":"admin","groups":[]}
+   curl -sS -b "dev_user=admin@example.com" http://localhost:3000/api/users   # シードの 4 ユーザ
+   curl -sS -b "dev_user=admin@example.com" http://localhost:3000/api/orders  # {"orders":[]}
+   curl -sS -b "dev_user=admin@example.com" -X POST http://localhost:3000/api/orders \
      -H 'Content-Type: application/json' -d '{"item":"りんご"}'  # {"id":"A-001","item":"りんご"}
    ```
 
-3. ロールを変えて試す。`compose.yaml` の `api` の `AUTH_DEV_EMAIL` を `manager@example.com`、`operator@example.com`、`viewer@example.com` に変えて、次で起動し直す。シードのユーザと所属グループは [docs/local-development.md](docs/local-development.md) にある。
-
-   ```sh
-   docker compose up -d api web
-   ```
+3. ロールを変えて試す。ヘッダーの「ログアウト」を押すと Cookie が消えて `/dev/login` に戻るので、別のユーザー(`manager@example.com`、`operator@example.com`、`viewer@example.com`)を選ぶ。シードのユーザと所属グループは [docs/local-development.md](docs/local-development.md) にある。
 
 4. 止めるときは次を実行する(DB のデータも消える)。
 

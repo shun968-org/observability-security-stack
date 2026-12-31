@@ -35,7 +35,9 @@
   for (const [email, role] of users) {
     const li = document.createElement("li");
     const a = document.createElement("a");
-    a.href = "/dev/login?user=" + encodeURIComponent(email) + "&next=" + encodeURIComponent(next);
+    // nginx の $arg_user / $arg_next は URL デコードしないため、そのまま渡す。
+    // email は @ と . だけ、next は "/" で始まるパスだけなので、クエリにそのまま入れられる。
+    a.href = "/dev/login?user=" + email + "&next=" + next;
     a.textContent = email;
     const span = document.createElement("span");
     span.textContent = role;

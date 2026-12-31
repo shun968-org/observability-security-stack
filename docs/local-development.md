@@ -76,11 +76,15 @@ DBeaver で新しい接続を作り、次を入れる。
 
 ## マイグレーション
 
-マイグレーションは `examples/otel-go/migrations/0001_init.sql` を API のバイナリに埋め込み(embed)、起動時に適用する。
+マイグレーションは `examples/otel-go/migrations/*.sql` を API のバイナリに埋め込み(embed)、起動時にファイル名順に適用する。
 適用したマイグレーションは `schema_migrations` に記録され、適用済みのものは再実行されない。
 
-スキーマを変えるときは `examples/otel-go/migrations/` に `0002_xxx.sql` のような新しいファイルを追加する。
-`0001_init.sql` は書き換えない。
+- `0001_init.sql`: `users`、`user_groups`、`schema_migrations` を作る
+- `0002_users_updated_at_trigger.sql`: `users` を UPDATE したときに `updated_at` を自動で `now()` にするトリガーを作る。アプリからでも、DBeaver などで直接 UPDATE したときでも更新される
+  - `user_groups` は行の追加と削除だけで、行の更新がないため時刻の列は持たない
+
+スキーマを変えるときは `examples/otel-go/migrations/` に `0003_xxx.sql` のような新しいファイルを追加する。
+適用済みのファイル(`0001_init.sql` など)は書き換えない。
 
 ## シード
 

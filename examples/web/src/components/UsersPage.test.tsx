@@ -300,8 +300,11 @@ describe('UsersPage', () => {
         within(row).getByRole('button', { name: 'bob@example.com を ops から外す' }),
       ).toBeInTheDocument();
       expect(
-        within(row).getByRole('button', { name: 'bob@example.com にグループを追加' }),
+        within(row).getByRole('combobox', { name: 'bob@example.com に追加するグループ' }),
       ).toBeInTheDocument();
+      expect(
+        within(row).queryByRole('button', { name: 'bob@example.com にグループを追加' }),
+      ).not.toBeInTheDocument();
       expect(within(row).getByRole('button', { name: 'bob@example.com を削除' })).toBeInTheDocument();
     });
 
@@ -394,14 +397,15 @@ describe('UsersPage', () => {
 
       // Assert
       expect(options.map((option) => option.textContent)).toEqual([
-        'グループを選択',
+        'グループを追加…',
         'dev',
         'ops',
         '新しいグループを入力…',
       ]);
+      expect(options[0]).toHaveValue('');
     });
 
-    it('既存グループを select で選んで「＋ 追加」ボタンで追加できる', async () => {
+    it('既存グループを select で選んだ時点で追加し、成功後は select の値を空に戻す', async () => {
       // Arrange
       const user = userEvent.setup();
       let calledUrl = '';
@@ -414,23 +418,22 @@ describe('UsersPage', () => {
       );
       render(<UsersPage me={adminMe} />);
       await screen.findByText('bob@example.com');
+      const row = rowOf('bob@example.com');
+      const select = within(row).getByRole('combobox', {
+        name: 'bob@example.com に追加するグループ',
+      });
 
       // Act
-      const row = rowOf('bob@example.com');
-      await user.selectOptions(
-        within(row).getByRole('combobox', { name: 'bob@example.com に追加するグループ' }),
-        'dev',
-      );
-      const addButton = within(row).getByRole('button', {
-        name: 'bob@example.com にグループを追加',
-      });
-      expect(addButton).toHaveTextContent('＋ 追加');
-      expect(addButton).toHaveClass('group-add');
-      await user.click(addButton);
+      await user.selectOptions(select, 'dev');
 
       // Assert
       await waitFor(() => expect(calledUrl).toBe('/api/users/bob%40example.com/groups/dev'));
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(
+        within(row).queryByRole('button', { name: 'bob@example.com にグループを追加' }),
+      ).not.toBeInTheDocument();
+      expect(select).toHaveValue('');
+      expect(select).not.toBeDisabled();
       expect(screen.getByRole('status')).toHaveTextContent(
         'bob@example.com にグループ「dev」を追加しました',
       );
@@ -532,38 +535,6 @@ describe('UsersPage', () => {
       );
     });
 
-    it('select が未選択のまま追加すると API を呼ばず、行内にエラーを出す', async () => {
-      // Arrange
-      const user = userEvent.setup();
-      let called = false;
-      server.use(
-        http.get('/api/users', () => HttpResponse.json({ users: adminUsers })),
-        http.put('/api/users/:email/groups/:group', () => {
-          called = true;
-          return new HttpResponse(null, { status: 204 });
-        }),
-      );
-      render(<UsersPage me={adminMe} />);
-      await screen.findByText('bob@example.com');
-
-      // Act
-      await user.click(
-        within(rowOf('bob@example.com')).getByRole('button', {
-          name: 'bob@example.com にグループを追加',
-        }),
-      );
-
-      // Assert
-      expect(called).toBe(false);
-      const row = rowOf('bob@example.com');
-      const select = within(row).getByRole('combobox', {
-        name: 'bob@example.com に追加するグループ',
-      });
-      expect(within(row).getByText('グループを選択してください')).toBeInTheDocument();
-      expect(select).toHaveAttribute('aria-invalid', 'true');
-      expect(select).toHaveAccessibleDescription('グループを選択してください');
-    });
-
     it('既存グループが 1 つも無いときは select の代わりにテキスト入力を出し、空のままでは送信しない', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -605,14 +576,16 @@ describe('UsersPage', () => {
       expect(input).toHaveAccessibleDescription('グループ名を入力してください');
     });
 
-    it('グループの追加に失敗したら select の選択を保持し、行内にエラーを出す', async () => {
+    it('グループの追加に失敗したら行内にエラーを出し、select の値を空に戻す', async () => {
       // Arrange
       const user = userEvent.setup();
+      let calls = 0;
       server.use(
         http.get('/api/users', () => HttpResponse.json({ users: adminUsers })),
-        http.put('/api/users/:email/groups/:group', () =>
-          HttpResponse.json({ message: '追加できません' }, { status: 400 }),
-        ),
+        http.put('/api/users/:email/groups/:group', () => {
+          calls += 1;
+          return HttpResponse.json({ message: '追加できません' }, { status: 400 });
+        }),
       );
       render(<UsersPage me={adminMe} />);
       await screen.findByText('bob@example.com');
@@ -623,16 +596,20 @@ describe('UsersPage', () => {
 
       // Act
       await user.selectOptions(select, 'dev');
-      await user.click(
-        within(row).getByRole('button', { name: 'bob@example.com にグループを追加' }),
-      );
 
       // Assert
       expect(await within(row).findByText('追加できません')).toBeInTheDocument();
-      expect(select).toHaveValue('dev');
+      expect(select).toHaveValue('');
+      expect(select).not.toBeDisabled();
       expect(select).toHaveAttribute('aria-invalid', 'true');
       expect(select).toHaveAccessibleDescription('追加できません');
       expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+      // Act: 同じグループを選び直せる
+      await user.selectOptions(select, 'dev');
+
+      // Assert
+      await waitFor(() => expect(calls).toBe(2));
     });
 
     it('新しいグループの追加に失敗したら入力した値を保持し、行内にエラーを出す', async () => {
@@ -673,16 +650,18 @@ describe('UsersPage', () => {
       expect(screen.getAllByRole('alert')).toHaveLength(1);
     });
 
-    it('グループの追加中は追加ボタンを「追加中...」にして aria-busy を付け、二重送信を防ぐ', async () => {
+    it('グループの追加中は select を disabled にして aria-busy を付け、二重追加を防ぐ', async () => {
       // Arrange
       const user = userEvent.setup();
       let release: () => void = () => {};
       const pending = new Promise<void>((resolve) => {
         release = resolve;
       });
+      let calls = 0;
       server.use(
         http.get('/api/users', () => HttpResponse.json({ users: adminUsers })),
         http.put('/api/users/:email/groups/:group', async () => {
+          calls += 1;
           await pending;
           return new HttpResponse(null, { status: 204 });
         }),
@@ -690,44 +669,46 @@ describe('UsersPage', () => {
       render(<UsersPage me={adminMe} />);
       await screen.findByText('bob@example.com');
       const row = rowOf('bob@example.com');
+      const select = within(row).getByRole('combobox', {
+        name: 'bob@example.com に追加するグループ',
+      });
 
       // Act
-      await user.selectOptions(
-        within(row).getByRole('combobox', { name: 'bob@example.com に追加するグループ' }),
-        'dev',
-      );
-      const button = within(row).getByRole('button', {
-        name: 'bob@example.com にグループを追加',
-      });
-      expect(button).toHaveClass('group-add');
-      await user.click(button);
+      await user.selectOptions(select, 'dev');
 
       // Assert
-      expect(button).toBeDisabled();
-      expect(button).toHaveTextContent('追加中...');
-      expect(button).toHaveAttribute('aria-busy', 'true');
+      expect(select).toBeDisabled();
+      expect(select).toHaveAttribute('aria-busy', 'true');
+      expect(select).toHaveValue('');
+      expect(calls).toBe(1);
       release();
-      await waitFor(() => expect(button).not.toBeDisabled());
-      expect(button).toHaveTextContent('＋ 追加');
+      await waitFor(() => expect(select).not.toBeDisabled());
+      expect(select).toHaveValue('');
+      expect(select).not.toHaveAttribute('aria-busy');
     });
 
     it('グループ追加の select と「＋ 追加」ボタンに、対象の email を含む aria-label を付ける', async () => {
       // Arrange
+      const user = userEvent.setup();
       server.use(http.get('/api/users', () => HttpResponse.json({ users: adminUsers })));
 
       // Act
       render(<UsersPage me={adminMe} />);
       await screen.findByText('bob@example.com');
       const row = rowOf('bob@example.com');
-
-      // Assert
       const select = within(row).getByRole('combobox', {
         name: 'bob@example.com に追加するグループ',
       });
+      expect(select).toHaveAttribute('aria-label', 'bob@example.com に追加するグループ');
+      expect(
+        within(row).queryByRole('button', { name: 'bob@example.com にグループを追加' }),
+      ).not.toBeInTheDocument();
+      await user.selectOptions(select, '新しいグループを入力…');
       const button = within(row).getByRole('button', {
         name: 'bob@example.com にグループを追加',
       });
-      expect(select).toHaveAttribute('aria-label', 'bob@example.com に追加するグループ');
+
+      // Assert
       expect(button).toHaveAttribute('aria-label', 'bob@example.com にグループを追加');
       expect(within(row).queryByText('追加するグループ')).not.toBeInTheDocument();
     });

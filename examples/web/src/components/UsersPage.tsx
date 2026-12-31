@@ -171,7 +171,6 @@ function UserRow({
   onRemoveGroup,
   onDelete,
 }: UserRowProps) {
-  const [selectedGroup, setSelectedGroup] = useState('');
   const [addingNewGroup, setAddingNewGroup] = useState(false);
   const [newGroup, setNewGroup] = useState('');
   const [addGroupError, setAddGroupError] = useState<ErrorState | null>(null);
@@ -240,7 +239,6 @@ function UserRow({
     try {
       const result = await onAddGroup(email, group);
       if (result.ok) {
-        setSelectedGroup('');
         setNewGroup('');
         setAddingNewGroup(false);
       } else {
@@ -273,45 +271,37 @@ function UserRow({
     }
   }
 
+  // 既存グループはプルダウンで選んだ時点で追加する。追加中・失敗後も値は空に戻す。
   function handleGroupSelectChange(event: ChangeEvent<HTMLSelectElement>) {
     const value = event.target.value;
     setAddGroupError(null);
     if (value === NEW_GROUP_OPTION) {
-      setSelectedGroup('');
       setAddingNewGroup(true);
       return;
     }
-    setSelectedGroup(value);
+    if (!value) return;
+    void applyAddGroup(user.email, value);
   }
 
   function handleAddGroupSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (showNewGroupInput) {
-      const trimmed = newGroup.trim();
-      if (!trimmed) {
-        setAddGroupError({ status: null, message: 'グループ名を入力してください' });
-        return;
-      }
-      setAddGroupError(null);
-      // 候補にない名前は新しいグループを作ることになるので確認する。
-      if (!groupSuggestions.includes(trimmed)) {
-        setConfirm({
-          kind: 'addGroup',
-          email: user.email,
-          group: trimmed,
-          trigger: addButtonRef.current ?? event.currentTarget,
-        });
-        return;
-      }
-      void applyAddGroup(user.email, trimmed);
-      return;
-    }
-    if (!selectedGroup) {
-      setAddGroupError({ status: null, message: 'グループを選択してください' });
+    const trimmed = newGroup.trim();
+    if (!trimmed) {
+      setAddGroupError({ status: null, message: 'グループ名を入力してください' });
       return;
     }
     setAddGroupError(null);
-    void applyAddGroup(user.email, selectedGroup);
+    // 候補にない名前は新しいグループを作ることになるので確認する。
+    if (!groupSuggestions.includes(trimmed)) {
+      setConfirm({
+        kind: 'addGroup',
+        email: user.email,
+        group: trimmed,
+        trigger: addButtonRef.current ?? event.currentTarget,
+      });
+      return;
+    }
+    void applyAddGroup(user.email, trimmed);
   }
 
   async function handleConfirm() {
@@ -444,27 +434,41 @@ function UserRow({
             <form className="group-form" onSubmit={handleAddGroupSubmit} noValidate>
               <div className="group-form-row">
                 {showNewGroupInput ? (
-                  <input
-                    type="text"
-                    aria-label={`${user.email} に追加するグループ`}
-                    placeholder="新しいグループ名"
-                    value={newGroup}
-                    onChange={(e) => {
-                      setNewGroup(e.target.value);
-                      setAddGroupError(null);
-                    }}
-                    aria-invalid={addGroupError ? true : undefined}
-                    aria-describedby={addGroupError ? addGroupErrorId : undefined}
-                  />
+                  <>
+                    <input
+                      type="text"
+                      aria-label={`${user.email} に追加するグループ`}
+                      placeholder="新しいグループ名"
+                      value={newGroup}
+                      onChange={(e) => {
+                        setNewGroup(e.target.value);
+                        setAddGroupError(null);
+                      }}
+                      aria-invalid={addGroupError ? true : undefined}
+                      aria-describedby={addGroupError ? addGroupErrorId : undefined}
+                    />
+                    <button
+                      type="submit"
+                      ref={addButtonRef}
+                      className="group-add"
+                      aria-label={`${user.email} にグループを追加`}
+                      disabled={addingGroup}
+                      aria-busy={addingGroup || undefined}
+                    >
+                      {addingGroup ? '追加中...' : '＋ 追加'}
+                    </button>
+                  </>
                 ) : (
                   <select
                     aria-label={`${user.email} に追加するグループ`}
-                    value={selectedGroup}
+                    value=""
                     onChange={handleGroupSelectChange}
+                    disabled={addingGroup}
+                    aria-busy={addingGroup || undefined}
                     aria-invalid={addGroupError ? true : undefined}
                     aria-describedby={addGroupError ? addGroupErrorId : undefined}
                   >
-                    <option value="">グループを選択</option>
+                    <option value="">グループを追加…</option>
                     {groupSuggestions.map((group) => (
                       <option key={group} value={group}>
                         {group}
@@ -473,16 +477,6 @@ function UserRow({
                     <option value={NEW_GROUP_OPTION}>新しいグループを入力…</option>
                   </select>
                 )}
-                <button
-                  type="submit"
-                  ref={addButtonRef}
-                  className="group-add"
-                  aria-label={`${user.email} にグループを追加`}
-                  disabled={addingGroup}
-                  aria-busy={addingGroup || undefined}
-                >
-                  {addingGroup ? '追加中...' : '＋ 追加'}
-                </button>
               </div>
             </form>
             {addGroupError && (

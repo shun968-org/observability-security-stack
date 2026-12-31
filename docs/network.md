@@ -134,6 +134,16 @@ resource "aws_vpc_security_group_egress_rule" "task_to_db" {
   to_port                      = 5432
 }
 
+# GuardDuty のランタイム監視のエージェントが、GuardDuty が自動作成する VPC エンドポイント
+# (guardduty-data)へテレメトリを送るための HTTPS。そのエンドポイントの SG は VPC の CIDR からの 443 を許可する。
+resource "aws_vpc_security_group_egress_rule" "task_to_guardduty" {
+  security_group_id = aws_security_group.task.id
+  cidr_ipv4         = var.vpc_cidr
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+}
+
 # Web タスク:ALB からの 8080 だけを受ける。SPA を nginx で配る(ADR-0011)。
 resource "aws_security_group" "web" {
   name   = "orders-web"
@@ -155,6 +165,15 @@ resource "aws_vpc_security_group_egress_rule" "web_to_endpoints" {
   ip_protocol                  = "tcp"
   from_port                    = 443
   to_port                      = 443
+}
+
+# Web のタスクの GuardDuty のエージェントも、同じ VPC エンドポイント(guardduty-data)へ送る。
+resource "aws_vpc_security_group_egress_rule" "web_to_guardduty" {
+  security_group_id = aws_security_group.web.id
+  cidr_ipv4         = var.vpc_cidr
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
 }
 
 # DB:RDS for PostgreSQL。プライベートサブネットに置き、タスクからの 5432 だけを受ける。

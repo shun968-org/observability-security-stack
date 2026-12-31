@@ -92,8 +92,8 @@ var (
 )
 
 func main() {
-	// -seed を付けたときだけ、マイグレーションの後にローカル開発用の seed.sql を適用する。
-	seed := flag.Bool("seed", false, "ローカル開発用に seed.sql を適用する")
+	// -seed を付けたときだけ、マイグレーションの後に統合テスト用の seed.sql を適用する。
+	seed := flag.Bool("seed", false, "統合テスト用に seed.sql を適用する")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

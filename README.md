@@ -41,24 +41,30 @@ ECS Fargate で動く Go の API を対象に、監視(トレース、メトリ�
 
 Docker と Docker Compose があれば、リポジトリのルートで次を実行して、バックエンド(Go の API)、フロントエンド(React の Web)、DB(Postgres)をまとめて起動できる。
 
+ログインには自分の Google アカウントの email を使う。`.env.example` を `.env` にコピーして書き換えておく(`.env` は git にコミットしない)。
+
 ```sh
+cp .env.example .env
+# .env の INITIAL_ADMIN_EMAIL を自分の Google アカウントの email にする
 docker compose up --build
 ```
 
 ### 動作確認
 
-1. ブラウザで http://localhost:3000 を開く。未ログインなので、ローカル用の疑似 ALB(`local-alb`)が `/dev/login` にリダイレクトする。ページでシードの 4 ユーザーのどれかを選ぶと、セッション Cookie が発行されて Web の画面(注文・ユーザ管理)が表示される。本番の ALB の OIDC 認証と同じ流れをローカルで確かめられる。
+1. ブラウザで http://localhost:3000 を開く。未ログインなので、ローカル用の疑似 ALB(`local-alb`)が `/dev/login` にリダイレクトする。「Google でログイン」を押して、`.env` の `INITIAL_ADMIN_EMAIL` に書いた Google アカウントの email を入れると、セッション Cookie が発行されて Web の画面(注文・ユーザ管理)が表示される。最初にログインしたこのアカウントが admin になる。本番の ALB の OIDC 認証と同じ流れをローカルで確かめられる。
 2. API を確認する。疑似 ALB が `/api/*` を API に振り分け、Cookie のユーザーの `x-amzn-oidc-data` ヘッダを付ける。
 
    ```sh
-   curl -sS -b "dev_user=admin@example.com" http://localhost:3000/api/me      # {"email":"admin@example.com","role":"admin","groups":[]}
-   curl -sS -b "dev_user=admin@example.com" http://localhost:3000/api/users   # シードの 4 ユーザ
-   curl -sS -b "dev_user=admin@example.com" http://localhost:3000/api/orders  # {"orders":[]}
-   curl -sS -b "dev_user=admin@example.com" -X POST http://localhost:3000/api/orders \
+   curl -sS -b "dev_token=$TOKEN" http://localhost:3000/api/me      # {"email":"<自分の email>","role":"admin","groups":[]}
+   curl -sS -b "dev_token=$TOKEN" http://localhost:3000/api/users   # 登録済みのユーザ
+   curl -sS -b "dev_token=$TOKEN" http://localhost:3000/api/orders  # {"orders":[]}
+   curl -sS -b "dev_token=$TOKEN" -X POST http://localhost:3000/api/orders \
      -H 'Content-Type: application/json' -d '{"item":"りんご"}'  # {"id":"A-001","item":"りんご"}
    ```
 
-3. ロールを変えて試す。ヘッダーの「ログアウト」を押すと Cookie が消えて `/dev/login` に戻るので、別のユーザー(`manager@example.com`、`operator@example.com`、`viewer@example.com`)を選ぶ。シードのユーザと所属グループは [docs/local-development.md](docs/local-development.md) にある。
+   `$TOKEN` の作り方と、Cookie の発行は [docs/local-development.md](docs/local-development.md) にある。
+
+3. ロールを変えて試す。ヘッダーの「ログアウト」を押すと Cookie が消えて `/dev/login` に戻る。ユーザ管理画面から別の Google アカウントを manager / operator / viewer で登録し、そのアカウントの email でログインすると、ロールごとの動きを確かめられる。
 
 4. 止めるときは次を実行する(DB のデータも消える)。
 
@@ -68,7 +74,7 @@ docker compose up --build
 
 - Go のコードやマイグレーションを変えたあとは、`docker compose up -d --build api` で作り直す(`--build` を付けないと、前にビルドしたイメージのまま動く)。
 - フロントだけ npm の開発サーバーで動かす場合は、`docker compose up -d db api` のあとに `cd examples/web && npm ci && npm run dev` を実行する(http://localhost:5173。`/api` は `http://localhost:8080` にプロキシされる)。
-- DB クライアント(DBeaver)での接続情報、マイグレーション、シード、テストの実行は [docs/local-development.md](docs/local-development.md) にある。
+- DB クライアント(DBeaver)での接続情報、マイグレーション、テストの実行は [docs/local-development.md](docs/local-development.md) にある。
 
 ## 前提
 

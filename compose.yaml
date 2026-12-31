@@ -1,5 +1,10 @@
 # ローカル開発専用の構成。本番(terraform/)とは認証、DB 接続、監視の仕組みが違う。
 # 手順と本番との違いは docs/local-development.md にある。
+#
+# ログインに使う自分の Google アカウントの email を、.env か環境変数で指定する。
+#   INITIAL_ADMIN_EMAIL=your.name@gmail.com
+x-initial-admin-email: &initial_admin_email "${INITIAL_ADMIN_EMAIL:?INITIAL_ADMIN_EMAIL を .env か環境変数に設定してください(例: INITIAL_ADMIN_EMAIL=your.name@gmail.com)}"
+
 services:
   db:
     image: postgres:17-alpine
@@ -29,16 +34,15 @@ services:
     environment:
       # ローカル専用: Secrets Manager を使わず、この DSN で Postgres に直接接続する。
       DATABASE_DSN: postgres://postgres:postgres@db:5432/orders?sslmode=disable
-      # ローカル専用: ALB の x-amzn-oidc-data ヘッダがないとき、この email で認証されたものとして扱う。
-      # 本番の Terraform には設定しない。
-      AUTH_DEV_EMAIL: admin@example.com
+      # ローカル専用: ALB の x-amzn-oidc-data ヘッダがないとき(API を直接叩くとき)、
+      # この email で認証されたものとして扱う。本番の Terraform には設定しない。
+      AUTH_DEV_EMAIL: *initial_admin_email
       # ローカル専用: ADOT Collector がないので OpenTelemetry を無効にする。
       OTEL_SDK_DISABLED: "true"
-      INITIAL_ADMIN_EMAIL: admin@example.com
+      # 初期 admin の email。users が空のときだけ投入する。
+      INITIAL_ADMIN_EMAIL: *initial_admin_email
       # 時刻は UTC で扱う。
       TZ: UTC
-    # 起動時に seed.sql を適用する(ON CONFLICT DO NOTHING で冪等)。
-    command: ["-seed"]
 
   web:
     build: ./examples/web

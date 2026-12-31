@@ -32,3 +32,6 @@ terraform.rc
 
 # Impeccable のレビューのスナップショット(ローカル)
 .impeccable/
+
+# ローカル開発用の環境変数(.env)
+.env

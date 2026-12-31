@@ -16,7 +16,7 @@ import (
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// seedFileName はローカル開発用の seed のファイル名。
+// seedFileName は統合テスト用の seed のファイル名。
 // マイグレーションとしては適用せず、-seed を付けたときだけ別に適用する。
 const seedFileName = "seed.sql"
 
@@ -83,7 +83,7 @@ func (d *pgMigrationDB) ApplyMigration(ctx context.Context, version, sql string)
 
 // applyMigrations は migrations/*.sql をファイル名順に適用し、適用済みのバージョンを記録する。
 // すでに適用済みのバージョンは飛ばすので、再起動しても二重に適用しない。
-// seed.sql はローカル開発用なので、ここでは適用しない。
+// seed.sql は統合テスト用なので、ここでは適用しない。
 func applyMigrations(ctx context.Context, db migrationDB) error {
 	if err := db.EnsureSchemaMigrations(ctx); err != nil {
 		return fmt.Errorf("schema_migrations テーブルの作成に失敗した: %w", err)
@@ -118,7 +118,7 @@ func applyMigrations(ctx context.Context, db migrationDB) error {
 	return nil
 }
 
-// applySeed はローカル開発用の seed.sql を適用する。
+// applySeed は統合テスト用の seed.sql を適用する。
 // seed.sql は ON CONFLICT DO NOTHING で書いてあるので、何度適用しても重複しない。
 func applySeed(ctx context.Context, db sqlExecutor) error {
 	body, err := migrationFiles.ReadFile("migrations/" + seedFileName)

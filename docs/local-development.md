@@ -31,6 +31,11 @@ docker compose up --build
 - API は http://localhost:8080 で動く。`GET /healthz` は認証なしで 200 を返す。
 - Web の `/api/` へのリクエストは、nginx が `http://api:8080` に転送する。
 - `AUTH_DEV_EMAIL` が `admin@example.com` なので、admin として見える。
+- Go のコードやマイグレーションを変えたあとは、`--build` を付けて作り直す。付けないと、前にビルドしたイメージのまま動き、新しいマイグレーションも適用されない。
+
+  ```sh
+  docker compose up -d --build api
+  ```
 
 別のロールで試すときは、`compose.yaml` の `api` の `AUTH_DEV_EMAIL` を変えて起動し直す。
 

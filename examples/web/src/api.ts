@@ -28,6 +28,11 @@ export interface User {
   groups: string[];
 }
 
+// ユーザ登録の応答。invite_sent は新規登録のときだけ入る(招待メールを送れたか)。
+export interface UpsertUserResult extends User {
+  invite_sent?: boolean;
+}
+
 // 画面に表示するエラーの状態。status は 401 の再ログイン導線の判定に使う。
 export interface ErrorState {
   status: number | null;
@@ -174,10 +179,16 @@ export const api = {
   },
 
   updateUserRole: (email: string, role: Role) =>
-    request<User>(`/users/${encodeURIComponent(email)}`, {
+    request<UpsertUserResult>(`/users/${encodeURIComponent(email)}`, {
       method: 'PUT',
       body: JSON.stringify({ role }),
     }),
+
+  resendInvite: (email: string) =>
+    request<{ email: string; invite_sent: boolean }>(
+      `/users/${encodeURIComponent(email)}/invite`,
+      { method: 'POST' },
+    ),
 
   addUserGroup: (email: string, group: string) =>
     request<void>(

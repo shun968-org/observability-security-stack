@@ -6,20 +6,44 @@
 <title>ログイン(ローカル)</title>
 <style>
   body { margin: 0; background: #f8fafc; color: #0f172a; font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; }
-  main { max-width: 480px; margin: 64px auto; padding: 24px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; }
+  main { max-width: 440px; margin: 64px auto; padding: 24px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; }
   h1 { margin: 0 0 8px; font-size: 20px; }
   p { margin: 0 0 16px; font-size: 13px; color: #475569; }
-  ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
-  a { display: block; padding: 10px 12px; border: 1px solid #64748b; border-radius: 6px; color: #0f172a; text-decoration: none; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  a:hover { background: #f1f5f9; }
-  a span { font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; font-size: 12px; color: #475569; margin-left: 8px; }
+  .google-button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 44px; padding: 10px 16px; border: 1px solid #64748b; border-radius: 6px; background: #ffffff; color: #0f172a; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .google-button:hover { background: #f1f5f9; }
+  .google-button:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+  .google-button svg { width: 20px; height: 20px; flex: none; }
+  .chooser { margin-top: 20px; border-top: 1px solid #cbd5e1; padding-top: 16px; }
+  .chooser h2 { margin: 0 0 4px; font-size: 15px; }
+  .chooser p { margin: 0 0 12px; font-size: 12px; }
+  .accounts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .accounts a { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #64748b; border-radius: 6px; color: #0f172a; text-decoration: none; }
+  .accounts a:hover { background: #f1f5f9; }
+  .accounts a:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+  .avatar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px; background: #e2e8f0; color: #334155; font-weight: 700; font-size: 13px; flex: none; }
+  .email { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+  .role { margin-left: auto; font-size: 12px; color: #475569; }
+  [hidden] { display: none; }
 </style>
 </head>
 <body>
 <main>
-  <h1>ログイン(ローカル)</h1>
-  <p>本番では ALB の OIDC 認証で Google のログイン画面にリダイレクトされます。ローカルでは、このページでユーザーを選ぶと、セッション Cookie を発行して元の画面に戻ります。</p>
-  <ul id="users"></ul>
+  <h1>注文・ユーザ管理</h1>
+  <p>本番では、この画面の代わりに Google のログイン画面にリダイレクトされます。ローカルでは、Google SSO のログインボタンの流れをこのページで確かめられます。</p>
+  <button type="button" id="google-login" class="google-button" aria-expanded="false" aria-controls="chooser">
+    <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+    </svg>
+    Google でログイン
+  </button>
+  <section id="chooser" class="chooser" hidden>
+    <h2>Google アカウントを選択</h2>
+    <p>ローカルのシードに登録されているアカウントです。本番では Google の画面で選択します。</p>
+    <ul id="users" class="accounts"></ul>
+  </section>
 </main>
 <script>
   const params = new URLSearchParams(location.search);
@@ -31,6 +55,8 @@
     ["operator@example.com", "オペレーター"],
     ["viewer@example.com", "閲覧者"],
   ];
+  const button = document.getElementById("google-login");
+  const chooser = document.getElementById("chooser");
   const list = document.getElementById("users");
   for (const [email, role] of users) {
     const li = document.createElement("li");
@@ -38,13 +64,29 @@
     // nginx の $arg_user / $arg_next は URL デコードしないため、そのまま渡す。
     // email は @ と . だけ、next は "/" で始まるパスだけなので、クエリにそのまま入れられる。
     a.href = "/dev/login?user=" + email + "&next=" + next;
-    a.textContent = email;
-    const span = document.createElement("span");
-    span.textContent = role;
-    a.appendChild(span);
+    const avatar = document.createElement("span");
+    avatar.className = "avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    avatar.textContent = email.slice(0, 1).toUpperCase();
+    const mail = document.createElement("span");
+    mail.className = "email";
+    mail.textContent = email;
+    const roleEl = document.createElement("span");
+    roleEl.className = "role";
+    roleEl.textContent = role;
+    a.append(avatar, mail, roleEl);
     li.appendChild(a);
     list.appendChild(li);
   }
+  button.addEventListener("click", () => {
+    const open = chooser.hidden;
+    chooser.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (open) {
+      const first = list.querySelector("a");
+      if (first) first.focus();
+    }
+  });
 </script>
 </body>
 </html>

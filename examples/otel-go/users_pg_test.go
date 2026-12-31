@@ -334,3 +334,47 @@ func sortedByEmail(users []User) bool {
 	}
 	return true
 }
+
+// users.updated_at は、DB のトリガーで UPDATE のたびに自動で更新される。
+// アプリを通さない直接の UPDATE(DBeaver など)でも更新されることを確かめる。
+func TestPGUsersUpdatedAtTriggeredByDB(t *testing.T) {
+	// Arrange: ユーザを 1 人登録し、登録直後の created_at と updated_at を控える。
+	store, pool, prefix := setupPGTest(t)
+	ctx := context.Background()
+	email := prefix + "trigger@example.com"
+	if err := store.Upsert(ctx, email, RoleViewer); err != nil {
+		t.Fatalf("Upsert できない: %v", err)
+	}
+	var createdAt, updatedAt time.Time
+	if err := pool.QueryRow(ctx,
+		`SELECT created_at, updated_at FROM users WHERE email = $1`, email,
+	).Scan(&createdAt, &updatedAt); err != nil {
+		t.Fatalf("登録直後の時刻を取れない: %v", err)
+	}
+	// now() はマイクロ秒の精度なので、別のトランザクションになるよう少し待つ。
+	time.Sleep(20 * time.Millisecond)
+
+	// Act: アプリを通さず、role だけを直接 UPDATE する(updated_at は指定しない)。
+	if _, err := pool.Exec(ctx,
+		`UPDATE users SET role = 'operator' WHERE email = $1`, email); err != nil {
+		t.Fatalf("直接の UPDATE ができない: %v", err)
+	}
+
+	// Assert: role が変わり、updated_at が進み、created_at は変わらない。
+	var role string
+	var newCreatedAt, newUpdatedAt time.Time
+	if err := pool.QueryRow(ctx,
+		`SELECT role, created_at, updated_at FROM users WHERE email = $1`, email,
+	).Scan(&role, &newCreatedAt, &newUpdatedAt); err != nil {
+		t.Fatalf("更新後の行を取れない: %v", err)
+	}
+	if role != string(RoleOperator) {
+		t.Fatalf("role が operator になっていない: got %s", role)
+	}
+	if !newUpdatedAt.After(updatedAt) {
+		t.Fatalf("updated_at が自動で更新されていない: before=%s after=%s", updatedAt, newUpdatedAt)
+	}
+	if !newCreatedAt.Equal(createdAt) {
+		t.Fatalf("created_at が変わってはいけない: before=%s after=%s", createdAt, newCreatedAt)
+	}
+}

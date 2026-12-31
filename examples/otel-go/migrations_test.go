@@ -3,11 +3,31 @@ package main
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
+
+// expectedMigrationVersions は、埋め込まれたマイグレーションのバージョンを
+// ファイル名順に返す(seed.sql は含めない)。
+func expectedMigrationVersions(t *testing.T) []string {
+	t.Helper()
+	entries, err := fs.ReadDir(migrationFiles, "migrations")
+	if err != nil {
+		t.Fatalf("マイグレーションを読めない: %v", err)
+	}
+	var versions []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".sql") || name == seedFileName {
+			continue
+		}
+		versions = append(versions, strings.TrimSuffix(name, ".sql"))
+	}
+	return versions
+}
 
 // fakeMigrationDB は migrationDB のフェイク。適用したバージョンを記録する。
 type fakeMigrationDB struct {
@@ -77,18 +97,25 @@ func TestApplyMigrationsRecordsAndSkipsApplied(t *testing.T) {
 	}
 	firstCalls := append([]string(nil), db.calls...)
 
-	// Assert: 0001_init が 1 回だけ適用され、記録される。seed.sql はマイグレーションに含めない。
-	if len(firstCalls) != 1 || firstCalls[0] != "0001_init" {
-		t.Fatalf("0001_init だけが適用されるはず: got %v", firstCalls)
+	// Assert: 埋め込まれたマイグレーションがファイル名順に 1 回ずつ適用され、記録される。
+	// seed.sql はマイグレーションに含めない。
+	wantVersions := expectedMigrationVersions(t)
+	if strings.Join(firstCalls, ",") != strings.Join(wantVersions, ",") {
+		t.Fatalf("マイグレーションがファイル名順に適用されるはず: want=%v got=%v", wantVersions, firstCalls)
 	}
-	if !db.applied["0001_init"] {
-		t.Fatal("適用済みのバージョンが記録されるはず")
+	for _, version := range wantVersions {
+		if !db.applied[version] {
+			t.Fatalf("適用済みのバージョン %s が記録されるはず", version)
+		}
 	}
 	body := db.bodies["0001_init"]
 	for _, want := range []string{"schema_migrations", "CREATE TABLE IF NOT EXISTS users", "CREATE TABLE IF NOT EXISTS user_groups"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("0001_init.sql に %q が含まれるはず", want)
 		}
+	}
+	if !strings.Contains(db.bodies["0002_users_updated_at_trigger"], "CREATE TRIGGER users_set_updated_at") {
+		t.Fatal("0002 のマイグレーションに updated_at のトリガーが含まれるはず")
 	}
 	if db.ensureCalls != 1 {
 		t.Fatalf("schema_migrations の用意は 1 回のはず: got %d", db.ensureCalls)
@@ -100,7 +127,7 @@ func TestApplyMigrationsRecordsAndSkipsApplied(t *testing.T) {
 	}
 
 	// Assert
-	if len(db.calls) != 1 {
+	if len(db.calls) != len(wantVersions) {
 		t.Fatalf("適用済みのマイグレーションは二重に適用しないはず: got %v", db.calls)
 	}
 }
@@ -193,17 +220,15 @@ func TestPGApplyMigrationsRecordsAndDoesNotReapply(t *testing.T) {
 		t.Fatalf("1 回目のマイグレーション適用に失敗した: %v", err)
 	}
 
-	// Assert: 0001_init が記録され、テーブルができる。
+	// Assert: 埋め込まれたマイグレーションがすべて記録され、テーブルができる。
 	var version string
-	if err := pool.QueryRow(ctx, `SELECT version FROM schema_migrations`).Scan(&version); err != nil {
-		t.Fatalf("schema_migrations を読めない: %v", err)
+	if err := pool.QueryRow(ctx, `SELECT version FROM schema_migrations WHERE version = '0001_init'`).Scan(&version); err != nil {
+		t.Fatalf("0001_init が記録されるはず: %v", err)
 	}
-	if version != "0001_init" {
-		t.Fatalf("0001_init が記録されるはず: got %q", version)
-	}
+	wantVersions := expectedMigrationVersions(t)
 	var n int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("schema_migrations は 1 行のはず: n=%d err=%v", n, err)
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&n); err != nil || n != len(wantVersions) {
+		t.Fatalf("schema_migrations は %d 行のはず: n=%d err=%v", len(wantVersions), n, err)
 	}
 	if _, err := pool.Exec(ctx, `SELECT count(*) FROM users`); err != nil {
 		t.Fatalf("users テーブルができるはず: %v", err)
@@ -218,8 +243,8 @@ func TestPGApplyMigrationsRecordsAndDoesNotReapply(t *testing.T) {
 	}
 
 	// Assert: 二重に記録しない。
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("再適用しても schema_migrations は 1 行のはず: n=%d err=%v", n, err)
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&n); err != nil || n != len(wantVersions) {
+		t.Fatalf("再適用しても schema_migrations は %d 行のはず: n=%d err=%v", len(wantVersions), n, err)
 	}
 }
 

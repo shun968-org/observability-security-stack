@@ -34,6 +34,7 @@ Go の API に OpenTelemetry の SDK を組み込み、ALB の OIDC(Google)ヘ�
 ## マイグレーションと seed
 
 - `migrations/*.sql` を `embed` で埋め込み、起動時にファイル名順に適用します。適用済みのバージョンは `schema_migrations` に記録され、再起動しても二重に適用しません。
+- `0002_users_updated_at_trigger.sql` で、`users` の UPDATE 時に `updated_at` を自動で `now()` にするトリガーを作ります(アプリからでも DBeaver などで直接 UPDATE しても更新されます)。
 - `migrations/seed.sql` はローカル開発用で、マイグレーションには含めません。`-seed` を付けて起動したときだけ、マイグレーションの後に適用します(`ON CONFLICT DO NOTHING` なので冪等)。
   - `admin@example.com`(admin、グループなし)
   - `manager@example.com`(manager、`sales`)

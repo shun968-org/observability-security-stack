@@ -35,9 +35,6 @@ services:
     build: ./examples/otel-go
     ports:
       - "8080:8080"
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
       # ローカル専用: Secrets Manager を使わず、この DSN で Postgres に直接接続する。
       DATABASE_DSN: postgres://postgres:postgres@db:5432/orders?sslmode=disable
@@ -48,8 +45,18 @@ services:
       OTEL_SDK_DISABLED: "true"
       # 初期 admin の email。users が空のときだけ投入する。
       INITIAL_ADMIN_EMAIL: *initial_admin_email
+      # 招待メールの送信元と、メールに載せるログイン画面の URL。
+      MAIL_FROM: ${MAIL_FROM:-noreply@shun968.link}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      # ローカルは SMTP で Mailpit に送る。受信したメールは http://localhost:8025 で見られる。
+      SMTP_ADDR: mailpit:1025
       # 時刻は UTC で扱う。
       TZ: UTC
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
 
   web:
     build: ./examples/web
@@ -58,6 +65,17 @@ services:
       TZ: UTC
     depends_on:
       - api
+
+  # ローカル専用のメールサーバー(Mailpit)。API が送った招待メールを受け取り、
+  # ブラウザ(http://localhost:8025)で確認できるようにする。本番は Amazon SES を使う。
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    environment:
+      # 時刻は UTC で扱う。
+      TZ: UTC
+    ports:
+      - "8025:8025"
+      - "1025:1025"
 
   # ローカル専用の OIDC 認証。本番の ALB の authenticate-oidc(Google)の代わりに、
   # Google のログイン画面で認証し、認証済みの email を X-Auth-Request-Email で local-alb に返す。

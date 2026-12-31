@@ -160,21 +160,33 @@ type order struct {
 type api struct {
 	store         UserStore
 	ordersCreated metric.Int64Counter
+	mailer        InviteMailer
 
 	mu      sync.Mutex
 	orders  []order
 	nextSeq int
 }
 
-// newHandler は環境変数 AUTH_DEV_EMAIL を読んでハンドラを作る。
+// newHandler は環境変数 AUTH_DEV_EMAIL と招待メールの設定を読んでハンドラを作る。
 func newHandler(store UserStore, ordersCreated metric.Int64Counter) http.Handler {
-	return newHandlerWithDevEmail(store, ordersCreated, normalizeEmail(os.Getenv("AUTH_DEV_EMAIL")))
+	mailer, err := newInviteMailer(context.Background())
+	if err != nil {
+		// 招待メールが送れなくても、ユーザの登録自体はできるようにする。
+		slog.Error("招待メールの送り方の初期化に失敗した。招待メールは送らない", "error", err)
+		mailer = noopInviteMailer{}
+	}
+	return newHandlerWithDeps(store, ordersCreated, normalizeEmail(os.Getenv("AUTH_DEV_EMAIL")), mailer)
 }
 
-// newHandlerWithDevEmail はルートを登録し、認証・認可のミドルウェアで包んだハンドラを返す。
-// devEmail はローカル開発専用の AUTH_DEV_EMAIL の値。ヘッダがないときだけ使う。
+// newHandlerWithDevEmail は招待メールを送らないハンドラを作る。テストで使う。
 func newHandlerWithDevEmail(store UserStore, ordersCreated metric.Int64Counter, devEmail string) http.Handler {
-	a := &api{store: store, ordersCreated: ordersCreated}
+	return newHandlerWithDeps(store, ordersCreated, devEmail, noopInviteMailer{})
+}
+
+// newHandlerWithDeps はルートを登録し、認証・認可のミドルウェアで包んだハンドラを返す。
+// devEmail はローカル開発専用の AUTH_DEV_EMAIL の値。ヘッダがないときだけ使う。
+func newHandlerWithDeps(store UserStore, ordersCreated metric.Int64Counter, devEmail string, mailer InviteMailer) http.Handler {
+	a := &api{store: store, ordersCreated: ordersCreated, mailer: mailer}
 
 	mux := http.NewServeMux()
 	// ヘルスチェックは ALB がコンテナに直接 /healthz を叩くので、/api の外に置く。
@@ -369,6 +381,15 @@ func (a *api) handleUpsertUser(w http.ResponseWriter, r *http.Request) {
 		"old_role", string(oldRole),
 		"new_role", string(body.Role),
 	)
+	// 新しく登録したときだけ招待メールを送る。ロール変更では送らない。
+	if !found && a.mailer != nil {
+		if err := a.mailer.SendInvite(ctx, email, body.Role); err != nil {
+			// メールが送れなくても登録はできているので、ログだけ残して成功を返す。
+			slog.ErrorContext(ctx, "招待メールの送信に失敗した", "target_email", email, "error", err)
+		} else {
+			slog.InfoContext(ctx, "招待メールを送信した", "actor_email", caller.Email, "target_email", email, "role", string(body.Role))
+		}
+	}
 	writeJSON(w, http.StatusOK, userResponse{Email: email, Role: body.Role, Groups: groups})
 }
 

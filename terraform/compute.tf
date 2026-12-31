@@ -56,6 +56,15 @@ resource "aws_ecs_task_definition" "api" {
           name  = "INITIAL_ADMIN_EMAIL"
           value = coalesce(var.initial_admin_email, "")
         },
+        # 招待メールの送信元と、メールに載せるログイン画面の URL。
+        {
+          name  = "MAIL_FROM"
+          value = "noreply@${var.domain_name}"
+        },
+        {
+          name  = "APP_BASE_URL"
+          value = "https://${var.domain_name}"
+        },
         # アプリは Collector の OTLP の受け口だけを知る。送り先は Collector が決める。
         {
           name  = "OTEL_EXPORTER_OTLP_ENDPOINT"

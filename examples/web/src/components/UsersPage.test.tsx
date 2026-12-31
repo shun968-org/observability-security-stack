@@ -1224,7 +1224,7 @@ describe('UsersPage', () => {
         expect(receivedBody).toEqual({ role: 'operator' });
         expect(await screen.findByText('new@example.com')).toBeInTheDocument();
         expect(screen.getByLabelText('メールアドレス')).toHaveValue('');
-        expect(screen.getByRole('status')).toHaveTextContent('new@example.com を登録しました');
+        expect(screen.getByRole('status')).toHaveTextContent('new@example.com を登録し、招待メールを送信しました');
       });
 
       it('email が空のまま登録すると送信せず、入力欄の下にエラーを出す', async () => {

@@ -29,7 +29,7 @@ ECS Fargate で動く Go の API を対象に、監視(トレース、メトリ�
 | `docs/images/` | 設計書が使う図(`.drawio` と `.png`) |
 | `docs/glossary/images/` | 辞書が使う図(`.drawio` と `.png`) |
 | `terraform/` | 構成を Terraform で作るルートモジュール(README、構成図つき) |
-| `compose.yaml` | ローカル開発用の docker compose(Postgres、API、Web、疑似 ALB) |
+| `compose.yaml` | ローカル開発用の docker compose(Postgres、API、Web、疑似 ALB、Mailpit) |
 | `dev/local-alb/` | ローカル専用の疑似 ALB の設定(ログインのリダイレクト、Cookie、ヘッダ付与、ログアウト) |
 | `examples/otel-go/` | Go と OpenTelemetry のサンプル、Collector の設定例 |
 | `examples/web/` | React + Vite の SPA(本番は nginx のコンテナで配る) |
@@ -67,7 +67,7 @@ docker compose up --build
 
    Cookie を使って http://localhost:3000 経由で叩く手順は [docs/local-development.md](docs/local-development.md) にある。
 
-3. ロールを変えて試す。ヘッダーの「ログアウト」を押すと Cookie が消えて `/dev/login` に戻る。ユーザ管理画面から別の Google アカウントを manager / operator / viewer で登録し、そのアカウントで Google にログインすると、ロールごとの動きを確かめられる。
+3. ロールを変えて試す。ヘッダーの「ログアウト」を押すと Cookie が消えて `/dev/login` に戻る。ユーザ管理画面から別の Google アカウントを manager / operator / viewer で登録し、そのアカウントで Google にログインすると、ロールごとの動きを確かめられる。新しいユーザを登録すると招待メールが送られ、ローカルでは http://localhost:8025(Mailpit)で受信内容を読める。
 
 4. 止めるときは次を実行する(DB のデータも消える)。
 

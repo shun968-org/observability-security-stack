@@ -572,7 +572,7 @@ function RegisterForm({ onRegistered, onStatus }: RegisterFormProps) {
       onRegistered(user);
       setEmail('');
       setRole('viewer');
-      onStatus(`${user.email} を登録しました`);
+      onStatus(`${user.email} を登録し、招待メールを送信しました`);
     } catch (e: unknown) {
       setSubmitError(toErrorState(e));
     } finally {
@@ -583,6 +583,10 @@ function RegisterForm({ onRegistered, onStatus }: RegisterFormProps) {
   return (
     <section className="register-section" aria-labelledby={headingId}>
       <h3 id={headingId}>ユーザーを登録</h3>
+      <p className="register-hint">
+        登録すると、そのメールアドレスに招待メールを送信します。相手はメールの URL から Google
+        アカウントでログインします。
+      </p>
       <form className="register-form" onSubmit={handleSubmit} noValidate>
         <div className="form-field">
           <label htmlFor={emailId}>メールアドレス</label>

@@ -57,6 +57,20 @@ resource "aws_iam_role_policy" "task_db_secret" {
   policy = data.aws_iam_policy_document.task_db_secret.json
 }
 
+# 招待メールを Amazon SES で送る。検証したドメインのアドレスからの送信だけを許す。
+data "aws_iam_policy_document" "task_ses" {
+  statement {
+    actions   = ["ses:SendEmail"]
+    resources = [aws_ses_domain_identity.this.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "task_ses" {
+  name   = "ses-send-email"
+  role   = aws_iam_role.ecs_task.id
+  policy = data.aws_iam_policy_document.task_ses.json
+}
+
 # --- AMG(Managed Grafana)のロール ---
 # Grafana が X-Ray、AMP、CloudWatch を読むために引き受ける。
 

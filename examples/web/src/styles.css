@@ -451,6 +451,12 @@ tbody tr:hover {
 .group-form,
 .order-form,
 .list-toolbar,
+.register-hint {
+  margin: 0 0 var(--space-3);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
 .register-form {
   display: flex;
   flex-wrap: wrap;

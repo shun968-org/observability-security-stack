@@ -14,7 +14,7 @@
 
 | パス | 内容 |
 | --- | --- |
-| `compose.yaml` | ローカル開発用の docker compose(Postgres、API、Web、疑似 ALB) |
+| `compose.yaml` | ローカル開発用の docker compose(Postgres、API、Web、疑似 ALB、Mailpit) |
 | `dev/local-alb/` | ローカル専用の疑似 ALB の nginx 設定(njs で `x-amzn-oidc-data` を作る)とログインページ |
 | `.env.example` | ローカル開発用の環境変数の例(`INITIAL_ADMIN_EMAIL`、Google の OAuth クライアントの認証情報) |
 | `examples/otel-go/` | Go の API。マイグレーション(`migrations/*.sql`)を含む |
@@ -50,6 +50,7 @@ docker compose up --build
 - 認証は `oauth2-proxy` が担当する。認証済みの email を `local-alb` が受け取り、本番の ALB と同じく `x-amzn-oidc-data` ヘッダを付けて Web(`/`)と API(`/api/*`)に振り分ける。アプリのコードは本番と同じものを使う。
 - `users` が空のときは、`INITIAL_ADMIN_EMAIL` のアカウントが admin として投入される。最初にログインするこのアカウントが admin になる。
 - ヘッダーの「ログアウト」を押すと、Cookie が消えて `/dev/login` に戻る。
+- 招待メールはローカルの Mailpit に届く。http://localhost:8025 を開くと、登録した email 宛ての招待メール(ロールとログイン URL)を読める。
 - API(http://localhost:8080)を直接叩くときは認証ヘッダがないので、`AUTH_DEV_EMAIL`(ローカルでは `INITIAL_ADMIN_EMAIL` と同じ値)のユーザーとして扱われる。`GET /healthz` は認証なしで 200 を返す。
 - Go のコードやマイグレーションを変えたあとは、`--build` を付けて作り直す。付けないと、前にビルドしたイメージのまま動き、新しいマイグレーションも適用されない。
 - 前の手順で `seed.sql` のダミーユーザーが DB に残っているときは、`docker compose down -v` で DB を消してから起動し直す。`users` が空でないと `INITIAL_ADMIN_EMAIL` が投入されない。
@@ -78,6 +79,15 @@ curl -sS -b "_oauth2_proxy=<ブラウザの Cookie の値>" http://localhost:300
 # ログアウトすると、Cookie が消えてログインページに戻る(Set-Cookie: _oauth2_proxy=; Max-Age=0)
 curl -i -b "_oauth2_proxy=<ブラウザの Cookie の値>" http://localhost:3000/logout
 ```
+
+## 招待メールの確認
+
+ユーザ管理画面の「ユーザーを登録」で新しい email を登録すると、API が招待メールを送る。ローカルでは compose の `mailpit` が受け取る。
+
+- 受信箱: http://localhost:8025
+- 送信元: `MAIL_FROM`(既定は `noreply@shun968.link`)
+- 本文のログイン URL: `APP_BASE_URL`(既定は `http://localhost:3000`)
+- 既存ユーザのロール変更では送らない。メールが送れなくても登録は成功し、API のログに「招待メールの送信に失敗した」が残る
 
 ## フロントだけ npm で動かす
 
@@ -176,6 +186,7 @@ Vitest で実行し、カバレッジは lcov で `examples/web/coverage/lcov.in
 | ログとトレース | ADOT Collector から X-Ray、AMP、CloudWatch Logs へ送る | `OTEL_SDK_DISABLED=true` で無効にする |
 | 配信 | ALB がパスで `/` を Web、`/api` を API に振り分ける | nginx が `/api/` を `http://api:8080` にプロキシする |
 | 初期 admin | Terraform の `initial_admin_email` | `INITIAL_ADMIN_EMAIL`(`.env`)。ダミーのシードは使わない |
+| 招待メール | Amazon SES(API、VPC エンドポイント `email` 経由) | Mailpit(SMTP、http://localhost:8025 で確認) |
 
 ## 注意
 

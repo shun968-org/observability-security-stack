@@ -69,6 +69,7 @@ docker compose up --build
    docker compose down -v
    ```
 
+- Go のコードやマイグレーションを変えたあとは、`docker compose up -d --build api` で作り直す(`--build` を付けないと、前にビルドしたイメージのまま動く)。
 - フロントだけ npm の開発サーバーで動かす場合は、`docker compose up -d db api` のあとに `cd examples/web && npm ci && npm run dev` を実行する(http://localhost:5173。`/api` は `http://localhost:8080` にプロキシされる)。
 - DB クライアント(DBeaver)での接続情報、マイグレーション、シード、テストの実行は [docs/local-development.md](docs/local-development.md) にある。
 

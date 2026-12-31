@@ -198,6 +198,7 @@ func newHandlerWithDeps(store UserStore, ordersCreated metric.Int64Counter, devE
 	mux.HandleFunc("POST /api/orders", a.handleCreateOrder)
 	mux.HandleFunc("GET /api/users", a.handleListUsers)
 	mux.HandleFunc("PUT /api/users/{email}", a.handleUpsertUser)
+	mux.HandleFunc("POST /api/users/{email}/invite", a.handleResendInvite)
 	mux.HandleFunc("PUT /api/users/{email}/groups/{group}", a.handleAddToGroup)
 	mux.HandleFunc("DELETE /api/users/{email}/groups/{group}", a.handleRemoveFromGroup)
 	mux.HandleFunc("DELETE /api/users/{email}", a.handleDeleteUser)
@@ -269,6 +270,47 @@ type userResponse struct {
 	Email  string   `json:"email"`
 	Role   Role     `json:"role"`
 	Groups []string `json:"groups"`
+}
+
+// upsertUserResponse はユーザ登録(PUT /api/users/{email})の応答。
+// invite_sent は招待メールを送れたか。新規登録のときだけ入り、既存ユーザの更新では省略する。
+type upsertUserResponse struct {
+	Email      string   `json:"email"`
+	Role       Role     `json:"role"`
+	Groups     []string `json:"groups"`
+	InviteSent *bool    `json:"invite_sent,omitempty"`
+}
+
+// handleResendInvite は、登録済みのユーザに招待メールを送り直す。admin のみ。
+func (a *api) handleResendInvite(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	email := normalizeEmail(r.PathValue("email"))
+	if email == "" {
+		http.Error(w, "email が空", http.StatusBadRequest)
+		return
+	}
+	user, err := a.store.Get(ctx, email)
+	if errors.Is(err, ErrNotFound) {
+		http.Error(w, "ユーザがいない", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "ユーザの取得に失敗した", "error", err)
+		http.Error(w, "サーバーエラー", http.StatusInternalServerError)
+		return
+	}
+	if a.mailer == nil {
+		http.Error(w, "招待メールを送信できなかった", http.StatusBadGateway)
+		return
+	}
+	if err := a.mailer.SendInvite(ctx, user.Email, user.Role); err != nil {
+		slog.ErrorContext(ctx, "招待メールの送信に失敗した", "target_email", email, "error", err)
+		http.Error(w, "招待メールを送信できなかった", http.StatusBadGateway)
+		return
+	}
+	caller, _ := identityFromContext(ctx)
+	slog.InfoContext(ctx, "招待メールを送信した", "actor_email", caller.Email, "target_email", email, "role", string(user.Role))
+	writeJSON(w, http.StatusOK, map[string]any{"email": email, "invite_sent": true})
 }
 
 // handleListUsers は users の一覧を返す。
@@ -382,15 +424,21 @@ func (a *api) handleUpsertUser(w http.ResponseWriter, r *http.Request) {
 		"new_role", string(body.Role),
 	)
 	// 新しく登録したときだけ招待メールを送る。ロール変更では送らない。
-	if !found && a.mailer != nil {
-		if err := a.mailer.SendInvite(ctx, email, body.Role); err != nil {
-			// メールが送れなくても登録はできているので、ログだけ残して成功を返す。
-			slog.ErrorContext(ctx, "招待メールの送信に失敗した", "target_email", email, "error", err)
-		} else {
-			slog.InfoContext(ctx, "招待メールを送信した", "actor_email", caller.Email, "target_email", email, "role", string(body.Role))
+	// メールが送れなくても登録はできているので、成功として返し、成否を invite_sent で伝える。
+	var inviteSent *bool
+	if !found {
+		sent := false
+		if a.mailer != nil {
+			if err := a.mailer.SendInvite(ctx, email, body.Role); err != nil {
+				slog.ErrorContext(ctx, "招待メールの送信に失敗した", "target_email", email, "error", err)
+			} else {
+				sent = true
+				slog.InfoContext(ctx, "招待メールを送信した", "actor_email", caller.Email, "target_email", email, "role", string(body.Role))
+			}
 		}
+		inviteSent = &sent
 	}
-	writeJSON(w, http.StatusOK, userResponse{Email: email, Role: body.Role, Groups: groups})
+	writeJSON(w, http.StatusOK, upsertUserResponse{Email: email, Role: body.Role, Groups: groups, InviteSent: inviteSent})
 }
 
 // handleAddToGroup はユーザをグループに追加する。admin のみ。

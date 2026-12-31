@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"mime"
@@ -36,11 +37,15 @@ func inviteText(to string, role Role, loginURL string) (subject, body string) {
 	return subject, body
 }
 
+// errInviteDisabled は、招待メールの送り方が設定されていないことを表す。
+var errInviteDisabled = errors.New("招待メールの送信が設定されていない(MAIL_FROM が空)")
+
 // noopInviteMailer は何も送らない。MAIL_FROM が空のときとテストで使う。
+// 送信できなかったことを応答で伝えられるよう、エラーを返す。
 type noopInviteMailer struct{}
 
 func (noopInviteMailer) SendInvite(context.Context, string, Role) error {
-	return nil
+	return errInviteDisabled
 }
 
 // smtpInviteMailer は SMTP で招待メールを送る。ローカルの Mailpit で使う。

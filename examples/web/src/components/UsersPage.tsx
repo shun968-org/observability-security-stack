@@ -159,6 +159,7 @@ interface UserRowProps {
   onAddGroup: (email: string, group: string) => Promise<ActionResult>;
   onRemoveGroup: (email: string, group: string) => Promise<ActionResult>;
   onDelete: (email: string) => Promise<ActionResult>;
+  onResendInvite: (email: string) => Promise<ActionResult>;
 }
 
 // 1 ユーザ分の行。ロールと権限に応じて操作を出す。
@@ -170,6 +171,7 @@ function UserRow({
   onAddGroup,
   onRemoveGroup,
   onDelete,
+  onResendInvite,
 }: UserRowProps) {
   const [addingNewGroup, setAddingNewGroup] = useState(false);
   const [newGroup, setNewGroup] = useState('');
@@ -179,6 +181,8 @@ function UserRow({
   const [roleError, setRoleError] = useState<ErrorState | null>(null);
   const [removeError, setRemoveError] = useState<ErrorState | null>(null);
   const [deleteError, setDeleteError] = useState<ErrorState | null>(null);
+  const [resendingInvite, setResendingInvite] = useState(false);
+  const [resendError, setResendError] = useState<ErrorState | null>(null);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const baseId = useId();
@@ -186,6 +190,7 @@ function UserRow({
   const roleErrorId = `${baseId}-role-error`;
   const removeErrorId = `${baseId}-remove-error`;
   const deleteErrorId = `${baseId}-delete-error`;
+  const resendErrorId = `${baseId}-resend-error`;
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const isSelf = user.email === me.email;
   const isAdmin = me.role === 'admin';
@@ -488,6 +493,28 @@ function UserRow({
         )}
       </td>
       <td data-label="操作" className="actions-cell">
+        {isAdmin && !isSelf && (
+          <button
+            type="button"
+            className="secondary"
+            aria-label={`${user.email} に招待メールを再送`}
+            aria-describedby={resendError ? resendErrorId : undefined}
+            disabled={resendingInvite}
+            aria-busy={resendingInvite || undefined}
+            onClick={async () => {
+              setResendError(null);
+              setResendingInvite(true);
+              const result = await onResendInvite(user.email);
+              setResendingInvite(false);
+              if (!result.ok) setResendError(result.error);
+            }}
+          >
+            {resendingInvite ? '再送中...' : '招待メールを再送'}
+          </button>
+        )}
+        {resendError && (
+          <ErrorNotice id={resendErrorId} error={resendError} className="error field-error" />
+        )}
         {!noOperationsReason && isAdmin && !isSelf && (
           <button
             type="button"
@@ -572,7 +599,11 @@ function RegisterForm({ onRegistered, onStatus }: RegisterFormProps) {
       onRegistered(user);
       setEmail('');
       setRole('viewer');
-      onStatus(`${user.email} を登録し、招待メールを送信しました`);
+      onStatus(
+        user.invite_sent === false
+          ? `${user.email} を登録しましたが、招待メールを送信できませんでした。一覧から再送できます。`
+          : `${user.email} を登録し、招待メールを送信しました`,
+      );
     } catch (e: unknown) {
       setSubmitError(toErrorState(e));
     } finally {
@@ -792,6 +823,17 @@ function UserManagement({ me }: { me: Me }) {
     }
   }
 
+  async function handleResendInvite(email: string): Promise<ActionResult> {
+    setStatusMessage('');
+    try {
+      await api.resendInvite(email);
+      setStatusMessage(`${email} に招待メールを再送しました`);
+      return { ok: true };
+    } catch (e: unknown) {
+      return { ok: false, error: toErrorState(e) };
+    }
+  }
+
   async function handleDelete(email: string): Promise<ActionResult> {
     setStatusMessage('');
     try {
@@ -905,6 +947,7 @@ function UserManagement({ me }: { me: Me }) {
                       onAddGroup={handleAddGroup}
                       onRemoveGroup={handleRemoveGroup}
                       onDelete={handleDelete}
+                      onResendInvite={handleResendInvite}
                     />
                   ))}
                 </tbody>

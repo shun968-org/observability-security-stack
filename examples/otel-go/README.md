@@ -11,7 +11,8 @@ Go の API に OpenTelemetry の SDK を組み込み、ALB の OIDC(Google)ヘ�
 | GET | `/api/orders` | viewer 以上 | 200 `{"orders":[{"id","item"}]}` |
 | POST | `/api/orders` | operator 以上 | body `{"item":"..."}`。item が空なら 400。201 `{"id","item"}` |
 | GET | `/api/users` | manager 以上 | 200 `{"users":[{"email","role","groups"}]}`(manager は共有グループのユーザのみ) |
-| PUT | `/api/users/{email}` | manager 以上 | body `{"role":"..."}`。200 `{"email","role","groups"}` |
+| PUT | `/api/users/{email}` | manager 以上 | body `{"role":"..."}`。200 `{"email","role","groups","invite_sent"}`(`invite_sent` は新規登録のときだけ。招待メールを送れたか) |
+| POST | `/api/users/{email}/invite` | admin | 登録済みユーザに招待メールを再送。200 `{"email","invite_sent":true}`、送れなければ 502 |
 | PUT | `/api/users/{email}/groups/{group}` | admin | 204 |
 | DELETE | `/api/users/{email}/groups/{group}` | manager 以上 | 204 |
 | DELETE | `/api/users/{email}` | admin | 204(最後の admin は不可) |
@@ -53,7 +54,7 @@ admin が新しい email を登録したとき(`PUT /api/users/{email}` で未�
   - `SMTP_ADDR` がある: SMTP(認証なし。ローカルの Mailpit で使う)
   - それ以外: Amazon SES の `SendEmail`(タスクロールの `ses:SendEmail` で送る)
 - メールには招待されたこと、ロール、ログイン URL(`APP_BASE_URL`)、ログインの手順を載せます。
-- 送信に失敗しても登録は成功として返し、ログに「招待メールの送信に失敗した」を残します。
+- 送信に失敗しても登録は成功として返し、応答の `invite_sent` を `false` にして、ログに「招待メールの送信に失敗した」を残します。画面はその旨を表示し、一覧の「招待メールを再送」(`POST /api/users/{email}/invite`、admin のみ)から送り直せます。再送の失敗は 502 で返します。
 
 ## テスト
 

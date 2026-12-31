@@ -1227,6 +1227,77 @@ describe('UsersPage', () => {
         expect(screen.getByRole('status')).toHaveTextContent('new@example.com を登録し、招待メールを送信しました');
       });
 
+      it('招待メールを送れなかったときは、登録はできたが再送できることを伝える', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        server.use(
+          http.get('/api/users', () => HttpResponse.json({ users: adminUsers })),
+          http.put('/api/users/:email', () =>
+            HttpResponse.json({
+              email: 'new@example.com',
+              role: 'viewer',
+              groups: [],
+              invite_sent: false,
+            }),
+          ),
+        );
+        render(<UsersPage me={adminMe} />);
+        await screen.findByText('bob@example.com');
+
+        // Act
+        await user.type(screen.getByLabelText('メールアドレス'), 'new@example.com');
+        await user.click(screen.getByRole('button', { name: 'ユーザーを登録' }));
+
+        // Assert
+        expect(await screen.findByRole('status')).toHaveTextContent(
+          'new@example.com を登録しましたが、招待メールを送信できませんでした。一覧から再送できます。',
+        );
+      });
+
+      it('admin は一覧の行から招待メールを再送できる', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        let calledUrl = '';
+        let calledMethod = '';
+        server.use(
+          http.get('/api/users', () => HttpResponse.json({ users: adminUsers })),
+          http.post('/api/users/:email/invite', ({ request }) => {
+            calledUrl = new URL(request.url).pathname;
+            calledMethod = request.method;
+            return HttpResponse.json({ email: 'bob@example.com', invite_sent: true });
+          }),
+        );
+        render(<UsersPage me={adminMe} />);
+        await screen.findByText('bob@example.com');
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'bob@example.com に招待メールを再送' }));
+
+        // Assert
+        await waitFor(() => expect(calledUrl).toBe('/api/users/bob%40example.com/invite'));
+        expect(calledMethod).toBe('POST');
+        expect(await screen.findByRole('status')).toHaveTextContent(
+          'bob@example.com に招待メールを再送しました',
+        );
+      });
+
+      it('招待メールの再送に失敗したら行の中にエラーを出す', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        server.use(
+          http.get('/api/users', () => HttpResponse.json({ users: adminUsers })),
+          http.post('/api/users/:email/invite', () => new HttpResponse(null, { status: 502 })),
+        );
+        render(<UsersPage me={adminMe} />);
+        await screen.findByText('bob@example.com');
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'bob@example.com に招待メールを再送' }));
+
+        // Assert
+        expect(await screen.findByText('サーバーでエラーが発生しました')).toBeInTheDocument();
+      });
+
       it('email が空のまま登録すると送信せず、入力欄の下にエラーを出す', async () => {
         // Arrange
         const user = userEvent.setup();

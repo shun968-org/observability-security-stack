@@ -49,6 +49,6 @@ ADR-0010 で、ユーザは admin がメールアドレスとロールを事前�
 - SES のサンドボックスを解除するまで、送信先は SES で検証済みのアドレスに限られる。任意の Google アカウントへ送るには、AWS のコンソールから本番アクセスを申請する。
 - ドメインの検証と DKIM のレコードは Terraform で Route 53 に置く。ホストゾーンが Terraform を実行するアカウントと別のアカウントにある場合は、レコードを手で置くか、ホストゾーンを同じアカウントに寄せる。
 - SES の費用は送信 1,000 通あたり $0.10 程度で、招待の頻度ではほぼ無視できる。
-- 送信に失敗しても登録は成功するため、メールが届かないことに admin は気づきにくい。失敗は CloudWatch Logs の「招待メールの送信に失敗した」で確かめる。
+- 送信に失敗しても登録は成功する。admin が失敗に気づけるよう、登録の応答に `invite_sent`(新規登録のときだけ。送れたか)を含め、画面では「招待メールを送信できませんでした」と表示する。ユーザ管理画面には「招待メールを再送」ボタン(`POST /api/users/{email}/invite`、admin のみ)を置き、再送の失敗は 502 で返す。失敗は CloudWatch Logs の「招待メールの送信に失敗した」にも残る。
 - ローカルでは Mailpit(http://localhost:8025)で受信したメールを確認できる。`MAIL_FROM` が空のときは招待メールを送らない。
 - 参考:[Amazon SES の VPC エンドポイント](https://docs.aws.amazon.com/ses/latest/dg/send-email-set-up-vpc-endpoints.html)、[Amazon SES の料金](https://aws.amazon.com/ses/pricing/)、[Mailpit](https://mailpit.axllent.org/)

@@ -95,6 +95,7 @@ var permissions = []permission{
 	{http.MethodPost, "/api/orders", RoleOperator},
 	{http.MethodGet, "/api/users", RoleManager},
 	{http.MethodPut, "/api/users/{email}", RoleManager},
+	{http.MethodPost, "/api/users/{email}/invite", RoleAdmin},
 	{http.MethodPut, "/api/users/{email}/groups/{group}", RoleAdmin},
 	{http.MethodDelete, "/api/users/{email}/groups/{group}", RoleManager},
 	{http.MethodDelete, "/api/users/{email}", RoleAdmin},

@@ -468,7 +468,9 @@ function UserRow({
                     aria-invalid={addGroupError ? true : undefined}
                     aria-describedby={addGroupError ? addGroupErrorId : undefined}
                   >
-                    <option value="">グループを追加…</option>
+                    <option value="" disabled hidden>
+                      グループを追加…
+                    </option>
                     {groupSuggestions.map((group) => (
                       <option key={group} value={group}>
                         {group}

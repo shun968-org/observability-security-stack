@@ -395,14 +395,20 @@ describe('UsersPage', () => {
       });
       const options = within(select).getAllByRole('option');
 
-      // Assert
+      // Assert: プレースホルダーは選択肢に出さない(disabled かつ hidden)。
       expect(options.map((option) => option.textContent)).toEqual([
-        'グループを追加…',
         'dev',
         'ops',
         '新しいグループを入力…',
       ]);
-      expect(options[0]).toHaveValue('');
+      const placeholder = within(select)
+        .getAllByRole('option', { hidden: true })
+        .find((option) => option.getAttribute('value') === '');
+      expect(placeholder).toBeDefined();
+      expect(placeholder).toHaveTextContent('グループを追加…');
+      expect(placeholder).toHaveValue('');
+      expect(placeholder).toBeDisabled();
+      expect(select).toHaveValue('');
     });
 
     it('既存グループを select で選んだ時点で追加し、成功後は select の値を空に戻す', async () => {

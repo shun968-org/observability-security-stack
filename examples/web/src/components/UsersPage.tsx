@@ -353,55 +353,62 @@ function UserRow({
         {user.email}
       </td>
       <td data-label="ロール">
-        {roleOptions ? (
-          <select
-            aria-label={`${user.email} のロール`}
-            value={user.role}
-            onChange={handleRoleSelect}
-            disabled={changingRole}
-            aria-busy={changingRole || undefined}
-            aria-invalid={roleError ? true : undefined}
-            aria-describedby={roleError ? roleErrorId : undefined}
-          >
-            {roleOptions.map((role) => (
-              <option key={role} value={role}>
-                {ROLE_LABELS[role]}
-              </option>
-            ))}
-          </select>
-        ) : (
+        <div className="role-cell">
           <span className={`role-badge role-${user.role}`}>{ROLE_LABELS[user.role]}</span>
-        )}
+          {roleOptions ? (
+            <select
+              aria-label={`${user.email} のロールを変更`}
+              value={user.role}
+              onChange={handleRoleSelect}
+              disabled={changingRole}
+              aria-busy={changingRole || undefined}
+              aria-invalid={roleError ? true : undefined}
+              aria-describedby={roleError ? roleErrorId : undefined}
+            >
+              {roleOptions.map((role) => (
+                <option key={role} value={role}>
+                  {ROLE_LABELS[role]}
+                </option>
+              ))}
+            </select>
+          ) : (
+            noOperationsReason && <span className="reason role-reason">{noOperationsReason}</span>
+          )}
+        </div>
         {roleError && (
           <ErrorNotice id={roleErrorId} error={roleError} className="error field-error" />
         )}
       </td>
       <td data-label="グループ">
-        <ul className="group-list">
-          {user.groups.map((group) => (
-            <li key={group}>
-              <span className="mono">{group}</span>
-              {canRemoveGroup(group) && (
-                <button
-                  type="button"
-                  className="danger"
-                  aria-label={`${user.email} を ${group} から外す`}
-                  aria-describedby={removeError ? removeErrorId : undefined}
-                  onClick={(event) =>
-                    setConfirm({
-                      kind: 'removeGroup',
-                      email: user.email,
-                      group,
-                      trigger: event.currentTarget,
-                    })
-                  }
-                >
-                  グループから外す
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+        {user.groups.length === 0 ? (
+          <p className="group-empty">グループなし</p>
+        ) : (
+          <ul className="group-list">
+            {user.groups.map((group) => (
+              <li key={group}>
+                <span className="group-chip mono">{group}</span>
+                {canRemoveGroup(group) && (
+                  <button
+                    type="button"
+                    className="danger group-remove"
+                    aria-label={`${user.email} を ${group} から外す`}
+                    aria-describedby={removeError ? removeErrorId : undefined}
+                    onClick={(event) =>
+                      setConfirm({
+                        kind: 'removeGroup',
+                        email: user.email,
+                        group,
+                        trigger: event.currentTarget,
+                      })
+                    }
+                  >
+                    グループから外す
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         {removeError && (
           <ErrorNotice id={removeErrorId} error={removeError} className="error field-error" />
         )}
@@ -440,27 +447,22 @@ function UserRow({
         )}
       </td>
       <td data-label="操作" className="actions-cell">
-        {noOperationsReason ? (
-          <span className="reason">{noOperationsReason}</span>
-        ) : (
-          isAdmin &&
-          !isSelf && (
-            <button
-              type="button"
-              className="danger"
-              aria-label={`${user.email} を削除`}
-              aria-describedby={deleteError ? deleteErrorId : undefined}
-              onClick={(event) =>
-                setConfirm({
-                  kind: 'delete',
-                  email: user.email,
-                  trigger: event.currentTarget,
-                })
-              }
-            >
-              ユーザーを削除
-            </button>
-          )
+        {!noOperationsReason && isAdmin && !isSelf && (
+          <button
+            type="button"
+            className="danger"
+            aria-label={`${user.email} を削除`}
+            aria-describedby={deleteError ? deleteErrorId : undefined}
+            onClick={(event) =>
+              setConfirm({
+                kind: 'delete',
+                email: user.email,
+                trigger: event.currentTarget,
+              })
+            }
+          >
+            ユーザーを削除
+          </button>
         )}
         {deleteError && (
           <ErrorNotice id={deleteErrorId} error={deleteError} className="error field-error" />

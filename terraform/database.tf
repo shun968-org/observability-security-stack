@@ -9,6 +9,23 @@ resource "aws_db_subnet_group" "this" {
   }
 }
 
+# DB のパラメータグループ。タイムゾーンを UTC に固定する。
+# RDS の既定も UTC だが、明示しておく。
+resource "aws_db_parameter_group" "this" {
+  name_prefix = "${local.name}-"
+  family      = "postgres${var.db_engine_version}"
+  description = "RDS PostgreSQL parameters (UTC)"
+
+  parameter {
+    name  = "timezone"
+    value = "UTC"
+  }
+
+  tags = {
+    Name = local.name
+  }
+}
+
 resource "aws_db_instance" "this" {
   identifier_prefix = "${local.name}-"
 
@@ -30,6 +47,7 @@ resource "aws_db_instance" "this" {
   multi_az = var.multi_az
 
   db_subnet_group_name   = aws_db_subnet_group.this.name
+  parameter_group_name   = aws_db_parameter_group.this.name
   vpc_security_group_ids = [aws_security_group.db.id]
   publicly_accessible    = false
 

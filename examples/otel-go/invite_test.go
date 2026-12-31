@@ -43,7 +43,7 @@ func (f *fakeInviteMailer) calls() []fakeInvite {
 func TestInviteText(t *testing.T) {
 	t.Run("件名と本文に招待されたメール、ロール、ログイン URL が入る", func(t *testing.T) {
 		// Arrange
-		to := "viewer@shun968.link"
+		to := "viewer@example.com"
 		role := RoleViewer
 		loginURL := "https://example.link/"
 

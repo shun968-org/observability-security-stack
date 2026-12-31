@@ -85,7 +85,7 @@ curl -i -b "_oauth2_proxy=<ブラウザの Cookie の値>" http://localhost:3000
 ユーザ管理画面の「ユーザーを登録」で新しい email を登録すると、API が招待メールを送る。ローカルでは compose の `mailpit` が受け取る。
 
 - 受信箱: http://localhost:8025
-- 送信元: `MAIL_FROM`(既定は `noreply@shun968.link`)
+- 送信元: `MAIL_FROM`(既定は `noreply@example.link`)
 - 本文のログイン URL: `APP_BASE_URL`(既定は `http://localhost:3000`)
 - 既存ユーザのロール変更では送らない。メールが送れなくても登録は成功し、API のログに「招待メールの送信に失敗した」が残る
 

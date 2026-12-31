@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { App } from './App';
@@ -317,6 +317,62 @@ describe('App', () => {
     );
     expect(screen.getByRole('link', { name: 'ログアウト' })).toHaveAttribute('href', '/logout');
     expect(screen.getByRole('link', { name: '本文へスキップ' })).toHaveAttribute('href', '#main');
+  });
+
+  it('ウィンドウに戻ったときに /api/me を取り直し、ロールが下がったらタブを追従させる', async () => {
+    // Arrange
+    let role: 'admin' | 'viewer' = 'admin';
+    let calls = 0;
+    server.use(
+      http.get('/api/me', () => {
+        calls += 1;
+        return HttpResponse.json({ email: 'admin@example.com', role, groups: [] });
+      }),
+      http.get('/api/orders', () => HttpResponse.json({ orders: [] })),
+      http.get('/api/users', () => HttpResponse.json({ users: [] })),
+    );
+    render(<App />);
+    expect(await screen.findByRole('tab', { name: 'ユーザ管理' })).toBeInTheDocument();
+
+    // Act: ロールが viewer に下がったあとで、ウィンドウに戻る。
+    role = 'viewer';
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    // Assert
+    await waitFor(() => expect(calls).toBe(2));
+    await waitFor(() =>
+      expect(screen.queryByRole('tab', { name: 'ユーザ管理' })).not.toBeInTheDocument(),
+    );
+    expect(within(screen.getByRole('banner')).getByText('閲覧者')).toBeInTheDocument();
+  });
+
+  it('ウィンドウに戻ったときに削除されていたら、未登録の案内に切り替える', async () => {
+    // Arrange
+    let deleted = false;
+    server.use(
+      http.get('/api/me', () =>
+        deleted
+          ? HttpResponse.json({ message: '権限がありません' }, { status: 403 })
+          : HttpResponse.json({ email: 'admin@example.com', role: 'admin', groups: [] }),
+      ),
+      http.get('/api/orders', () => HttpResponse.json({ orders: [] })),
+    );
+    render(<App />);
+    expect(await screen.findByText('admin@example.com')).toBeInTheDocument();
+
+    // Act
+    deleted = true;
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    // Assert
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'このアカウントはまだ登録されていません。管理者に登録を依頼してください',
+    );
+    expect(screen.queryByRole('tab', { name: '注文' })).not.toBeInTheDocument();
   });
 
   it('/api/me が 403 のときは未登録である旨とログアウトのリンクを表示する', async () => {

@@ -15,28 +15,40 @@
 | パス | 内容 |
 | --- | --- |
 | `compose.yaml` | ローカル開発用の docker compose(Postgres、API、Web、疑似 ALB) |
-| `dev/local-alb/` | ローカル専用の疑似 ALB の nginx 設定とログインページ |
-| `.env.example` | ローカル開発用の環境変数の例(`INITIAL_ADMIN_EMAIL`) |
+| `dev/local-alb/` | ローカル専用の疑似 ALB の nginx 設定(njs で `x-amzn-oidc-data` を作る)とログインページ |
+| `.env.example` | ローカル開発用の環境変数の例(`INITIAL_ADMIN_EMAIL`、Google の OAuth クライアントの認証情報) |
 | `examples/otel-go/` | Go の API。マイグレーション(`migrations/*.sql`)を含む |
 | `examples/web/` | React + Vite の SPA。本番は nginx のコンテナで配る |
 | `terraform/` | 本番の構成を Terraform で作るルートモジュール |
 
+## Google の OAuth クライアントの準備
+
+ローカルでも本番と同じく、Google のログイン画面で認証する。そのために、自分の Google Cloud プロジェクトで OAuth クライアントを作る(一度作れば使い回せる)。
+
+1. [Google Cloud の認証情報](https://console.cloud.google.com/apis/credentials)で「認証情報を作成」→「OAuth クライアント ID」を選ぶ(初回は同意画面の設定を求められる。種類は「外部」、テスト中は「テストユーザー」に自分の Google アカウントを追加する)
+2. アプリケーションの種類は「ウェブ アプリケーション」にする
+3. 「承認済みのリダイレクト URI」に `http://localhost:3000/oauth2/callback` を追加する
+4. 発行されたクライアント ID とクライアントシークレットを `.env` の `GOOGLE_OAUTH_CLIENT_ID` と `GOOGLE_OAUTH_CLIENT_SECRET` に書く
+
 ## 起動手順
 
-ログインには自分の Google アカウントの email を使う。ダミーのアカウントは使わない(テスト用のアカウントは自動テストの中だけに出てくる)。
+ログインには自分の Google アカウントを使う。ダミーのアカウントは使わない(テスト用のアカウントは自動テストの中だけに出てくる)。
 
-リポジトリのルートで、`.env` に自分の Google アカウントの email を書いてから起動する。`.env` は git にコミットしない。
+リポジトリのルートで、`.env` を用意してから起動する。`.env` は git にコミットしない。
 
 ```sh
 cp .env.example .env
-# .env の INITIAL_ADMIN_EMAIL を自分の Google アカウントの email にする(例: INITIAL_ADMIN_EMAIL=your.name@gmail.com)
+# .env を書き換える
+#   INITIAL_ADMIN_EMAIL: 自分の Google アカウントの email(最初の admin になる)
+#   GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET: 上の手順で作った OAuth クライアントの値
+#   OAUTH2_PROXY_COOKIE_SECRET: openssl rand -hex 16 で作った値
 docker compose up --build
 ```
 
 - ブラウザで http://localhost:3000 を開く。未ログインなので、ローカル用の疑似 ALB(`local-alb`)が `/dev/login` にリダイレクトする。
-- `/dev/login` のページで「Google でログイン」を押し、`.env` に書いた Google アカウントの email を入れると、セッション Cookie が発行されて元の画面に戻る。
+- `/dev/login` のページで「Google でログイン」を押すと、Google のログイン画面に移動する(本番の ALB の OIDC 認証と同じ流れ)。Google アカウントで認証すると元の画面に戻る。
+- 認証は `oauth2-proxy` が担当する。認証済みの email を `local-alb` が受け取り、本番の ALB と同じく `x-amzn-oidc-data` ヘッダを付けて Web(`/`)と API(`/api/*`)に振り分ける。アプリのコードは本番と同じものを使う。
 - `users` が空のときは、`INITIAL_ADMIN_EMAIL` のアカウントが admin として投入される。最初にログインするこのアカウントが admin になる。
-- 本番の ALB と同じく、疑似 ALB が `x-amzn-oidc-data` ヘッダを付けて Web(`/`)と API(`/api/*`)に振り分ける。アプリのコードは本番と同じものを使う。
 - ヘッダーの「ログアウト」を押すと、Cookie が消えて `/dev/login` に戻る。
 - API(http://localhost:8080)を直接叩くときは認証ヘッダがないので、`AUTH_DEV_EMAIL`(ローカルでは `INITIAL_ADMIN_EMAIL` と同じ値)のユーザーとして扱われる。`GET /healthz` は認証なしで 200 を返す。
 - Go のコードやマイグレーションを変えたあとは、`--build` を付けて作り直す。付けないと、前にビルドしたイメージのまま動き、新しいマイグレーションも適用されない。
@@ -46,31 +58,25 @@ docker compose up --build
   docker compose up -d --build api
   ```
 
-別のロールで試すときは、admin でログインしてユーザ管理画面から別の Google アカウントの email を登録し、ヘッダーの「ログアウト」を押してからその email でログインする。登録できるロールとグループは [docs/adr/0010-use-alb-oidc-with-google-and-rbac.md](adr/0010-use-alb-oidc-with-google-and-rbac.md) にある。
+別のロールで試すときは、admin でログインしてユーザ管理画面から別の Google アカウントの email を登録し、ヘッダーの「ログアウト」を押してからそのアカウントで Google にログインする。登録できるロールとグループは [docs/adr/0010-use-alb-oidc-with-google-and-rbac.md](adr/0010-use-alb-oidc-with-google-and-rbac.md) にある。
+自分で持っている別の Google アカウントがなければ、その email の登録まではできる(ログインにはそのアカウントが必要)。
 
 ## ログインとログアウトの確認
 
-本番の ALB の OIDC 認証(Google)の流れを、ローカルの疑似 ALB で curl からも確かめられる。
-
-ログインページは、入力された email をペイロードに載せた署名なしの JWT を作り、`/dev/login?token=...` に渡す。curl から同じことをするときは、次のようにトークンを作る。
+ブラウザでの確認に加えて、リダイレクトと API を curl からも確かめられる。Google のログイン画面を通す部分はブラウザで行う(curl でログインするときは、ブラウザの開発者ツールで `_oauth2_proxy` Cookie の値をコピーして使う)。
 
 ```sh
-EMAIL="your.name@gmail.com"   # ログインしたい自分の Google アカウントの email
-HEADER=$(printf '%s' '{"alg":"none","typ":"JWT"}' | base64 -w0 | tr '+/' '-_' | tr -d '=')
-PAYLOAD=$(printf '{"email":"%s","sub":"dev-%s"}' "$EMAIL" "$EMAIL" | base64 -w0 | tr '+/' '-_' | tr -d '=')
-TOKEN="$HEADER.$PAYLOAD."
-
 # 未ログインで / を開くと、ログインページにリダイレクトされる(302、Location: /dev/login?next=/)
 curl -i http://localhost:3000/
 
-# ログインすると、Cookie が発行されて元の画面に戻る(302、Set-Cookie: dev_token=...)
-curl -i "http://localhost:3000/dev/login?token=$TOKEN&next=/api/me"
+# ログインページの「Google でログイン」は /oauth2/start へ行き、Google のログイン画面にリダイレクトされる(302)
+curl -i "http://localhost:3000/oauth2/start?rd=%2F"
 
-# Cookie を付けると、そのユーザーとして API に届く
-curl -sS -b "dev_token=$TOKEN" http://localhost:3000/api/me
+# ログイン済みの Cookie を付けると、そのユーザーとして API に届く
+curl -sS -b "_oauth2_proxy=<ブラウザの Cookie の値>" http://localhost:3000/api/me
 
-# ログアウトすると、Cookie が消えてログインページに戻る(Set-Cookie: dev_token=; Max-Age=0)
-curl -i -b "dev_token=$TOKEN" http://localhost:3000/logout
+# ログアウトすると、Cookie が消えてログインページに戻る(Set-Cookie: _oauth2_proxy=; Max-Age=0)
+curl -i -b "_oauth2_proxy=<ブラウザの Cookie の値>" http://localhost:3000/logout
 ```
 
 ## フロントだけ npm で動かす
@@ -165,7 +171,7 @@ Vitest で実行し、カバレッジは lcov で `examples/web/coverage/lcov.in
 
 | 項目 | 本番 | ローカル |
 | --- | --- | --- |
-| 認証 | ALB の OIDC(Google)。アプリは `x-amzn-oidc-data` の email を使う | 疑似 ALB(`local-alb`)が `/dev/login` にリダイレクトし、入力された email の `x-amzn-oidc-data` を付ける。API を直接叩くときは `AUTH_DEV_EMAIL`(`INITIAL_ADMIN_EMAIL` と同じ) |
+| 認証 | ALB の OIDC(Google)。アプリは `x-amzn-oidc-data` の email を使う | `oauth2-proxy` が Google の OIDC で認証し、疑似 ALB(`local-alb`)が `x-amzn-oidc-data` を付ける。API を直接叩くときは `AUTH_DEV_EMAIL`(`INITIAL_ADMIN_EMAIL` と同じ) |
 | DB 接続 | Secrets Manager からパスワードを取得して RDS に接続する | `DATABASE_DSN` で Postgres に直接接続する |
 | ログとトレース | ADOT Collector から X-Ray、AMP、CloudWatch Logs へ送る | `OTEL_SDK_DISABLED=true` で無効にする |
 | 配信 | ALB がパスで `/` を Web、`/api` を API に振り分ける | nginx が `/api/` を `http://api:8080` にプロキシする |
@@ -174,7 +180,7 @@ Vitest で実行し、カバレッジは lcov で `examples/web/coverage/lcov.in
 ## 注意
 
 - `AUTH_DEV_EMAIL` はローカル専用である。本番の Terraform には設定しない。設定すると、ALB を通らないリクエストが誰でもその email として通る。
-- `.env` には自分の Google アカウントの email を書く。`.env` は git にコミットしない(`.gitignore` に入っている)。
-- 疑似 ALB のログインは email を入力するだけで誰にでもなれる。本番の ALB は Google の OIDC で本人確認するため、この動きはローカルだけのもの。
+- `.env` には自分の Google アカウントの email と OAuth クライアントの認証情報を書く。`.env` は git にコミットしない(`.gitignore` に入っている)。
+- ローカルの OAuth クライアントは `http://localhost:3000/oauth2/callback` をリダイレクト URI にした開発専用のもの。本番のクライアントとは分ける。
 - 認証情報やパスワードを git に書かない。`compose.yaml` の値はローカル専用の固定値である。
 - 疑似 ALB(`dev/local-alb/`)はローカル専用で、本番の構成(Terraform)には含めない。本番の `/logout` は ALB が処理する。

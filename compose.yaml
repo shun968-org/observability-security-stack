@@ -1,9 +1,16 @@
 # ローカル開発専用の構成。本番(terraform/)とは認証、DB 接続、監視の仕組みが違う。
 # 手順と本番との違いは docs/local-development.md にある。
 #
-# ログインに使う自分の Google アカウントの email を、.env か環境変数で指定する。
+# ログインに使う自分の Google アカウントの email と、Google の OAuth クライアントの
+# 認証情報を .env か環境変数で指定する(手順は docs/local-development.md)。
 #   INITIAL_ADMIN_EMAIL=your.name@gmail.com
+#   GOOGLE_OAUTH_CLIENT_ID=...
+#   GOOGLE_OAUTH_CLIENT_SECRET=...
+#   OAUTH2_PROXY_COOKIE_SECRET=...
 x-initial-admin-email: &initial_admin_email "${INITIAL_ADMIN_EMAIL:?INITIAL_ADMIN_EMAIL を .env か環境変数に設定してください(例: INITIAL_ADMIN_EMAIL=your.name@gmail.com)}"
+x-google-oauth-client-id: &google_oauth_client_id "${GOOGLE_OAUTH_CLIENT_ID:?GOOGLE_OAUTH_CLIENT_ID を .env に設定してください(Google Cloud の OAuth クライアント ID)}"
+x-google-oauth-client-secret: &google_oauth_client_secret "${GOOGLE_OAUTH_CLIENT_SECRET:?GOOGLE_OAUTH_CLIENT_SECRET を .env に設定してください(Google Cloud の OAuth クライアントシークレット)}"
+x-oauth2-proxy-cookie-secret: &oauth2_proxy_cookie_secret "${OAUTH2_PROXY_COOKIE_SECRET:?OAUTH2_PROXY_COOKIE_SECRET を .env に設定してください(openssl rand -hex 16 で作る)}"
 
 services:
   db:
@@ -52,9 +59,36 @@ services:
     depends_on:
       - api
 
+  # ローカル専用の OIDC 認証。本番の ALB の authenticate-oidc(Google)の代わりに、
+  # Google のログイン画面で認証し、認証済みの email を X-Auth-Request-Email で local-alb に返す。
+  # 認証情報は自分の Google Cloud プロジェクトの OAuth クライアントから .env で渡す。
+  # 本番の構成(Terraform)には含めない。
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    environment:
+      # 時刻は UTC で扱う。
+      TZ: UTC
+      OAUTH2_PROXY_CLIENT_ID: *google_oauth_client_id
+      OAUTH2_PROXY_CLIENT_SECRET: *google_oauth_client_secret
+      OAUTH2_PROXY_COOKIE_SECRET: *oauth2_proxy_cookie_secret
+    command:
+      - --http-address=0.0.0.0:4180
+      - --provider=google
+      - --oidc-issuer-url=https://accounts.google.com
+      - --scope=openid email profile
+      - --email-domain=*
+      - --redirect-url=http://localhost:3000/oauth2/callback
+      - --reverse-proxy=true
+      - --skip-provider-button=true
+      - --set-xauthrequest=true
+      - --cookie-name=_oauth2_proxy
+      # ローカルは http://localhost なので Cookie に Secure を付けない。本番の ALB の Cookie は HTTPS のみ。
+      - --cookie-secure=false
+      - --cookie-samesite=lax
+
   # ローカル専用の疑似 ALB。本番の ALB の OIDC 認証(Google)の流れを真似る。
-  # 未ログインは /dev/login にリダイレクトし、ログインすると Cookie を発行して
-  # x-amzn-oidc-data ヘッダを付けて Web と API に振り分ける。/logout は Cookie を消す。
+  # 未ログインは /dev/login にリダイレクトし、ログインすると oauth2-proxy が Google の OIDC で
+  # 認証したうえで、x-amzn-oidc-data ヘッダを付けて Web と API に振り分ける。/logout は Cookie を消す。
   # 本番の構成(Terraform)には含めない。
   local-alb:
     image: nginx:1.27-alpine
@@ -64,12 +98,15 @@ services:
     ports:
       - "3000:3000"
     volumes:
+      # njs モジュールを読み込むため、メイン設定も差し替える。
+      - ./dev/local-alb/nginx-main.conf:/etc/nginx/nginx.conf:ro
       - ./dev/local-alb/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      # ディレクトリごとマウントして、login.html の変更が再起動なしで反映されるようにする。
+      # ディレクトリごとマウントして、login.html や oidc.js の変更が再起動なしで反映されるようにする。
       - ./dev/local-alb:/usr/share/nginx/html:ro
     depends_on:
       - api
       - web
+      - oauth2-proxy
 
 volumes:
   db-data:

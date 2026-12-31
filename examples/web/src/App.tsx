@@ -27,20 +27,32 @@ export function App() {
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const shouldFocusHeading = useRef(false);
 
+  // 初回・再試行で取得し、別タブから戻ったとき(window の focus)も取り直す。
+  // ロールが変わっていれば、タブの表示や権限のない操作をすぐ追従させる。
+  // 権限がなくなっていた(403)ときは、古い me を残さずエラーにする。
   useEffect(() => {
     let cancelled = false;
     setMe(null);
     setError(null);
-    api
-      .me()
-      .then((user) => {
-        if (!cancelled) setMe(user);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(toErrorState(e));
-      });
+    function load() {
+      api
+        .me()
+        .then((user) => {
+          if (cancelled) return;
+          setMe(user);
+          setError(null);
+        })
+        .catch((e: unknown) => {
+          if (cancelled) return;
+          setMe(null);
+          setError(toErrorState(e));
+        });
+    }
+    load();
+    window.addEventListener('focus', load);
     return () => {
       cancelled = true;
+      window.removeEventListener('focus', load);
     };
   }, [reloadKey]);
 

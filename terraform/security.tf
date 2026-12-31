@@ -108,6 +108,18 @@ resource "aws_vpc_security_group_egress_rule" "task_to_db" {
   to_port                      = 5432
 }
 
+# GuardDuty のランタイム監視のエージェントは、GuardDuty が自動作成する VPC エンドポイント
+# (guardduty-data)へテレメトリを送る。そのエンドポイントの SG は VPC の CIDR からの 443 を
+# 許可するため、タスクの SG から VPC の CIDR への 443 を許可する。
+resource "aws_vpc_security_group_egress_rule" "task_to_guardduty" {
+  security_group_id = aws_security_group.task.id
+  description       = "HTTPS to the GuardDuty runtime monitoring endpoint"
+  cidr_ipv4         = var.vpc_cidr
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+}
+
 # --- Web のタスクのセキュリティグループ ---
 
 resource "aws_security_group" "web" {
@@ -140,6 +152,17 @@ resource "aws_vpc_security_group_egress_rule" "web_to_endpoints" {
   ip_protocol                  = "tcp"
   from_port                    = 443
   to_port                      = 443
+}
+
+# Web のタスクにも GuardDuty のエージェントのサイドカーが追加されるため、
+# GuardDuty の VPC エンドポイント(guardduty-data)へ 443 で送れるようにする。
+resource "aws_vpc_security_group_egress_rule" "web_to_guardduty" {
+  security_group_id = aws_security_group.web.id
+  description       = "HTTPS to the GuardDuty runtime monitoring endpoint"
+  cidr_ipv4         = var.vpc_cidr
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
 }
 
 # --- DB のセキュリティグループ ---

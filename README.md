@@ -41,30 +41,33 @@ ECS Fargate で動く Go の API を対象に、監視(トレース、メトリ�
 
 Docker と Docker Compose があれば、リポジトリのルートで次を実行して、バックエンド(Go の API)、フロントエンド(React の Web)、DB(Postgres)をまとめて起動できる。
 
-ログインには自分の Google アカウントの email を使う。`.env.example` を `.env` にコピーして書き換えておく(`.env` は git にコミットしない)。
+ローカルでも本番と同じく、Google のログイン画面で認証する。そのために、自分の Google Cloud プロジェクトで OAuth クライアントを作り、認証情報を `.env` に書いておく(`.env` は git にコミットしない)。手順は [docs/local-development.md](docs/local-development.md) にある。
 
 ```sh
 cp .env.example .env
-# .env の INITIAL_ADMIN_EMAIL を自分の Google アカウントの email にする
+# .env を書き換える
+#   INITIAL_ADMIN_EMAIL: 自分の Google アカウントの email(最初の admin になる)
+#   GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET: OAuth クライアント(ウェブ アプリケーション)の値
+#   OAUTH2_PROXY_COOKIE_SECRET: openssl rand -hex 16 で作った値
 docker compose up --build
 ```
 
 ### 動作確認
 
-1. ブラウザで http://localhost:3000 を開く。未ログインなので、ローカル用の疑似 ALB(`local-alb`)が `/dev/login` にリダイレクトする。「Google でログイン」を押して、`.env` の `INITIAL_ADMIN_EMAIL` に書いた Google アカウントの email を入れると、セッション Cookie が発行されて Web の画面(注文・ユーザ管理)が表示される。最初にログインしたこのアカウントが admin になる。本番の ALB の OIDC 認証と同じ流れをローカルで確かめられる。
-2. API を確認する。疑似 ALB が `/api/*` を API に振り分け、Cookie のユーザーの `x-amzn-oidc-data` ヘッダを付ける。
+1. ブラウザで http://localhost:3000 を開く。未ログインなので、ローカル用の疑似 ALB(`local-alb`)が `/dev/login` にリダイレクトする。「Google でログイン」を押すと Google のログイン画面に移動し、`.env` の `INITIAL_ADMIN_EMAIL` の Google アカウントで認証すると Web の画面(注文・ユーザ管理)が表示される。最初にログインしたこのアカウントが admin になる。本番の ALB の OIDC 認証と同じ流れをローカルで確かめられる。
+2. API を確認する。疑似 ALB が `/api/*` を API に振り分け、ログインしたユーザーの `x-amzn-oidc-data` ヘッダを付ける。API(http://localhost:8080)を直接叩くときは認証ヘッダがないので、`INITIAL_ADMIN_EMAIL` のユーザーとして扱われる。
 
    ```sh
-   curl -sS -b "dev_token=$TOKEN" http://localhost:3000/api/me      # {"email":"<自分の email>","role":"admin","groups":[]}
-   curl -sS -b "dev_token=$TOKEN" http://localhost:3000/api/users   # 登録済みのユーザ
-   curl -sS -b "dev_token=$TOKEN" http://localhost:3000/api/orders  # {"orders":[]}
-   curl -sS -b "dev_token=$TOKEN" -X POST http://localhost:3000/api/orders \
+   curl -sS http://localhost:8080/api/me      # {"email":"<自分の email>","role":"admin","groups":[]}
+   curl -sS http://localhost:8080/api/users   # 登録済みのユーザ
+   curl -sS http://localhost:8080/api/orders  # {"orders":[]}
+   curl -sS -X POST http://localhost:8080/api/orders \
      -H 'Content-Type: application/json' -d '{"item":"りんご"}'  # {"id":"A-001","item":"りんご"}
    ```
 
-   `$TOKEN` の作り方と、Cookie の発行は [docs/local-development.md](docs/local-development.md) にある。
+   Cookie を使って http://localhost:3000 経由で叩く手順は [docs/local-development.md](docs/local-development.md) にある。
 
-3. ロールを変えて試す。ヘッダーの「ログアウト」を押すと Cookie が消えて `/dev/login` に戻る。ユーザ管理画面から別の Google アカウントを manager / operator / viewer で登録し、そのアカウントの email でログインすると、ロールごとの動きを確かめられる。
+3. ロールを変えて試す。ヘッダーの「ログアウト」を押すと Cookie が消えて `/dev/login` に戻る。ユーザ管理画面から別の Google アカウントを manager / operator / viewer で登録し、そのアカウントで Google にログインすると、ロールごとの動きを確かめられる。
 
 4. 止めるときは次を実行する(DB のデータも消える)。
 

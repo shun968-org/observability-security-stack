@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { UsersPage } from './UsersPage';
@@ -255,7 +255,9 @@ describe('UsersPage', () => {
 
       // Assert
       await waitFor(() => expect(receivedBody).toEqual({ role: 'admin' }));
-      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+      );
     });
 
     it('ロール変更の確認ダイアログはキャンセルにフォーカスし、Tab のフォーカスを中に閉じる', async () => {
@@ -466,7 +468,7 @@ describe('UsersPage', () => {
       expect(screen.getAllByRole('alert')).toHaveLength(1);
     });
 
-    it('グループの追加中は追加ボタンを disabled にして二重送信を防ぐ', async () => {
+    it('グループの追加中は追加ボタンを「追加中...」にして aria-busy を付け、二重送信を防ぐ', async () => {
       // Arrange
       const user = userEvent.setup();
       let release: () => void = () => {};
@@ -492,8 +494,183 @@ describe('UsersPage', () => {
 
       // Assert
       expect(button).toBeDisabled();
+      expect(button).toHaveTextContent('追加中...');
+      expect(button).toHaveAttribute('aria-busy', 'true');
       release();
       await waitFor(() => expect(button).not.toBeDisabled());
+      expect(button).toHaveTextContent('グループを追加');
+    });
+
+    it('グループ追加の入力欄に可視ラベルを付け、label と for/id で結び付ける', async () => {
+      // Arrange
+      server.use(http.get('/api/users', () => HttpResponse.json({ users: adminUsers })));
+
+      // Act
+      render(<UsersPage me={adminMe} />);
+      await screen.findByText('bob@example.com');
+      const row = rowOf('bob@example.com');
+      const input = within(row).getByLabelText('追加するグループ');
+      const label = within(row).getByText('追加するグループ');
+
+      // Assert
+      expect(label).toBeVisible();
+      expect(label.tagName).toBe('LABEL');
+      expect(label).toHaveAttribute('for', input.id);
+      expect(input).not.toHaveAttribute('aria-label');
+    });
+
+    it('テーブルに caption と列見出しの scope がある', async () => {
+      // Arrange
+      server.use(http.get('/api/users', () => HttpResponse.json({ users: adminUsers })));
+
+      // Act
+      render(<UsersPage me={adminMe} />);
+      const table = await screen.findByRole('table', { name: 'ユーザー一覧' });
+
+      // Assert
+      const headers = within(table).getAllByRole('columnheader');
+      expect(headers.map((header) => header.textContent)).toEqual([
+        'メール',
+        'ロール',
+        'グループ',
+        '操作',
+      ]);
+      for (const header of headers) {
+        expect(header).toHaveAttribute('scope', 'col');
+      }
+    });
+
+    it('ロール変更中はその行の select を disabled にし、完了したら戻す', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let release: () => void = () => {};
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      server.use(
+        http.get('/api/users', () => HttpResponse.json({ users: adminUsers })),
+        http.put('/api/users/:email', async () => {
+          await pending;
+          return HttpResponse.json({
+            email: 'bob@example.com',
+            role: 'operator',
+            groups: ['dev', 'ops'],
+          });
+        }),
+      );
+      render(<UsersPage me={adminMe} />);
+      await screen.findByText('bob@example.com');
+      const select = within(rowOf('bob@example.com')).getByRole('combobox', {
+        name: 'bob@example.com のロール',
+      });
+
+      // Act
+      await user.selectOptions(select, 'operator');
+
+      // Assert
+      expect(select).toBeDisabled();
+      release();
+      await waitFor(() => expect(select).not.toBeDisabled());
+      expect(select).toHaveValue('operator');
+    });
+
+    it('削除の確認中は実行ボタンを「削除中...」にして aria-busy を付け、二重送信を防ぐ', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let release: () => void = () => {};
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      server.use(
+        http.get('/api/users', () => HttpResponse.json({ users: adminUsers })),
+        http.delete('/api/users/:email', async () => {
+          await pending;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      render(<UsersPage me={adminMe} />);
+      await screen.findByText('bob@example.com');
+      await user.click(
+        within(rowOf('bob@example.com')).getByRole('button', { name: 'bob@example.com を削除' }),
+      );
+      const dialog = screen.getByRole('alertdialog');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: '削除する' }));
+
+      // Assert
+      const busy = within(dialog).getByRole('button', { name: '削除中...' });
+      expect(busy).toBeDisabled();
+      expect(busy).toHaveAttribute('aria-busy', 'true');
+      release();
+      await waitFor(() =>
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+      );
+    });
+
+    it('一覧を表示したら件数と最終更新時刻を出す', async () => {
+      // Arrange
+      server.use(http.get('/api/users', () => HttpResponse.json({ users: adminUsers })));
+
+      // Act
+      render(<UsersPage me={adminMe} />);
+
+      // Assert
+      expect(await screen.findByText('3 件')).toBeInTheDocument();
+      expect(screen.getByText(/^最終更新 \d{2}:\d{2}$/)).toBeInTheDocument();
+    });
+
+    it('ウィンドウがフォーカスされたら一覧を再取得する', async () => {
+      // Arrange
+      let calls = 0;
+      server.use(
+        http.get('/api/users', () => {
+          calls += 1;
+          return HttpResponse.json({
+            users:
+              calls === 1
+                ? adminUsers
+                : [...adminUsers, { email: 'dave@example.com', role: 'viewer', groups: [] }],
+          });
+        }),
+      );
+      render(<UsersPage me={adminMe} />);
+      await screen.findByText('bob@example.com');
+
+      // Act
+      act(() => {
+        window.dispatchEvent(new Event('focus'));
+      });
+
+      // Assert
+      expect(await screen.findByText('dave@example.com')).toBeInTheDocument();
+      expect(calls).toBe(2);
+      expect(screen.getByText('4 件')).toBeInTheDocument();
+    });
+
+    it('再取得に失敗しても既存の一覧は消さない', async () => {
+      // Arrange
+      let calls = 0;
+      server.use(
+        http.get('/api/users', () => {
+          calls += 1;
+          if (calls === 1) {
+            return HttpResponse.json({ users: adminUsers });
+          }
+          return HttpResponse.json({ message: '更新できません' }, { status: 500 });
+        }),
+      );
+      render(<UsersPage me={adminMe} />);
+      await screen.findByText('bob@example.com');
+
+      // Act
+      act(() => {
+        window.dispatchEvent(new Event('focus'));
+      });
+
+      // Assert
+      expect(await screen.findByRole('alert')).toHaveTextContent('更新できません');
+      expect(screen.getByText('bob@example.com')).toBeInTheDocument();
     });
 
     it('グループから外すことができ、成功を通知し、次の行の同じ操作へフォーカスを移す', async () => {
@@ -917,6 +1094,35 @@ describe('UsersPage', () => {
         expect(input).toHaveValue('new@example.com');
         expect(input).toHaveAccessibleDescription('登録できません');
         expect(screen.getAllByRole('alert')).toHaveLength(1);
+      });
+
+      it('登録中はボタンを「登録中...」にして aria-busy を付け、二重送信を防ぐ', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        let release: () => void = () => {};
+        const pending = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        server.use(
+          http.get('/api/users', () => HttpResponse.json({ users: adminUsers })),
+          http.put('/api/users/:email', async () => {
+            await pending;
+            return HttpResponse.json({ email: 'new@example.com', role: 'viewer', groups: [] });
+          }),
+        );
+        render(<UsersPage me={adminMe} />);
+        await screen.findByText('bob@example.com');
+        await user.type(screen.getByLabelText('メールアドレス'), 'new@example.com');
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'ユーザーを登録' }));
+
+        // Assert
+        const busy = screen.getByRole('button', { name: '登録中...' });
+        expect(busy).toBeDisabled();
+        expect(busy).toHaveAttribute('aria-busy', 'true');
+        release();
+        expect(await screen.findByRole('button', { name: 'ユーザーを登録' })).not.toBeDisabled();
       });
     });
   });

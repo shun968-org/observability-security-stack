@@ -36,7 +36,10 @@ describe('App', () => {
 
     // Assert
     expect(await screen.findByText('bob@example.com')).toBeInTheDocument();
-    expect(screen.getByText('ロール: 管理者')).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByText('管理者')).toHaveClass(
+      'role-badge',
+      'role-admin',
+    );
     expect(screen.getByRole('tab', { name: 'ユーザ管理' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -62,6 +65,28 @@ describe('App', () => {
     expect(screen.getByRole('tablist')).toBeInTheDocument();
     const panel = screen.getByRole('tabpanel', { name: '注文' });
     expect(within(panel).getByRole('heading', { name: '注文' })).toBeInTheDocument();
+  });
+
+  it('最初のフォーカス可能要素は本文へスキップで、main を指す', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    server.use(
+      http.get('/api/me', () =>
+        HttpResponse.json({ email: 'admin@example.com', role: 'admin', groups: [] }),
+      ),
+      http.get('/api/orders', () => HttpResponse.json({ orders: [] })),
+    );
+    render(<App />);
+    await screen.findByText('admin@example.com');
+
+    // Act
+    await user.tab();
+
+    // Assert
+    const skip = screen.getByRole('link', { name: '本文へスキップ' });
+    expect(skip).toHaveFocus();
+    expect(skip).toHaveAttribute('href', '#main');
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main');
   });
 
   it('タブを切り替えるとパネルの見出しへフォーカスを移し、URL のハッシュを更新する', async () => {
@@ -291,6 +316,7 @@ describe('App', () => {
       window.location.href,
     );
     expect(screen.getByRole('link', { name: 'ログアウト' })).toHaveAttribute('href', '/logout');
+    expect(screen.getByRole('link', { name: '本文へスキップ' })).toHaveAttribute('href', '#main');
   });
 
   it('/api/me が 403 のときは未登録である旨とログアウトのリンクを表示する', async () => {

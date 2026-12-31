@@ -153,3 +153,4 @@ Vitest で実行し、カバレッジは lcov で `examples/web/coverage/lcov.in
 
 - `AUTH_DEV_EMAIL` はローカル専用である。本番の Terraform には設定しない。設定すると、ALB を通らないリクエストが誰でもその email として通る。
 - 認証情報やパスワードを git に書かない。`compose.yaml` の値はローカル専用の固定値である。
+- Web の「ログアウト」リンク(`/logout`)はローカルでは案内ページを返すだけで、ログアウトはしない。別のロールに切り替えるときは `compose.yaml` の `AUTH_DEV_EMAIL` を変えて起動し直す。

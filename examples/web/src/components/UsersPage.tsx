@@ -23,6 +23,12 @@ interface UsersPageProps {
   me: Me;
 }
 
+function formatUpdatedAt(date: Date): string {
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
 // ユーザ管理ページ。admin と manager だけが使える。viewer / operator には権限がない旨を出す。
 export function UsersPage({ me }: UsersPageProps) {
   if (me.role !== 'admin' && me.role !== 'manager') {
@@ -42,6 +48,8 @@ interface ConfirmDialogProps {
   title: string;
   description: string;
   confirmLabel: string;
+  busyLabel: string;
+  busy: boolean;
   trigger: HTMLElement | null;
   onConfirm: () => void;
   onCancel: () => void;
@@ -52,6 +60,8 @@ function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  busyLabel,
+  busy,
   trigger,
   onConfirm,
   onCancel,
@@ -70,6 +80,7 @@ function ConfirmDialog({
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Escape') {
+      if (busy) return;
       event.preventDefault();
       onCancel();
       return;
@@ -105,11 +116,23 @@ function ConfirmDialog({
         <h3 id={titleId}>{title}</h3>
         <p id={descriptionId}>{description}</p>
         <div className="dialog-actions">
-          <button type="button" ref={cancelRef} className="secondary" onClick={onCancel}>
+          <button
+            type="button"
+            ref={cancelRef}
+            className="secondary"
+            onClick={onCancel}
+            disabled={busy}
+          >
             キャンセル
           </button>
-          <button type="button" className="danger" onClick={onConfirm}>
-            {confirmLabel}
+          <button
+            type="button"
+            className="danger"
+            onClick={onConfirm}
+            disabled={busy}
+            aria-busy={busy || undefined}
+          >
+            {busy ? busyLabel : confirmLabel}
           </button>
         </div>
       </div>
@@ -151,10 +174,12 @@ function UserRow({
   const [newGroup, setNewGroup] = useState('');
   const [addGroupError, setAddGroupError] = useState<ErrorState | null>(null);
   const [addingGroup, setAddingGroup] = useState(false);
+  const [changingRole, setChangingRole] = useState(false);
   const [roleError, setRoleError] = useState<ErrorState | null>(null);
   const [removeError, setRemoveError] = useState<ErrorState | null>(null);
   const [deleteError, setDeleteError] = useState<ErrorState | null>(null);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const baseId = useId();
   const addGroupId = `${baseId}-group-input`;
   const addGroupErrorId = `${baseId}-group-error`;
@@ -197,8 +222,13 @@ function UserRow({
 
   async function applyRoleChange(email: string, role: Role) {
     setRoleError(null);
-    const result = await onRoleChange(email, role);
-    if (!result.ok) setRoleError(result.error);
+    setChangingRole(true);
+    try {
+      const result = await onRoleChange(email, role);
+      if (!result.ok) setRoleError(result.error);
+    } finally {
+      setChangingRole(false);
+    }
   }
 
   async function applyAddGroup(email: string, group: string) {
@@ -259,18 +289,23 @@ function UserRow({
     void applyAddGroup(user.email, trimmed);
   }
 
-  function handleConfirm() {
-    if (!confirm) return;
+  async function handleConfirm() {
+    if (!confirm || confirmBusy) return;
     const pending = confirm;
-    setConfirm(null);
-    if (pending.kind === 'delete') {
-      void applyDelete(pending.email);
-    } else if (pending.kind === 'removeGroup') {
-      void applyRemoveGroup(pending.email, pending.group);
-    } else if (pending.kind === 'addGroup') {
-      void applyAddGroup(pending.email, pending.group);
-    } else {
-      void applyRoleChange(pending.email, pending.role);
+    setConfirmBusy(true);
+    try {
+      if (pending.kind === 'delete') {
+        await applyDelete(pending.email);
+      } else if (pending.kind === 'removeGroup') {
+        await applyRemoveGroup(pending.email, pending.group);
+      } else if (pending.kind === 'addGroup') {
+        await applyAddGroup(pending.email, pending.group);
+      } else {
+        await applyRoleChange(pending.email, pending.role);
+      }
+    } finally {
+      setConfirmBusy(false);
+      setConfirm(null);
     }
   }
 
@@ -303,15 +338,28 @@ function UserRow({
           ? '作成する'
           : '変更する';
 
+  const dialogBusyLabel =
+    confirm?.kind === 'delete'
+      ? '削除中...'
+      : confirm?.kind === 'removeGroup'
+        ? '除籍中...'
+        : confirm?.kind === 'addGroup'
+          ? '作成中...'
+          : '変更中...';
+
   return (
     <tr>
-      <td data-label="メール">{user.email}</td>
+      <td data-label="メール" className="mono">
+        {user.email}
+      </td>
       <td data-label="ロール">
         {roleOptions ? (
           <select
             aria-label={`${user.email} のロール`}
             value={user.role}
             onChange={handleRoleSelect}
+            disabled={changingRole}
+            aria-busy={changingRole || undefined}
             aria-invalid={roleError ? true : undefined}
             aria-describedby={roleError ? roleErrorId : undefined}
           >
@@ -322,7 +370,7 @@ function UserRow({
             ))}
           </select>
         ) : (
-          ROLE_LABELS[user.role]
+          <span className={`role-badge role-${user.role}`}>{ROLE_LABELS[user.role]}</span>
         )}
         {roleError && (
           <ErrorNotice id={roleErrorId} error={roleError} className="error field-error" />
@@ -332,7 +380,7 @@ function UserRow({
         <ul className="group-list">
           {user.groups.map((group) => (
             <li key={group}>
-              <span>{group}</span>
+              <span className="mono">{group}</span>
               {canRemoveGroup(group) && (
                 <button
                   type="button"
@@ -360,28 +408,30 @@ function UserRow({
         {isAdmin && !isSelf && (
           <>
             <form className="group-form" onSubmit={handleAddGroupSubmit}>
-              <label htmlFor={addGroupId} className="visually-hidden">
+              <label htmlFor={addGroupId} className="field-label">
                 追加するグループ
               </label>
-              <input
-                id={addGroupId}
-                aria-label={`${user.email} に追加するグループ`}
-                type="text"
-                list={datalistId}
-                value={newGroup}
-                onChange={(e) => setNewGroup(e.target.value)}
-                aria-invalid={addGroupError ? true : undefined}
-                aria-describedby={addGroupError ? addGroupErrorId : undefined}
-              />
-              <button
-                type="submit"
-                ref={addButtonRef}
-                className="primary"
-                aria-label={`${user.email} にグループを追加`}
-                disabled={addingGroup}
-              >
-                グループを追加
-              </button>
+              <div className="group-form-row">
+                <input
+                  id={addGroupId}
+                  type="text"
+                  list={datalistId}
+                  value={newGroup}
+                  onChange={(e) => setNewGroup(e.target.value)}
+                  aria-invalid={addGroupError ? true : undefined}
+                  aria-describedby={addGroupError ? addGroupErrorId : undefined}
+                />
+                <button
+                  type="submit"
+                  ref={addButtonRef}
+                  className="primary"
+                  aria-label={`${user.email} にグループを追加`}
+                  disabled={addingGroup}
+                  aria-busy={addingGroup || undefined}
+                >
+                  {addingGroup ? '追加中...' : 'グループを追加'}
+                </button>
+              </div>
             </form>
             {addGroupError && (
               <ErrorNotice id={addGroupErrorId} error={addGroupError} className="error field-error" />
@@ -420,8 +470,12 @@ function UserRow({
             title={dialogTitle}
             description={dialogDescription}
             confirmLabel={dialogConfirmLabel}
+            busyLabel={dialogBusyLabel}
+            busy={confirmBusy}
             trigger={confirm.trigger}
-            onConfirm={handleConfirm}
+            onConfirm={() => {
+              void handleConfirm();
+            }}
             onCancel={() => setConfirm(null)}
           />
         )}
@@ -519,8 +573,13 @@ function RegisterForm({ onRegistered, onStatus }: RegisterFormProps) {
             ))}
           </select>
         </div>
-        <button type="submit" className="primary" disabled={submitting}>
-          ユーザーを登録
+        <button
+          type="submit"
+          className="primary"
+          disabled={submitting}
+          aria-busy={submitting || undefined}
+        >
+          {submitting ? '登録中...' : 'ユーザーを登録'}
         </button>
       </form>
     </section>
@@ -530,6 +589,7 @@ function RegisterForm({ onRegistered, onStatus }: RegisterFormProps) {
 // ユーザ一覧と操作。API の呼び出しと状態の更新をここでまとめる。
 function UserManagement({ me }: { me: Me }) {
   const [users, setUsers] = useState<User[] | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [listError, setListError] = useState<ErrorState | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [statusMessage, setStatusMessage] = useState('');
@@ -542,18 +602,29 @@ function UserManagement({ me }: { me: Me }) {
   const tableRef = useRef<HTMLTableElement>(null);
   const pendingFocusRef = useRef<{ label: string | null } | null>(null);
 
+  // 初回・再試行で取得し、別タブから戻ったとき(window の focus)も取り直す。
+  // 失敗しても取得済みの一覧は残す。
   useEffect(() => {
     let cancelled = false;
-    api
-      .listUsers()
-      .then((list) => {
-        if (!cancelled) setUsers(list);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setListError(toErrorState(e));
-      });
+    function load() {
+      api
+        .listUsers()
+        .then((list) => {
+          if (cancelled) return;
+          setUsers(list);
+          setUpdatedAt(new Date());
+          setListError(null);
+        })
+        .catch((e: unknown) => {
+          if (cancelled) return;
+          setListError(toErrorState(e));
+        });
+    }
+    load();
+    window.addEventListener('focus', load);
     return () => {
       cancelled = true;
+      window.removeEventListener('focus', load);
     };
   }, [reloadKey]);
 
@@ -588,12 +659,18 @@ function UserManagement({ me }: { me: Me }) {
       return sortOrder === 'asc' ? compared : -compared;
     });
 
+  const countLabel =
+    users === null
+      ? ''
+      : keyword
+        ? `全 ${users.length} 件中 ${visibleUsers.length} 件`
+        : `${users.length} 件`;
+
   const groupSuggestions = Array.from(
     new Set((users ?? []).flatMap((user) => user.groups)),
   ).sort((a, b) => a.localeCompare(b));
 
   function retry() {
-    setUsers(null);
     setListError(null);
     setReloadKey((key) => key + 1);
   }
@@ -687,9 +764,19 @@ function UserManagement({ me }: { me: Me }) {
 
   return (
     <section aria-busy={users === null && !listError}>
-      <h2 ref={headingRef} tabIndex={-1}>
-        ユーザ管理
-      </h2>
+      <div className="section-heading">
+        <h2 ref={headingRef} tabIndex={-1}>
+          ユーザ管理
+        </h2>
+        {users !== null && (
+          <div className="list-meta">
+            <span className="list-count">{countLabel}</span>
+            {updatedAt && (
+              <span className="last-updated">最終更新 {formatUpdatedAt(updatedAt)}</span>
+            )}
+          </div>
+        )}
+      </div>
       <p className="role-description">{roleDescription}</p>
       {me.role === 'admin' && (
         <RegisterForm onRegistered={addOrReplaceUser} onStatus={setStatusMessage} />
@@ -718,6 +805,11 @@ function UserManagement({ me }: { me: Me }) {
         <div className="empty-state">
           <p>表示できるユーザーがいません</p>
           {me.role === 'manager' && <p>共有グループに所属するユーザーはいません</p>}
+          <p className="empty-hint">
+            {me.role === 'admin'
+              ? '上のフォームからユーザーを登録できます'
+              : '共有グループにユーザーが追加されるとここに表示されます'}
+          </p>
         </div>
       ) : (
         <>
@@ -745,16 +837,20 @@ function UserManagement({ me }: { me: Me }) {
             </div>
           </div>
           {visibleUsers.length === 0 ? (
-            <p>該当するユーザーはいません</p>
+            <div className="empty-state">
+              <p>該当するユーザーはいません</p>
+              <p className="empty-hint">絞り込みの条件を変えるか、検索語を消してください</p>
+            </div>
           ) : (
             <div className="table-wrapper">
               <table ref={tableRef} className="users-table">
+                <caption className="visually-hidden">ユーザー一覧</caption>
                 <thead>
                   <tr>
-                    <th>メール</th>
-                    <th>ロール</th>
-                    <th>グループ</th>
-                    <th>操作</th>
+                    <th scope="col">メール</th>
+                    <th scope="col">ロール</th>
+                    <th scope="col">グループ</th>
+                    <th scope="col">操作</th>
                   </tr>
                 </thead>
                 <tbody>

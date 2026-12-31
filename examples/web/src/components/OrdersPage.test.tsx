@@ -244,6 +244,132 @@ describe('OrdersPage', () => {
     expect(ascending).toEqual(['o-1', 'o-2', 'o-10']);
   });
 
+  it('テーブルに caption と列見出しの scope がある', async () => {
+    // Arrange
+    server.use(
+      http.get('/api/orders', () =>
+        HttpResponse.json({ orders: [{ id: 'o-1', item: 'りんご' }] }),
+      ),
+    );
+
+    // Act
+    render(<OrdersPage role="viewer" />);
+    const table = await screen.findByRole('table', { name: '注文一覧' });
+
+    // Assert
+    const headers = within(table).getAllByRole('columnheader');
+    expect(headers.map((header) => header.textContent)).toEqual(['ID', '品目']);
+    for (const header of headers) {
+      expect(header).toHaveAttribute('scope', 'col');
+    }
+  });
+
+  it('作成中はボタンを「作成中...」にして aria-busy を付け、二重送信を防ぐ', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let release: () => void = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get('/api/orders', () => HttpResponse.json({ orders: [] })),
+      http.post('/api/orders', async () => {
+        await pending;
+        return HttpResponse.json({ id: 'o-2', item: 'みかん' }, { status: 201 });
+      }),
+    );
+    render(<OrdersPage role="operator" />);
+    await screen.findByText('注文はありません');
+    await user.type(screen.getByLabelText('品目'), 'みかん');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: '注文を作成' }));
+
+    // Assert
+    const busy = screen.getByRole('button', { name: '作成中...' });
+    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute('aria-busy', 'true');
+    release();
+    expect(await screen.findByRole('button', { name: '注文を作成' })).not.toBeDisabled();
+  });
+
+  it('一覧を表示したら件数と最終更新時刻を出す', async () => {
+    // Arrange
+    server.use(
+      http.get('/api/orders', () =>
+        HttpResponse.json({
+          orders: [
+            { id: 'o-1', item: 'りんご' },
+            { id: 'o-2', item: 'みかん' },
+          ],
+        }),
+      ),
+    );
+
+    // Act
+    render(<OrdersPage role="viewer" />);
+
+    // Assert
+    expect(await screen.findByText('2 件')).toBeInTheDocument();
+    expect(screen.getByText(/^最終更新 \d{2}:\d{2}$/)).toBeInTheDocument();
+  });
+
+  it('ウィンドウがフォーカスされたら一覧を再取得する', async () => {
+    // Arrange
+    let calls = 0;
+    server.use(
+      http.get('/api/orders', () => {
+        calls += 1;
+        return HttpResponse.json({
+          orders:
+            calls === 1
+              ? [{ id: 'o-1', item: 'りんご' }]
+              : [
+                  { id: 'o-1', item: 'りんご' },
+                  { id: 'o-2', item: 'みかん' },
+                ],
+        });
+      }),
+    );
+    render(<OrdersPage role="viewer" />);
+    await screen.findByText('りんご');
+
+    // Act
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    // Assert
+    expect(await screen.findByText('みかん')).toBeInTheDocument();
+    expect(calls).toBe(2);
+    expect(screen.getByText('2 件')).toBeInTheDocument();
+  });
+
+  it('再取得に失敗しても既存の一覧は消さない', async () => {
+    // Arrange
+    let calls = 0;
+    server.use(
+      http.get('/api/orders', () => {
+        calls += 1;
+        if (calls === 1) {
+          return HttpResponse.json({ orders: [{ id: 'o-1', item: 'りんご' }] });
+        }
+        return HttpResponse.json({ message: '更新できません' }, { status: 500 });
+      }),
+    );
+    render(<OrdersPage role="viewer" />);
+    await screen.findByText('りんご');
+
+    // Act
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    // Assert
+    expect(await screen.findByRole('alert')).toHaveTextContent('更新できません');
+    expect(screen.getByText('りんご')).toBeInTheDocument();
+  });
+
   it('品目で絞り込め、該当しないときは「該当する注文はありません」を出す', async () => {
     // Arrange
     const user = userEvent.setup();

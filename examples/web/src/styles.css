@@ -109,3 +109,108 @@ td {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+button,
+input,
+select {
+  font: inherit;
+  min-height: 2rem;
+}
+
+button {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.25rem;
+  background-color: #ffffff;
+  color: #1f2937;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background-color: #f3f4f6;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+button.danger {
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+button.danger:hover:not(:disabled) {
+  background-color: #991b1b;
+}
+
+.reason {
+  color: #4b5563;
+  font-size: 0.875rem;
+}
+
+.role-description {
+  margin: 0 0 1rem;
+  color: #374151;
+}
+
+.register-section {
+  margin-bottom: 1.5rem;
+}
+
+.register-section h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.register-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.field-error {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(17, 24, 39, 0.5);
+  z-index: 10;
+}
+
+.dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.25rem 1.5rem;
+  border-radius: 0.5rem;
+  background-color: #ffffff;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+}
+
+.dialog h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.dialog p {
+  margin: 0 0 1rem;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

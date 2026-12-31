@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, errorMessage, type Me } from './api';
+import { ApiError, api, errorMessage, type Me } from './api';
 import { Header } from './components/Header';
 import { OrdersPage } from './components/OrdersPage';
 import { UsersPage } from './components/UsersPage';
@@ -9,7 +9,7 @@ type Tab = 'orders' | 'users';
 // アプリ全体。ログイン中のユーザを /api/me から取得し、タブで注文とユーザ管理を切り替える。
 export function App() {
   const [me, setMe] = useState<Me | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ status: number | null; message: string } | null>(null);
   const [tab, setTab] = useState<Tab>('orders');
 
   useEffect(() => {
@@ -20,7 +20,12 @@ export function App() {
         if (!cancelled) setMe(user);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(errorMessage(e));
+        if (!cancelled) {
+          setError({
+            status: e instanceof ApiError ? e.status : null,
+            message: errorMessage(e),
+          });
+        }
       });
     return () => {
       cancelled = true;
@@ -28,10 +33,15 @@ export function App() {
   }, []);
 
   if (error) {
+    // 403 は未登録のアカウント。管理者に登録を依頼するよう案内する。
+    const message =
+      error.status === 403
+        ? 'このアカウントはまだ登録されていません。管理者に登録を依頼してください'
+        : error.message;
     return (
       <main>
         <p role="alert" className="error">
-          {error}
+          {message}
         </p>
         <a href="/logout">ログアウト</a>
       </main>
@@ -57,13 +67,15 @@ export function App() {
         >
           注文
         </button>
-        <button
-          type="button"
-          aria-current={tab === 'users' ? 'page' : undefined}
-          onClick={() => setTab('users')}
-        >
-          ユーザ管理
-        </button>
+        {(me.role === 'admin' || me.role === 'manager') && (
+          <button
+            type="button"
+            aria-current={tab === 'users' ? 'page' : undefined}
+            onClick={() => setTab('users')}
+          >
+            ユーザ管理
+          </button>
+        )}
       </nav>
       <main>{tab === 'orders' ? <OrdersPage role={me.role} /> : <UsersPage me={me} />}</main>
     </>

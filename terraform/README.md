@@ -74,7 +74,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - `security.tf`: 6 つのセキュリティグループ(ALB、タスク、Web、DB、踏み台、VPC エンドポイント)と許可のルールを定義する。
 - `ecr.tf`: API 用の ECR リポジトリ、ライフサイクルポリシー、public.ecr.aws のプルスルーキャッシュを定義する。
 - `iam.tf`: ECS のタスク実行ロールとタスクロール、AMG のロール、踏み台のロールを定義する。
-- `database.tf`: DB サブネットグループと RDS for PostgreSQL を定義する。
+- `database.tf`: DB サブネットグループ、パラメータグループ(タイムゾーンを UTC)、RDS for PostgreSQL を定義する。
 - `alb.tf`: ALB、API のターゲットグループ、HTTPS のリスナー(OIDC 認証。既定は Web へ、`/api/*` は API へ振り分ける)、Google OAuth のシークレットの参照を定義する。
 - `certificate.tf`: ACM の証明書、DNS 検証用の CNAME と検証を定義する。
 - `dns.tf`: ホストゾーンの参照と、ドメインを ALB に向けるエイリアス A レコードを定義する。

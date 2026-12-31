@@ -79,6 +79,15 @@ DBeaver で新しい接続を作り、次を入れる。
 
 テーブルは `users`(ユーザとロール)、`user_groups`(ユーザとグループ)、`schema_migrations`(適用済みのマイグレーション)である。
 
+## タイムゾーン
+
+時刻はすべて UTC で扱う。
+
+- アプリ(Go)は `time.Now().UTC()` で UTC の時刻を作る。
+- DB の時刻の列は `TIMESTAMPTZ`(絶対時刻)で保存する。本番の RDS はパラメータグループで `timezone` を `UTC` に固定している。ローカルの compose も `TZ=UTC` を設定している。
+- CloudWatch Logs の時刻も UTC である。
+- DBeaver などのクライアントでの表示は、セッションやクライアントのタイムゾーン設定に従う。UTC で見たいときは、接続の設定でタイムゾーンを UTC にするか、クエリの前に `SET TIME ZONE 'UTC';` を実行する。
+
 ## マイグレーション
 
 マイグレーションは `examples/otel-go/migrations/*.sql` を API のバイナリに埋め込み(embed)、起動時にファイル名順に適用する。

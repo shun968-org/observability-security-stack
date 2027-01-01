@@ -1,9 +1,9 @@
 # 国内限定を VPC なしで守る構成(API Gateway REST API + リージョナル AWS WAF、Lambda、非公開 S3、Aurora DSQL)
 
 国内限定を守りつつ、VPC も常時費用も置かない構成を決める。
-メインの構成(observability-security-stack)は国内限定のために VPC と 9 種の VPC エンドポイント(月 $184.0)を置き、
-observability-security-stack-serverless は費用を 0 に近づけるために国内限定を外して CloudFront を使った。
-この構成は、CloudFront を外して東京リージョンのエンドポイントだけで配信・処理することで、両方を同時に狙う。
+ecs 構成(stacks/ecs)は国内限定のために VPC と 9 種の VPC エンドポイント(月 $184.0)を置き、
+serverless 構成は費用を 0 に近づけるために国内限定を外して CloudFront を使った。
+serverless-jp 構成は、CloudFront を外して東京リージョンのエンドポイントだけで配信・処理することで、両方を同時に狙う。
 
 フロントエンドの S3 は非公開にし、SPA も API も API Gateway(REST API、東京、リージョナルエンドポイント)の 1 つの入口から配信する。
 入口にはリージョナル AWS WAF(Web ACL)を関連付け、レートベースルール、マネージドルール、Bot Control、IP セットで悪用を抑える(ADR-0009、ADR-0010)。
@@ -35,21 +35,21 @@ observability-security-stack-serverless は費用を 0 に近づけるために�
 
 ## 判断の基準
 
-メインの構成と同じ 6 つを使う(observability-security-stack の docs/design.md の「判断の基準」)。
-この構成では、基準 4(検証の費用を抑え、`destroy` で消せる)と国内限定の要件を同時に満たすことを目指す。
+ecs 構成と同じ 6 つを使う(ecs 構成の docs/design.md の「判断の基準」)。
+serverless-jp 構成では、基準 4(検証の費用を抑え、`destroy` で消せる)と国内限定の要件を同時に満たすことを目指す。
 
 ### 譲れない条件
 
-メインの構成の 4 つのうち、次の 3 つはこの構成でも守る。
+ecs 構成の 4 つのうち、次の 3 つは serverless-jp 構成でも守る。
 
 | 条件 | なぜ |
 | --- | --- |
-| 通信の経路と処理の場所を国内に限定する | この構成の存在理由である。国内限定のために払していた固定費を、VPC なしで守る |
+| 通信の経路と処理の場所を国内に限定する | serverless-jp 構成の存在理由である。国内限定のために払していた固定費を、VPC なしで守る |
 | 本番のデータ(DB の中身、個人情報)を、ログや別の保存先に残さない | ログは見る人が多く、保存期間も長い。一度出ると取り消せない |
 | テレメトリをリージョンの外に出さない | 東京リージョンのマネージドサービスだけを使えば守れる |
 | 悪用されても費用が青天井にならない | 公開の入口を置くので、WAF、スロットリング、予約同時実行、サインアップ制限、予算で上限を決める(ADR-0006、ADR-0008、ADR-0009、ADR-0010) |
 
-実行環境を VPC の中に置く条件は、この構成では条件にしない。
+実行環境を VPC の中に置く条件は、serverless-jp 構成では条件にしない。
 国内限定の本体は「経路と処理の場所」であり、VPC はその手段の 1 つでしかない(ADR-0001)。
 
 ## 結論(仮説)
@@ -68,7 +68,7 @@ observability-security-stack-serverless は費用を 0 に近づけるために�
 | アプリのメトリクス | Amazon Managed Service for Prometheus(AMP) | PromQL で集計できる。最初の 40M サンプルと 10 GB の保存が無料 |
 | AWS のサービスのメトリクスとログ | CloudWatch | 最初からここに出る(基準 3) |
 | 可視化 | Amazon Managed Grafana(AMG) | X-Ray、AMP、CloudWatch を 1 つの画面で見られる |
-| アラート | CloudWatch アラーム、SNS、Amazon Q Developer、Slack | メインの構成と同じ仕組みを使い回す |
+| アラート | CloudWatch アラーム、SNS、Amazon Q Developer、Slack | ecs 構成と同じ仕組みを使い回す |
 | 脅威検知 | Amazon GuardDuty(Lambda Protection) | Lambda のネットワーク活動を分析する |
 
 ## 構成
@@ -96,7 +96,7 @@ WAF のレートベースルールと IP 拒否リスト、ルート単位のス
 
 「通信の経路と処理の場所を国内に限定する」を、使うサービスの公式ドキュメントの記述で確かめる(2027-01-01 確認)。
 
-| 対象 | 公式ドキュメント | 原文 | この構成での扱い |
+| 対象 | 公式ドキュメント | 原文 | serverless-jp 構成での扱い |
 | --- | --- | --- | --- |
 | API Gateway のリージョナルエンドポイント | [API endpoint types for REST APIs in API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-endpoint-types.html) | "A Regional API endpoint is intended for clients in the same Region." / "For a Regional API, any custom domain name that you use is specific to the Region where the API is deployed." / "An edge-optimized API endpoint typically routes requests to the nearest CloudFront Point of Presence (POP)" / "This is the default endpoint type for API Gateway REST APIs." | REST API は `endpointConfiguration.types = REGIONAL` を明示する。既定のエッジ最適化エンドポイントは CloudFront を経由するので使わない。既定の URL は `https://<api-id>.execute-api.ap-northeast-1.amazonaws.com/<stage>` になる |
 | API Gateway のリージョナルカスタムドメイン | [Set up a Regional custom domain name in API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-regional-api-custom-domain-create.html) | "You must provide a Region-specific ACM certificate. This certificate must be in the same Region as your API." / "API Gateway creates a service-linked role in your account. ... The role is named AWSServiceRoleForAPIGateway" / "The DomainNameConfigurations property value returns the Regional API's hostname." | 独自ドメインの証明書は ACM の東京リージョンに置き、`ap-northeast-1` のリージョナルカスタムドメインで SPA と API の両方に使う。Route 53 の A エイリアス(または CNAME)で向ける |
@@ -138,8 +138,8 @@ WAF のレートベースルールと IP 拒否リスト、ルート単位のス
 
 ### 実行基盤(Lambda)
 
-メインの構成では ECS Fargate を選んだ(observability-security-stack の ADR-0007)。
-この構成では serverless の構成と同じく Lambda を選ぶ(ADR-0001)。
+ecs 構成では ECS Fargate を選んだ(ecs 構成の ADR-0007)。
+serverless-jp 構成では serverless 構成と同じく Lambda を選ぶ(ADR-0001)。
 Lambda の実行は東京リージョンで行われるので、国内限定は VPC がなくても守れる。
 
 | 観点 | Lambda(採用) | ECS Fargate |
@@ -151,12 +151,12 @@ Lambda の実行は東京リージョンで行われるので、国内限定は 
 | DB の接続 | 実行環境ごとにモジュールスコープのプール。1〜3 本 | タスクごとにプールを持てる |
 | 脅威検知 | GuardDuty の Lambda Protection(ネットワーク活動) | GuardDuty のランタイム監視 |
 
-- メインの構成の ADR-0007 に書いた「理由にならないもの」(コールドスタート、15 分の制限、実行環境の再利用)は、ここでも理由にしない。
+- ecs 構成の ADR-0007 に書いた「理由にならないもの」(コールドスタート、15 分の制限、実行環境の再利用)は、ここでも理由にしない。
 - 接続プールは実行環境ごとに 1〜3 本にする。同時実行が増えると接続も増えるので、DSQL の接続数の上限と合わせて同時実行数の上限を決める。
 
 ### フロントエンド(非公開 S3 を API Gateway + Lambda で配信)
 
-メインの構成が CloudFront を外したのは、エッジを日本国内に固定できないからである(observability-security-stack の ADR-0006)。
+ecs 構成が CloudFront を外したのは、エッジを日本国内に固定できないからである(ecs 構成の ADR-0006)。
 最初の案(ADR-0002)は、その CloudFront を外したうえで S3 の東京リージョンの REST エンドポイントから直接配信するものだった。
 しかし、バケットを公開すると次の問題がある。
 
@@ -171,9 +171,9 @@ Lambda が S3 からオブジェクトを取得して返す。静的配信のル
 | --- | --- | --- |
 | 非公開 S3 + API Gateway + Lambda(静的配信) | 採用 | 入口を 1 つに集約でき、WAF、スロットリング、予約同時実行で回数を抑えられる。フロントエンドと API が同一オリジンになり CORS が要らない。S3 は非公開のまま |
 | S3(東京)の直接配信(ADR-0002) | 置き換え | 国内完結だが、公開バケットになり費用の上限がなく、WAF・レート制限・認証も付けられない(ADR-0006) |
-| S3 + CloudFront(serverless の構成) | 外す | エッジを国内に固定できず、国内限定を満たさない(observability-security-stack の ADR-0006) |
+| S3 + CloudFront(serverless 構成) | 外す | エッジを国内に固定できず、国内限定を満たさない(ecs 構成の ADR-0006) |
 | SPA を Lambda のパッケージに同梱する | 予備 | S3 と GET が要らなくなるが、フロントエンドを更新するたびに Lambda をデプロイし直すことになる。静的ファイルは S3 に分ける |
-| ECS + ALB(メインの構成) | 外す | 国内限定は守れるが、タスクの常時費用とコンテナの管理が戻る |
+| ECS + ALB(ecs 構成) | 外す | 国内限定は守れるが、タスクの常時費用とコンテナの管理が戻る |
 
 - 独自ドメインは、API Gateway のリージョナルカスタムドメイン(ACM 東京)でフロントエンドと API の両方に使える。ADR-0002 で「持てない」としていた不利益は解消した。
 - SPA のパスルーティングは、Lambda が拡張子のないパスや見つからないパスに `index.html` を返す(またはハッシュルーティングにする)。詳細は [ADR-0006](adr/0006-serve-spa-through-api-gateway-and-lambda.md) の「結果」にある。
@@ -194,7 +194,7 @@ REST API のステージにリージョナル AWS WAF の Web ACL を関連付�
 | API Gateway の REST API(東京、リージョナル)+ リージョナル AWS WAF | 採用 | 独自ドメインと ACM 東京、Cognito ユーザープールオーサライザー、静的配信と API のルート分け、ルート単位スロットリングを 1 か所に置ける。WAF のレートベース、マネージドルール、Bot Control、IP セットを付けられる |
 | API Gateway の HTTP API(東京)(ADR-0003、ADR-0007) | 置き換え | 単価は安い($1.29/100 万リクエスト)が、WAF を付けられない。`429` の課金有無も不明で、費用の上限を固められない |
 | Lambda の Function URL に一本化(案 A) | 外す | 費用は安いが、WAF が付けられず、認証・bot 対策・IP 拒否をアプリで持つことになる。予約同時実行の枯渇で可用性も守れない。詳細は下の「案 A を採らない理由」と [ADR-0011](adr/0011-reject-function-url-only-entry.md) |
-| ALB(メインの構成) | 外す | ALB は VPC に置くリソースなので、VPC なしという前提が消える |
+| ALB(ecs 構成) | 外す | ALB は VPC に置くリソースなので、VPC なしという前提が消える |
 
 - REST API の単価は東京で $4.25/100 万リクエスト(HTTP API の $1.29 の約 3.3 倍)。WAF の固定費は 2027-02-01 以降で 1 リソースあたり $0.01/時間(約 $7.30/月)である。
 - WAF のルールは、Cognito のユーザープールオーサライザーやリソースポリシーより先に評価される(公式ドキュメント)。無効なトークンのリクエストも WAF を通過してから `401`/`403` になる。
@@ -206,7 +206,7 @@ REST API のステージにリージョナル AWS WAF の Web ACL を関連付�
 | Cognito のユーザープール + `COGNITO_USER_POOLS` オーサライザー | 採用 | 無料枠は月 10,000 アクティブユーザー(Essentials)。トークンの発行と検証を入口に寄せられ、アプリはクレームを受け取るだけ。プールの全アプリクライアントのトークンを受け付ける |
 | REST API の JWT オーサライザー(OIDC) | 予備 | REST API でも使える(2027-01-01 確認)。複数の IdP を受け付けたい場合に使う。今回は Cognito だけなので、クライアント ID を列挙しなくてよい `COGNITO_USER_POOLS` を選ぶ |
 | アプリ内の認証(自前の JWT とパスワード保存) | 外す | 部品は増えなく見えるが、パスワードの保存、リセット、鍵の管理を自分で持つ。Cognito の無料枠内なら費用の利点もない |
-| ALB の OIDC(メインの構成) | 外す | ALB は VPC に置くリソースなので使えない |
+| ALB の OIDC(ecs 構成) | 外す | ALB は VPC に置くリソースなので使えない |
 
 - ルートは、`GET /` と `GET /{proxy+}` を静的配信(オーサライザーなし)、`ANY /api/{proxy+}` を API(`COGNITO_USER_POOLS`)にする。REST API は具体的なリソースを優先するので、`/api/*` は `/api/{proxy+}` の API の Lambda に届き、それ以外のパスは `/{proxy+}` の静的配信に届く。
 - オーサライザーのトークンソースは `Authorization` ヘッダーにする。スコープを指定しない場合は ID トークン、スコープを指定する場合はアクセストークンで検証される(公式ドキュメント)。クレームは `$context.authorizer.claims` で Lambda に渡る。
@@ -246,7 +246,7 @@ REST API のステージにリージョナル AWS WAF の Web ACL を関連付�
   - `UserCreation`(`SignUp`・`ConfirmSignUp` など)は 50 rps(アカウント・リージョン単位、調整可)。
   - `UserAuthentication`(`InitiateAuth` など)は 120 rps(調整可)。`UserAccountRecovery` は 30 rps(調整不可)。
   - 1 ユーザーあたり 10 rps。ホストされた UI は送信元 IP あたり 300 rps、アプリクライアントあたり 300 rps、ドメイン全体で 500 rps(いずれも調整不可)。
-  - セルフサインアップを開くと、50 rps で成功するサインアップが 1 か月続いて最大 129.6M MAU になり、Essentials の $0.015/MAU を一律に当てると約 $194 万/月になり得る。**このため、この構成ではセルフサインアップを無効(`AllowAdminCreateUserOnly: true`)にし、利用者は管理者が作る。** サインアップが必要な要件なら、ユーザープールに WAF のレートベースルールを関連付ける(Cognito ユーザープールはリージョナル WAF の保護対象。ADR-0008)。
+  - セルフサインアップを開くと、50 rps で成功するサインアップが 1 か月続いて最大 129.6M MAU になり、Essentials の $0.015/MAU を一律に当てると約 $194 万/月になり得る。**このため、serverless-jp 構成ではセルフサインアップを無効(`AllowAdminCreateUserOnly: true`)にし、利用者は管理者が作る。** サインアップが必要な要件なら、ユーザープールに WAF のレートベースルールを関連付ける(Cognito ユーザープールはリージョナル WAF の保護対象。ADR-0008)。
 - アプリクライアントの認証フローは `ALLOW_USER_SRP_AUTH` と `ALLOW_REFRESH_TOKEN_AUTH` だけにする(平文パスワードのフローを許さない)。ID プールは作らない。
 - Cognito の脅威保護(Plus プラン)はレート制限を行わないと公式ドキュメントにある("Threat protection doesn't apply rate limits ... To implement defenses against volumetric attacks in your user pools, add AWS WAF web ACLs.")。Plus プラン($0.020/MAU)にはせず、サインアップを閉じることと、必要なら WAF で備える。
 - Function URL の扱い、証明書の置き場所、CloudFront がないことによる DDoS の吸収の差は、[ADR-0009](adr/0009-use-rest-api-and-regional-waf.md) の「結果」と「受け入れた不利益」にある。
@@ -467,7 +467,7 @@ REST API のステージにリージョナル AWS WAF の Web ACL を関連付�
 
 ### データベース(Aurora DSQL)
 
-serverless の構成と同じく DSQL を使う(ADR-0001)。
+serverless 構成と同じく DSQL を使う(ADR-0001)。
 DSQL のパブリックエンドポイントは東京リージョンにあるので、VPC の外の Lambda から接続しても国内限定は守れる。
 
 | 観点 | Aurora DSQL(採用) | RDS for PostgreSQL | DynamoDB |
@@ -488,7 +488,7 @@ DSQL のパブリックエンドポイントは東京リージョンにあるの
 
 ### 計測と収集(OpenTelemetry、ADOT の Lambda レイヤー)
 
-serverless の構成と同じである(ADR-0004)。
+serverless 構成と同じである(ADR-0004)。
 アプリは OpenTelemetry SDK で計測し、ADOT の Lambda レイヤーに OTLP で送る。
 レイヤーが呼び出しごとに動いて X-Ray、AMP、CloudWatch Logs へ振り分けること、Collector の設定の渡し方は、[ADR-0004](adr/0004-send-lambda-telemetry-with-adot-layer.md) の「決定」にある。
 
@@ -500,7 +500,7 @@ serverless の構成と同じである(ADR-0004)。
 
 ### 保存先と画面
 
-メインの構成と同じく、X-Ray、AMP、CloudWatch、AMG を使う。
+ecs 構成と同じく、X-Ray、AMP、CloudWatch、AMG を使う。
 いずれも東京リージョンのサービスなので、テレメトリをリージョンの外に出さない条件は守れる。
 
 | 候補 | 判定 | 理由 |
@@ -508,7 +508,7 @@ serverless の構成と同じである(ADR-0004)。
 | AWS X-Ray | 採用 | マネージド。OpenTelemetry のトレースをそのまま受け取れる |
 | Amazon Managed Service for Prometheus | 採用 | PromQL で集計できる |
 | Amazon Managed Grafana | 採用 | X-Ray、AMP、CloudWatch を 1 つの画面で見られる。Editor 1 人で月 $9 |
-| CloudWatch ダッシュボードだけにする | 外す | 構成は最も簡単で、カスタムダッシュボードは 3 つまで無料。月 $9 を消せるが、AMP と X-Ray を 1 つの画面で見られなくなり、メインの構成と見え方が変わる。費用を最優先するなら切り替え候補 |
+| CloudWatch ダッシュボードだけにする | 外す | 構成は最も簡単で、カスタムダッシュボードは 3 つまで無料。月 $9 を消せるが、AMP と X-Ray を 1 つの画面で見られなくなり、ecs 構成と見え方が変わる。費用を最優先するなら切り替え候補 |
 
 - AMG を外した場合の費用は、この表の合計から $9 を引いた月 $11〜21 程度になる。X-Ray と AMP の保存は残る。
 
@@ -530,7 +530,7 @@ serverless の構成と同じである(ADR-0004)。
 - Lambda Protection の料金と無料試用は、[ADR-0004](adr/0004-send-lambda-telemetry-with-adot-layer.md) の「結果」にある。
 - 検知結果は EventBridge のルールで拾い、SNS から Amazon Q Developer in chat applications で Slack に通知する。
 
-## 既存の 2 つの構成との比較
+## ecs 構成・serverless 構成との比較
 
 | 観点 | ecs | serverless | serverless-jp |
 | --- | --- | --- | --- |
@@ -571,7 +571,7 @@ serverless の構成と同じである(ADR-0004)。
 | 合計 | | 月 $33〜37 程度(GuardDuty の数ドルを含む) | |
 
 固定費の大半は AMG、DSQL のストレージ、WAF である。悪用・大量アクセス時の 4 ケース(正常時・単一 IP・分散 IP・未使用時)と WAF を付けた場合の比較は、上の「費用の上限」にある。
-serverless の構成との差は、CloudFront(Free プランで $0)が API Gateway(REST API、$4.25)・S3 の GET(約 $0.32)・WAF($7.90)に替わることである。静的配信を Lambda に通す分のリクエストと実行時間は、検証の規模では無料枠に収まる。
+serverless 構成との差は、CloudFront(Free プランで $0)が API Gateway(REST API、$4.25)・S3 の GET(約 $0.32)・WAF($7.90)に替わることである。静的配信を Lambda に通す分のリクエストと実行時間は、検証の規模では無料枠に収まる。
 AMG を外して CloudWatch ダッシュボード(3 つまで無料)だけにすると、合計は月 $24〜28 程度に下がる。
 
 ## 検証項目
@@ -635,8 +635,8 @@ AMG を外して CloudWatch ダッシュボード(3 つまで無料)だけにす
 
 ## 参考
 
-- observability-security-stack(メインの構成のリポジトリ。docs/design.md がある)
-- observability-security-stack-serverless(国内限定の条件を外したサーバーレス構成のリポジトリ)
+- stacks/ecs(ecs 構成。docs/design.md がある)
+- stacks/serverless(serverless 構成。国内限定の条件を外している)
 - [Amazon Aurora DSQL の料金](https://aws.amazon.com/rds/aurora/dsql/pricing/)
 - [Aurora DSQL の認証トークン](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/SECTION_authentication-token.html)
 - [Aurora DSQL に PrivateLink で接続する](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/privatelink-managing-clusters.html)

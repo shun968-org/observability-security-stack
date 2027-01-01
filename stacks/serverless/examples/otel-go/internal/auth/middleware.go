@@ -1,6 +1,6 @@
 // Package auth は、リクエストのユーザの特定(認証)と、ロールによるルートの制限(認可)を行う。
 //
-// この構成には ALB の OIDC 認証がないため、検証用に X-User-Email ヘッダの email を使う。
+// serverless 構成には ALB の OIDC 認証がないため、検証用に X-User-Email ヘッダの email を使う。
 // ヘッダがないときは環境変数 AUTH_DEFAULT_EMAIL の email を使う。
 // Function URL は IAM 認証で CloudFront の OAC からしか呼べず、CloudFront が
 // ヘッダをそのまま転送するので、検証の範囲では成り立つ。本番で使う場合は

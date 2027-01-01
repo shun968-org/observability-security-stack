@@ -5,7 +5,7 @@ interface HeaderProps {
 }
 
 // ヘッダー。ログイン中のユーザ情報を表示する。
-// この構成にはログイン画面がない(API は検証用に X-User-Email か AUTH_DEFAULT_EMAIL で認証する)。
+// serverless 構成にはログイン画面がない(API は検証用に X-User-Email か AUTH_DEFAULT_EMAIL で認証する)。
 export function Header({ me }: HeaderProps) {
   return (
     <header className="app-header">

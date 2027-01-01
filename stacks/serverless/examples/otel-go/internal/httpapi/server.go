@@ -26,7 +26,7 @@ type api struct {
 }
 
 // NewHandlerFromEnv は、環境変数 AUTH_DEFAULT_EMAIL を読んでハンドラを作る。
-// 招待メールはこの構成では送らない(NoopInviteMailer)。
+// 招待メールはserverless 構成では送らない(NoopInviteMailer)。
 func NewHandlerFromEnv(store user.UserStore, orderStore order.Store, ordersCreated metric.Int64Counter) http.Handler {
 	return NewHandler(store, orderStore, ordersCreated, user.NormalizeEmail(os.Getenv("AUTH_DEFAULT_EMAIL")), user.NoopInviteMailer{})
 }

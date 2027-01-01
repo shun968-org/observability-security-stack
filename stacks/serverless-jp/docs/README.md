@@ -1,7 +1,7 @@
 # ドキュメント
 
 国内限定を VPC なしで守る構成(非公開 S3 を API Gateway の REST API + Lambda で配信、リージョナル AWS WAF、Aurora DSQL)を扱う。
-メインの構成は同じモノレポの `stacks/ecs`、国内限定の条件を外したサーバーレス構成は `stacks/serverless` にある。
+ecs 構成は同じモノレポの `stacks/ecs`、国内限定の条件を外したサーバーレス構成は `stacks/serverless` にある。
 
 | ファイル | 内容 |
 | --- | --- |
@@ -17,7 +17,7 @@ grep -H "^- ステータス:" docs/adr/*.md
 
 ## 既存の 2 つの構成との違い
 
-[design.md](design.md) の「前提」と「既存の 2 つの構成との比較」にある。
+[design.md](design.md) の「前提」と「ecs 構成・serverless 構成との比較」にある。
 
 ## ドキュメントの置き方
 

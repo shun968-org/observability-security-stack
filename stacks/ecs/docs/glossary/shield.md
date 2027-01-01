@@ -44,8 +44,8 @@ WAF(L7、HTTP の中身)とは別のサービスで、補い合う関係にあ�
 
 ## このリポジトリでの位置づけ
 
-- メインの構成(`observability-security-stack`): Shield Standard(無償)を使う。ALB の前で Standard が L3/L4 の攻撃を吸収し、HTTP の攻撃は ALB の WAF で止める。
-- サーバーレスの構成(`observability-security-stack-serverless`): Shield Standard(無償)を使う。CloudFront の前で Standard が L3/L4 の攻撃を吸収し、HTTP の攻撃は CloudFront の WAF で止める。
+- ecs 構成(stacks/ecs): Shield Standard(無償)を使う。ALB の前で Standard が L3/L4 の攻撃を吸収し、HTTP の攻撃は ALB の WAF で止める。
+- serverless 構成(stacks/serverless): Shield Standard(無償)を使う。CloudFront の前で Standard が L3/L4 の攻撃を吸収し、HTTP の攻撃は CloudFront の WAF で止める。
 - Shield Advanced は月 $3,000 からなので、個人での検証や小さい構成では外す。L7 の守りは WAF で足りる。
 
 ## 費用

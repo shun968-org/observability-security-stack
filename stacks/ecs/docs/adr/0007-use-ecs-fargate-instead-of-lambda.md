@@ -60,6 +60,6 @@ ECS Fargate を選ぶときに、よく挙げられるが、このリポジト�
 
 - 費用は受け入れる不利益である。検証の規模では Lambda のほうが安い。Fargate は最低でも月 $11.25/タスク(0.25 vCPU、0.5 GB、東京、Linux x86)かかる。固定費で見通しは立てやすいが、安いとは限らない。検証のたびに `destroy` して止める。
 - オートスケール、タスクサイズ、デプロイの設定を自分で決める。Lambda より設定は増える。
-- 接続を使い回せることは ECS の利点である。RDS for PostgreSQL に接続し続けるこの構成で効く(ADR-0008)。Lambda で同じことをするなら RDS Proxy などが要る。
+- 接続を使い回せることは ECS の利点である。RDS for PostgreSQL に接続し続けるecs 構成で効く(ADR-0008)。Lambda で同じことをするなら RDS Proxy などが要る。
 - 短い処理やイベント駆動の処理を後で足すなら、Lambda のほうが向く。そのときは計測の入れ方(ADOT の Lambda レイヤーなど)を別に決める。
 - 参考:[AWS Fargate の料金](https://aws.amazon.com/fargate/pricing/)、[AWS Lambda の料金](https://aws.amazon.com/lambda/pricing/)、[GuardDuty のランタイム監視](https://docs.aws.amazon.com/guardduty/latest/ug/runtime-monitoring.html)、[ADOT の Lambda レイヤー](https://aws-otel.github.io/docs/getting-started/lambda)

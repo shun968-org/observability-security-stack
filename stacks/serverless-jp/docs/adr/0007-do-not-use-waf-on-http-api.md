@@ -2,7 +2,7 @@
 
 - ステータス: 置換済み（ADR-0009）
 - 日付: 2027-01-01
-- 関連: [ADR-0003](0003-use-api-gateway-as-api-entry.md)、[ADR-0006](0006-serve-spa-through-api-gateway-and-lambda.md)、[design.md](../design.md)(この構成)
+- 関連: [ADR-0003](0003-use-api-gateway-as-api-entry.md)、[ADR-0006](0006-serve-spa-through-api-gateway-and-lambda.md)、[design.md](../design.md)(serverless-jp 構成)
 
 ## コンテキスト
 
@@ -33,11 +33,11 @@ WAF の費用は 2027-02-01 以降の新料金で、保護するリソース 1 �
 
 ## 決定
 
-**この構成では WAF を使わない。API Gateway のルート単位スロットリング、Lambda の予約同時実行、Cognito の JWT オーサライザー、Shield Standard、GuardDuty で受ける。WAF が要件になった場合は、API Gateway の REST API(東京)に替えて、リージョナル WAF のレートベースルールとマネージドルールを付ける。**
+**serverless-jp 構成では WAF を使わない。API Gateway のルート単位スロットリング、Lambda の予約同時実行、Cognito の JWT オーサライザー、Shield Standard、GuardDuty で受ける。WAF が要件になった場合は、API Gateway の REST API(東京)に替えて、リージョナル WAF のレートベースルールとマネージドルールを付ける。**
 
 判断の根拠:
 
-1. **費用を優先する。** この構成の目的は、国内限定を守りながら費用を抑えることである。WAF は通常時でも +$10.86/月、スロットリング時は +$99.58/月 かかる。
+1. **費用を優先する。** serverless-jp 構成の目的は、国内限定を守りながら費用を抑えることである。WAF は通常時でも +$10.86/月、スロットリング時は +$99.58/月 かかる。
 2. **回数の制限は既にある。** レートベースルールの主な役割である回数の制限は、API Gateway のルート単位スロットリングと Lambda の予約同時実行で担える。
 3. **入口は 1 つに集約されている。** 認証は API のルートにだけ付け、静的配信は未認証で通すが、回数はスロットリングで抑える。
 

@@ -11,7 +11,7 @@
         <mxCell id="title-text" style="text;html=1;resizable=1;points=[];autosize=1;align=left;verticalAlign=top;spacingTop=-4;fontSize=30;fontStyle=1;fontFamily=Helvetica;" value="国内完結のサーバーレス構成(API Gateway + Lambda / 非公開 S3 / Aurora DSQL)" vertex="1" parent="title-group">
           <mxGeometry height="42" width="1800" as="geometry" />
         </mxCell>
-        <mxCell id="subtitle-text" style="text;html=1;resizable=0;points=[];autosize=1;align=left;verticalAlign=top;spacingTop=-4;fontSize=16;fontFamily=Helvetica;" value="CloudFront も VPC も使わず、SPA も API も API Gateway(REST API、東京)+ リージョナル AWS WAF の 1 つの入口で配信・処理する(observability-security-stack-serverless-jp)" vertex="1" parent="title-group">
+        <mxCell id="subtitle-text" style="text;html=1;resizable=0;points=[];autosize=1;align=left;verticalAlign=top;spacingTop=-4;fontSize=16;fontFamily=Helvetica;" value="CloudFront も VPC も使わず、SPA も API も API Gateway(REST API、東京)+ リージョナル AWS WAF の 1 つの入口で配信・処理する(serverless-jp 構成)" vertex="1" parent="title-group">
           <mxGeometry height="25" width="1800" x="5" y="40" as="geometry" />
         </mxCell>
         <mxCell id="title-separator" style="line;strokeWidth=2;html=1;fontSize=14;strokeColor=#FF9900;fontFamily=Helvetica;" value="" vertex="1" parent="title-group">

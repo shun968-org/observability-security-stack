@@ -1,4 +1,4 @@
-# observability-security-stack-serverless
+# serverless 構成
 
 国内限定の要件を外した場合のサーバーレス構成を扱う。
 S3 と CloudFront でフロントエンドを配り、Lambda(Function URL)と Aurora DSQL で API を動かす。VPC は置かない。
@@ -159,5 +159,5 @@ curl -sS -X POST "https://<domain_name>/api/orders" \
 
 ## 同じモノレポの構成
 
-- [stacks/ecs](../ecs/README.md) — メインの構成(ECS Fargate、RDS、VPC エンドポイント)
+- [stacks/ecs](../ecs/README.md) — ecs 構成(ECS Fargate、RDS、VPC エンドポイント)
 - [stacks/serverless-jp](../serverless-jp/README.md) — VPC と CloudFront を使わずに国内限定を守るサーバーレス構成

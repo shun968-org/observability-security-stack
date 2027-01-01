@@ -2,17 +2,17 @@
 
 - ステータス: 置換済み（ADR-0009）
 - 日付: 2026-12-30
-- 関連: observability-security-stack の ADR-0006(メインの構成)、observability-security-stack-serverless の ADR-0002(国内限定の条件を外した構成)、[ADR-0001](0001-use-lambda-and-dsql.md)、[ADR-0002](0002-serve-frontend-from-s3-without-cloudfront.md)、[design.md](../design.md)(この構成)
+- 関連: ecs 構成の ADR-0006、serverless 構成の ADR-0002(国内限定の条件を外した構成)、[ADR-0001](0001-use-lambda-and-dsql.md)、[ADR-0002](0002-serve-frontend-from-s3-without-cloudfront.md)、[design.md](../design.md)(serverless-jp 構成)
 
 ## コンテキスト
 
-CloudFront を外したので(ADR-0002)、observability-security-stack-serverless の入口の作り方はそのまま使えない。
+CloudFront を外したので(ADR-0002)、serverless 構成の入口の作り方はそのまま使えない。
 あちらでは、Lambda の Function URL を `AuthType: AWS_IAM` にし、CloudFront の OAC に署名させて非公開にしていた。OAC は CloudFront の機能なので、CloudFront がなければ Function URL はパブリックに公開するか、認証をアプリ自身に持たせることになる。
 
 フロントエンドは S3 の別オリジンになる(ADR-0002)ので、CORS はどの案でも要る。
 Function URL は独自ドメインを持てず、WAF も付けられない。
 
-| 観点 | API Gateway HTTP API(東京) | Function URL を直接公開 | ALB(メイン) |
+| 観点 | API Gateway HTTP API(東京) | Function URL を直接公開 | ALB(ecs 構成) |
 | --- | --- | --- | --- |
 | 国内限定 | 満たす。東京リージョンで終端 | 満たす。`*.lambda-url.ap-northeast-1.on.aws` | 満たす |
 | 独自ドメイン(HTTPS) | 持てる(ACM 東京) | 持てない | 持てる |
@@ -28,7 +28,7 @@ Function URL は独自ドメインを持てず、WAF も付けられない。
 | --- | --- |
 | Lambda の Function URL を直接公開する | 費用は $0 だが、独自ドメインを持てず、WAF も付けられず、認証もレート制限もアプリ自身に持たせることになる。入口の保護を 1 か所に置けない |
 | API Gateway の REST API を使う | WAF を付けられることは確実だが、HTTP API より単価が高い。まず HTTP API で要件を満たせるかを確かめる |
-| ALB を入口にする(メインと同じ) | ALB は VPC に置くリソースなので、VPC なしで守れるこの構成の利点(ADR-0001)が消える |
+| ALB を入口にする(メインと同じ) | ALB は VPC に置くリソースなので、VPC なしで守れるserverless-jp 構成の利点(ADR-0001)が消える |
 
 ## 決定
 
@@ -38,7 +38,7 @@ Function URL は独自ドメインを持てず、WAF も付けられない。
 
 1. **国内限定を守れる。** API Gateway のエンドポイントと ACM の証明書は東京リージョンに置ける。CloudFront のように us-east-1 に証明書を置く必要がない。
 2. **入口の保護を 1 か所に置ける。** 認証(JWT オーサライザー)、CORS の許可オリジン、スロットリングを API Gateway に持たせる。Lambda のアプリは到着したリクエストの処理に専念する。
-3. **POST と PUT の制約がない。** CloudFront の OAC を Function URL に使う場合の `x-amz-content-sha256` の制約(observability-security-stack-serverless の ADR-0002)は、最初から存在しない。
+3. **POST と PUT の制約がない。** CloudFront の OAC を Function URL に使う場合の `x-amz-content-sha256` の制約(serverless 構成の ADR-0002)は、最初から存在しない。
 4. **費用は検証の規模では無視できる。** 東京で $1.29/100 万リクエスト。月 100 万リクエストなら $1.29 である。
 
 受け入れた不利益:

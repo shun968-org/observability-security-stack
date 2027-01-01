@@ -60,7 +60,7 @@ CloudFront の定額プラン(Pro)は、provider v6.75.0 の `aws_cloudfront_dis
 このモジュールに含めていないものは次のとおりである。
 
 - スキーマの作成とマイグレーション。`examples/otel-go/cmd/migrate` を手元から実行する(ルートの README を参照)
-- 招待メールの送信(SES のドメイン検証)。この構成の API は `NoopInviteMailer` を使い、招待メールを送らない
+- 招待メールの送信(SES のドメイン検証)。serverless 構成の API は `NoopInviteMailer` を使い、招待メールを送らない
 - フロントエンドの配置(`examples/web` の `dist/` を S3 に sync する)
 
 通信の流れは次のとおりである。
@@ -224,7 +224,7 @@ VPC エンドポイント($184.0)と常時起動のタスク($44.98〜)がない
 
 ### state を置く S3 バケットを用意する
 
-バケットはこのモジュールの外で先に作る。名前は全世界で一意にする。手順はメインの構成(`observability-security-stack` の `terraform/README.md`)と同じである。
+バケットはこのモジュールの外で先に作る。名前は全世界で一意にする。手順は ecs 構成(`stacks/ecs/terraform/README.md`)と同じである。
 
 ```bash
 STATE_BUCKET="obs-sec-sl-tfstate-<任意の文字列>"
@@ -235,7 +235,7 @@ aws s3api put-bucket-versioning --bucket "$STATE_BUCKET" \
   --versioning-configuration Status=Enabled
 ```
 
-(バージョニング、SSE-S3、パブリックアクセスのブロック、HTTPS 以外の拒否はメインの構成と同じ手順で設定する)
+(バージョニング、SSE-S3、パブリックアクセスのブロック、HTTPS 以外の拒否は ecs 構成と同じ手順で設定する)
 
 ### 事前準備(Slack の認可)
 

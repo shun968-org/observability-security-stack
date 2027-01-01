@@ -7,17 +7,18 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
+import { ALL_ROLES, ROLE_LABELS, toErrorState, type ErrorState, type Role } from '../../api/client';
+import { ErrorNotice } from '../../components/ErrorNotice';
+import type { Me } from '../auth/api';
 import {
-  ALL_ROLES,
-  ROLE_LABELS,
-  api,
-  toErrorState,
-  type ErrorState,
-  type Me,
-  type Role,
+  addUserGroup,
+  deleteUser,
+  listUsers,
+  removeUserGroup,
+  resendInvite,
+  updateUserRole,
   type User,
-} from '../api';
-import { ErrorNotice } from './ErrorNotice';
+} from './api';
 
 interface UsersPageProps {
   me: Me;
@@ -595,7 +596,7 @@ function RegisterForm({ onRegistered, onStatus }: RegisterFormProps) {
     setEmailError(null);
     setSubmitting(true);
     try {
-      const user = await api.updateUserRole(trimmed, role);
+      const user = await updateUserRole(trimmed, role);
       onRegistered(user);
       setEmail('');
       setRole('viewer');
@@ -684,8 +685,7 @@ function UserManagement({ me }: { me: Me }) {
   useEffect(() => {
     let cancelled = false;
     function load() {
-      api
-        .listUsers()
+      listUsers()
         .then((list) => {
           if (cancelled) return;
           setUsers(list);
@@ -775,7 +775,7 @@ function UserManagement({ me }: { me: Me }) {
   async function handleRoleChange(email: string, role: Role): Promise<ActionResult> {
     setStatusMessage('');
     try {
-      const updated = await api.updateUserRole(email, role);
+      const updated = await updateUserRole(email, role);
       replaceUser(updated);
       setStatusMessage(`${email} を${ROLE_LABELS[role]}に変更しました`);
       return { ok: true };
@@ -788,7 +788,7 @@ function UserManagement({ me }: { me: Me }) {
     setStatusMessage('');
     const trimmed = group.trim();
     try {
-      await api.addUserGroup(email, trimmed);
+      await addUserGroup(email, trimmed);
       setUsers((prev) =>
         (prev ?? []).map((u) =>
           u.email === email && !u.groups.includes(trimmed)
@@ -806,7 +806,7 @@ function UserManagement({ me }: { me: Me }) {
   async function handleRemoveGroup(email: string, group: string): Promise<ActionResult> {
     setStatusMessage('');
     try {
-      await api.removeUserGroup(email, group);
+      await removeUserGroup(email, group);
       const nextEmail = nextEmailAfter(email);
       pendingFocusRef.current = {
         label: nextEmail ? `${nextEmail} を ${group} から外す` : null,
@@ -826,7 +826,7 @@ function UserManagement({ me }: { me: Me }) {
   async function handleResendInvite(email: string): Promise<ActionResult> {
     setStatusMessage('');
     try {
-      await api.resendInvite(email);
+      await resendInvite(email);
       setStatusMessage(`${email} に招待メールを再送しました`);
       return { ok: true };
     } catch (e: unknown) {
@@ -837,7 +837,7 @@ function UserManagement({ me }: { me: Me }) {
   async function handleDelete(email: string): Promise<ActionResult> {
     setStatusMessage('');
     try {
-      await api.deleteUser(email);
+      await deleteUser(email);
       const nextEmail = nextEmailAfter(email);
       pendingFocusRef.current = {
         label: nextEmail ? `${nextEmail} を削除` : null,

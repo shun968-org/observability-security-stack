@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { api, toErrorState, type ErrorState, type Order, type Role } from '../api';
-import { ErrorNotice } from './ErrorNotice';
+import { toErrorState, type ErrorState, type Role } from '../../api/client';
+import { createOrder, listOrders, type Order } from './api';
+import { ErrorNotice } from '../../components/ErrorNotice';
 
 interface OrdersPageProps {
   role: Role;
@@ -36,8 +37,7 @@ export function OrdersPage({ role }: OrdersPageProps) {
   useEffect(() => {
     let cancelled = false;
     function load() {
-      api
-        .listOrders()
+      listOrders()
         .then((list) => {
           if (cancelled) return;
           setOrders(list);
@@ -73,7 +73,7 @@ export function OrdersPage({ role }: OrdersPageProps) {
     setItemError(null);
     setSubmitting(true);
     try {
-      const created = await api.createOrder(trimmed);
+      const created = await createOrder(trimmed);
       setOrders((prev) => [created, ...(prev ?? [])]);
       setItem('');
       setStatusMessage(`注文 ${created.id} を作成しました`);

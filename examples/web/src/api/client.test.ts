@@ -5,11 +5,12 @@ import {
   NetworkError,
   REQUEST_TIMEOUT_MS,
   TimeoutError,
-  api,
   errorMessage,
   toErrorState,
-} from './api';
-import { server } from './test/server';
+} from './client';
+import { listOrders } from '../features/orders/api';
+import { listUsers, removeUserGroup, updateUserRole } from '../features/users/api';
+import { server } from '../test/server';
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {
@@ -19,54 +20,6 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('api クライアント', () => {
-  it('GET /api/orders の一覧を返す', async () => {
-    // Arrange
-    server.use(
-      http.get('/api/orders', () =>
-        HttpResponse.json({ orders: [{ id: 'o-1', item: 'りんご' }] }),
-      ),
-    );
-
-    // Act
-    const orders = await api.listOrders();
-
-    // Assert
-    expect(orders).toEqual([{ id: 'o-1', item: 'りんご' }]);
-  });
-
-  it('POST /api/orders で JSON を送り、作成された注文を返す', async () => {
-    // Arrange
-    let receivedBody: unknown;
-    server.use(
-      http.post('/api/orders', async ({ request }) => {
-        receivedBody = await request.json();
-        return HttpResponse.json({ id: 'o-2', item: 'みかん' }, { status: 201 });
-      }),
-    );
-
-    // Act
-    const created = await api.createOrder('みかん');
-
-    // Assert
-    expect(receivedBody).toEqual({ item: 'みかん' });
-    expect(created).toEqual({ id: 'o-2', item: 'みかん' });
-  });
-
-  it('GET /api/me でログイン中のユーザを返す', async () => {
-    // Arrange
-    server.use(
-      http.get('/api/me', () =>
-        HttpResponse.json({ email: 'a@example.com', role: 'admin', groups: ['dev'] }),
-      ),
-    );
-
-    // Act
-    const me = await api.me();
-
-    // Assert
-    expect(me).toEqual({ email: 'a@example.com', role: 'admin', groups: ['dev'] });
-  });
-
   it('エラー応答では HTTP ステータスと message を持つ ApiError を投げる', async () => {
     // Arrange
     server.use(
@@ -76,7 +29,7 @@ describe('api クライアント', () => {
     );
 
     // Act
-    const promise = api.updateUserRole('bob@example.com', 'admin');
+    const promise = updateUserRole('bob@example.com', 'admin');
 
     // Assert
     await expect(promise).rejects.toBeInstanceOf(ApiError);
@@ -95,7 +48,7 @@ describe('api クライアント', () => {
     );
 
     // Act
-    const result = await api.removeUserGroup('bob@example.com', 'dev');
+    const result = await removeUserGroup('bob@example.com', 'dev');
 
     // Assert
     expect(result).toBeUndefined();
@@ -113,7 +66,7 @@ describe('api クライアント', () => {
     );
 
     // Act
-    const promise = api.listOrders();
+    const promise = listOrders();
 
     // Assert
     await expect(promise).rejects.toMatchObject({
@@ -127,7 +80,7 @@ describe('api クライアント', () => {
     server.use(http.get('/api/users', () => new HttpResponse(null, { status: 403 })));
 
     // Act
-    const promise = api.listUsers();
+    const promise = listUsers();
 
     // Assert
     await expect(promise).rejects.toMatchObject({ status: 403, message: '権限がありません' });
@@ -144,7 +97,7 @@ describe('api クライアント', () => {
     );
 
     // Act
-    const promise = api.listOrders();
+    const promise = listOrders();
     const assertion = expect(promise).rejects.toBeInstanceOf(TimeoutError);
     await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
 
@@ -160,7 +113,7 @@ describe('api クライアント', () => {
     server.use(http.get('/api/orders', () => HttpResponse.error()));
 
     // Act
-    const promise = api.listOrders();
+    const promise = listOrders();
 
     // Assert
     await expect(promise).rejects.toBeInstanceOf(NetworkError);

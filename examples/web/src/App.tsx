@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { api, toErrorState, type ErrorState, type Me } from './api';
 import { ErrorNotice } from './components/ErrorNotice';
 import { Header } from './components/Header';
-import { OrdersPage } from './components/OrdersPage';
-import { UsersPage } from './components/UsersPage';
+import { useMe } from './features/auth/useMe';
+import { OrdersPage } from './features/orders/OrdersPage';
+import { UsersPage } from './features/users/UsersPage';
 
 type Tab = 'orders' | 'users';
 
@@ -15,9 +15,7 @@ function tabFromHash(hash: string): Tab | null {
 
 // アプリ全体。ログイン中のユーザを /api/me から取得し、タブで注文とユーザ管理を切り替える。
 export function App() {
-  const [me, setMe] = useState<Me | null>(null);
-  const [error, setError] = useState<ErrorState | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const { me, error, reload } = useMe();
   const [tab, setTab] = useState<Tab>(() =>
     tabFromHash(window.location.hash) === 'users' ? 'users' : 'orders',
   );
@@ -26,35 +24,6 @@ export function App() {
   const panelRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const shouldFocusHeading = useRef(false);
-
-  // 初回・再試行で取得し、別タブから戻ったとき(window の focus)も取り直す。
-  // ロールが変わっていれば、タブの表示や権限のない操作をすぐ追従させる。
-  // 権限がなくなっていた(403)ときは、古い me を残さずエラーにする。
-  useEffect(() => {
-    let cancelled = false;
-    setMe(null);
-    setError(null);
-    function load() {
-      api
-        .me()
-        .then((user) => {
-          if (cancelled) return;
-          setMe(user);
-          setError(null);
-        })
-        .catch((e: unknown) => {
-          if (cancelled) return;
-          setMe(null);
-          setError(toErrorState(e));
-        });
-    }
-    load();
-    window.addEventListener('focus', load);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('focus', load);
-    };
-  }, [reloadKey]);
 
   // ログイン後に URL のハッシュからタブを決める。権限がないタブは注文に戻す。
   useEffect(() => {
@@ -136,7 +105,7 @@ export function App() {
             <button
               type="button"
               className="secondary"
-              onClick={() => setReloadKey((key) => key + 1)}
+              onClick={reload}
             >
               再試行
             </button>

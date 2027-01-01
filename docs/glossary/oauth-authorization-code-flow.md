@@ -41,8 +41,9 @@ OAuth 2.0(RFC 6749)の基本のフローで、OpenID Connect もこの流れの�
 | client_id、client_secret | クライアントを認可サーバーに示す ID とパスワード。secret はサーバーだけが持つ |
 | アクセストークン | 保護された API を呼ぶための鍵。`user_info_endpoint` に付けて送る。形式は仕様で決まっておらず、Google は JWT ではない不透明な文字列を返す |
 | ID トークン | ユーザーの `sub` や `email` などのクレームが入った署名付きトークン(OpenID Connect)。JWT と定められており、Google は RS256 で署名する |
-| scope | 何の情報への認可を求めるか。この構成では `openid email profile` |
+| scope | 何の情報への認可を求めるか。この構成では `openid email profile`。`openid` は OpenID Connect を使う合図(必須)、`email` はメールアドレス、`profile` は名前などのプロフィール情報を求める |
 | state | リダイレクトの往復でリクエストを対応づける値。CSRF 対策に使う |
+| PKCE | 認可コードの横取りを防ぐ仕組み(RFC 7636)。認可リクエストに付けた `code_challenge` と、トークン交換で送る元の `code_verifier` が対応するかを認可サーバーが確かめる。`client_secret` を安全に持てないクライアント(SPA、モバイルアプリ、CLI)で使う |
 | フロントチャネル | ブラウザを通る経路。リダイレクトの URL に値が載る |
 | バックチャネル | サーバー間の HTTPS の経路。ブラウザを通らない |
 
@@ -52,6 +53,21 @@ OAuth 2.0(RFC 6749)の基本のフローで、OpenID Connect もこの流れの�
 - 認可コードは短時間で失効し、1 回しか使えない。漏れても悪用しにくい。
 - トークンに交換するには `client_secret` が要る。secret を持つサーバーだけがトークンを得られる。
 - トークンはブラウザに渡らず、サーバー間(バックチャネル)だけを流れる。
+
+## PKCE(Proof Key for Code Exchange)
+
+認可コードが横取りされた場合の対策である(RFC 7636)。
+
+1. クライアントはトークン交換のたびに、推測できないランダムな値 `code_verifier` を作る。
+2. そのハッシュ `code_challenge = BASE64URL(SHA-256(code_verifier))` を認可リクエストに付ける。
+3. トークン交換で元の `code_verifier` を送る。
+4. 認可サーバーは、認可リクエストで受け取った `code_challenge` と `code_verifier` が対応するかを確かめる。
+
+認可コードだけを盗んでも、`code_verifier` を知らない攻撃者はトークンに交換できない。
+`client_secret` を安全に持てないクライアント(ブラウザの SPA、モバイルアプリ、CLI)のための対策で、機密クライアントでも使うことが推奨されている。
+
+この構成では、ALB がサーバー側で `client_secret` を持つ機密クライアントであり、ALB の `authenticate-oidc` は PKCE を使わない。
+認可コードをトークンに交換できるのは `client_secret` を持つ ALB だけなので、この構成では PKCE がなくても認可コードの横取りは防げる。
 
 ## この構成での位置づけ
 
@@ -108,6 +124,7 @@ ID トークンはアプリへ渡さず、クレームとアクセストーク�
 
 - [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
 - [RFC 6749 4.1: Authorization Code Grant](https://www.rfc-editor.org/rfc/rfc6749#section-4.1)
+- [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
 - [Google Identity: OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)
 - [Application Load Balancer の OIDC 認証](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html)

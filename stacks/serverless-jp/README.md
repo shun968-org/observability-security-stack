@@ -10,8 +10,13 @@ S3 は非公開にして API Gateway(REST API、東京、リージョナル)と 
 
 ## 読む順
 
-1. [docs/design.md](docs/design.md) — 構成の判断(判断の基準、候補の比較、選定、費用、検証項目)
-2. [docs/adr/](docs/adr/) — 設計判断の記録(ADR)
+1. [docs/design.md](docs/design.md) — 構成の索引(前提、判断の基準、結論、構成図、ページ一覧、検証項目の一覧、構築の順番)
+2. [docs/selection.md](docs/selection.md) — 領域ごとの選定
+3. [docs/domestic-only.md](docs/domestic-only.md) — 国内限定の根拠(公式ドキュメント)
+4. [docs/abuse-and-cost.md](docs/abuse-and-cost.md) — 悪用・大量アクセスへの備えと費用の上限
+5. [docs/comparison.md](docs/comparison.md) — ecs 構成・serverless 構成との比較と費用の目安
+6. [docs/verification.md](docs/verification.md) — 検証項目、構築の順番、未確認の点
+7. [docs/adr/](docs/adr/) — 設計判断の記録(ADR)
 
 ドキュメントの一覧と置き方は [docs/README.md](docs/README.md) にある。
 

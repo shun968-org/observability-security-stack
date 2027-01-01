@@ -74,7 +74,7 @@ ADR-0002 では、CloudFront を外して国内限定を守るために、S3 の
 - フロントエンドと API は同じ API Gateway のオリジンになり、CORS は要らなくなった。
 - 独自ドメイン(ACM 東京)がフロントエンドと API の両方に使えるようになった。
 - 静的配信の Lambda が増える。ADOT の Lambda レイヤーは API の Lambda にだけ付ける(静的配信は計測の対象外。CloudWatch の Lambda メトリクスと API Gateway のメトリクスで見る)。
-- スロットリング時の最悪月額の概算は [design.md](../design.md) の「費用の上限」にある(両ルート 5 rps、データ転送 100 KB 前提で約 $228/月)。
+- スロットリング時の最悪月額の概算は [abuse-and-cost.md](../abuse-and-cost.md) の「費用の上限」にある(両ルート 5 rps、データ転送 100 KB 前提で約 $228/月)。
 - 参考:[Amazon API Gateway の料金](https://aws.amazon.com/api-gateway/pricing/)、[HTTP API のスロットリング](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html)、[Lambda の予約同時実行](https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html)、[Lambda のクォータ(同期の 6 MB)](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html)、[S3 の Block Public Access](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html)、[AWS Budgets の料金](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/)
 
 - 2027-01-01 追記: 悪用・大量アクセス対策を見直した([ADR-0008](0008-abuse-and-cost-guardrails.md))。静的配信の burst を 10 から 20 に上げ、ステージ既定のスロットリング(5 rps・burst 10)、Cognito のセルフサインアップ無効化、CloudWatch アラーム 9 本、AWS Budgets の月額 $50 と日額 $5 を加えた。最悪月額の概算は、DSQL の DPU の計算誤り(12.96M DPU は $128.60)を直すと約 $228/月ではなく約 $357/月(静的 100 KB・1 DPU/req 前提)になる。`429` の課金有無は未確認である。

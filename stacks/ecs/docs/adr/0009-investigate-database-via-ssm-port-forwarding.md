@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-29
-- 関連: [ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0008](0008-use-rds-for-postgresql-in-private-subnets.md)、[database.md](../database.md)(DB の中身を調べるときの接続)、[design.md](../design.md)(検証 V13)
+- 関連: [ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0008](0008-use-rds-for-postgresql-in-private-subnets.md)、[database.md](../database.md)(DB の中身を調べるときの接続)、[verification.md](../verification.md)(検証 V13)
 
 ## コンテキスト
 

@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-29
-- 関連: [ADR-0001](0001-use-opentelemetry-for-instrumentation.md)、[ADR-0002](0002-store-traces-in-grafana-tempo.md)、[design.md](../design.md)(判断の基準 6、検証 V3、V5、V7)
+- 関連: [ADR-0001](0001-use-opentelemetry-for-instrumentation.md)、[ADR-0002](0002-store-traces-in-grafana-tempo.md)、[design.md](../design.md)(判断の基準 6)、[verification.md](../verification.md)(検証 V3、V5、V7)
 
 ## コンテキスト
 

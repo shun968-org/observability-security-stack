@@ -2,7 +2,7 @@
 
 - ステータス: 置換済み（ADR-0003）
 - 日付: 2026-12-29
-- 関連: [ADR-0001](0001-use-opentelemetry-for-instrumentation.md)、[design.md](../design.md)(判断の基準、検証 V1、V3、V5)
+- 関連: [ADR-0001](0001-use-opentelemetry-for-instrumentation.md)、[design.md](../design.md)(判断の基準)、[verification.md](../verification.md)(検証 V1、V3、V5)
 
 ## コンテキスト
 

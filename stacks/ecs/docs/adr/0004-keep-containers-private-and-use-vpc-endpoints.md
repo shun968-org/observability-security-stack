@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-29
-- 関連: [ADR-0003](0003-use-managed-services-for-observability.md)、[network.md](../network.md)(プライベートサブネットから送る経路)、[design.md](../design.md)(検証 V3)
+- 関連: [ADR-0003](0003-use-managed-services-for-observability.md)、[network.md](../network.md)(プライベートサブネットから送る経路)、[verification.md](../verification.md)(検証 V3)
 
 ## コンテキスト
 

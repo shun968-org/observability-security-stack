@@ -50,7 +50,7 @@ WAF の費用は 2027-02-01 以降の新料金で、保護するリソース 1 �
 ## 結果
 
 - WAF の費用は $0 で、API Gateway の HTTP API の単価($1.29/100 万リクエスト)のまま使える。
-- 悪用への備えは、スロットリング、予約同時実行、CloudWatch アラーム、AWS Budgets に置く(ADR-0006、design.md の「費用の上限」)。
+- 悪用への備えは、スロットリング、予約同時実行、CloudWatch アラーム、AWS Budgets に置く(ADR-0006、[abuse-and-cost.md](../abuse-and-cost.md) の「費用の上限」)。
 - WAF が必要になったときの切り替え先と費用の目安をこの ADR に残した。
 - 参考:[Resources that you can protect with AWS WAF](https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works-resources.html)、[AWS WAF の料金](https://aws.amazon.com/waf/pricing/)、[Using rate-based rule statements in AWS WAF](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html)、[API Gateway の料金](https://aws.amazon.com/api-gateway/pricing/)、[API Gateway の HTTP API のスロットリング](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html)
 

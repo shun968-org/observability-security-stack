@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-29
-- 関連: [ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0006](0006-serve-frontend-from-ecs-without-cloudfront.md)、[design.md](../design.md)(ECS の料金とサービスの分け方、検証 V10)
+- 関連: [ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0006](0006-serve-frontend-from-ecs-without-cloudfront.md)、[selection.md](../selection.md)(ECS の料金とサービスの分け方)、[verification.md](../verification.md)(検証 V10)
 
 ## コンテキスト
 

@@ -11,7 +11,7 @@ email からロールとグループを引いて認可した(ecs 構成の ADR-0
 serverless 構成には ALB がなく、API は Lambda の Function URL で動く(ADR-0001)。
 Function URL は IAM 認証で CloudFront の OAC からだけ呼べるが、利用者を Google で認証する仕組みは持たない。
 
-serverless 構成の目的は、監視と脅威検知の仕組みを検証することである(design.md の「検証項目」)。
+serverless 構成の目的は、監視と脅威検知の仕組みを検証することである([verification.md](../verification.md) の「検証項目」)。
 利用者の認証そのものは検証の対象ではない。
 
 | 案 | 判定 | 理由 |

@@ -9,13 +9,15 @@ ECS Fargate で動く Go の API を対象に、監視(トレース、メトリ�
 ## 読む順
 
 1. [docs/themes.md](docs/themes.md) — 扱うテーマの決め方
-2. [docs/design.md](docs/design.md) — 構成の判断(判断の基準、候補の比較、選定、検証項目)
-3. [docs/network.md](docs/network.md) — 通信の経路とセキュリティグループ
-4. [docs/database.md](docs/database.md) — DB の選定と、DB の中身を調べる接続
-5. [docs/frontend.md](docs/frontend.md) — フロントエンドの置き場所
-6. [docs/glossary/](docs/glossary/README.md) — 辞書(用語、導入の手順、確かめた結果)
-7. [docs/local-development.md](docs/local-development.md) — ローカル開発環境の手順
-8. [docs/adr/](docs/adr/) — 設計判断の記録(ADR)
+2. [docs/design.md](docs/design.md) — 構成の判断の索引(前提、判断の基準、結論、構成、検証項目の一覧、構築の順番)
+3. [docs/selection.md](docs/selection.md) — 実行基盤と領域ごとの選定、Datadog を外した理由、ECS の料金とサービスの分け方
+4. [docs/verification.md](docs/verification.md) — 検証項目の方法、合格の基準、結果
+5. [docs/network.md](docs/network.md) — 通信の経路とセキュリティグループ
+6. [docs/database.md](docs/database.md) — DB の選定と、DB の中身を調べる接続
+7. [docs/frontend.md](docs/frontend.md) — フロントエンドの置き場所
+8. [docs/glossary/](docs/glossary/README.md) — 辞書(用語、導入の手順、確かめた結果)
+9. [docs/local-development.md](docs/local-development.md) — ローカル開発環境の手順
+10. [docs/adr/](docs/adr/) — 設計判断の記録(ADR)
 
 ドキュメントの一覧と置き方は [docs/README.md](docs/README.md) にある。
 

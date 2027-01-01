@@ -5,7 +5,12 @@ ecs 構成は同じモノレポの `stacks/ecs`、国内限定の条件を外し
 
 | ファイル | 内容 |
 | --- | --- |
-| [design.md](design.md) | 構成。前提、判断の基準、候補の比較、費用の上限(悪用・大量アクセス時の 4 ケース、WAF のルールと費用、動的 IP 拒否リスト)、案 A を採らない理由、検証項目 |
+| [design.md](design.md) | 索引。構成の全体像(前提、判断の基準、結論、構成図、ページ一覧、検証項目の一覧、構築の順番、未確認の点、参考) |
+| [domestic-only.md](domestic-only.md) | 国内限定の根拠(公式ドキュメントの原文表)と、集める・保存する・見るの対応表 |
+| [selection.md](selection.md) | 領域ごとの選定(実行基盤、フロントエンド、入口、データベース、計測と収集、保存先と画面、ログ、脅威検知) |
+| [abuse-and-cost.md](abuse-and-cost.md) | 悪用・大量アクセスへの備えと費用の上限(ルールと設定値、アラームと Budgets、4 ケースの見積もり、WAF を付けた場合の比較、動的 IP 拒否リスト、案 A を採らない理由、ルートごとの攻撃面と対策) |
+| [comparison.md](comparison.md) | ecs 構成・serverless 構成との比較と、費用の目安 |
+| [verification.md](verification.md) | 検証項目(R1〜R18)、構築の順番、未確認の点 |
 | [observability-security-stack-serverless-jp.drawio](images/observability-security-stack-serverless-jp.drawio) | 構成図。書き出した PNG は [images/observability-security-stack-serverless-jp.png](images/observability-security-stack-serverless-jp.png) |
 | [adr/](adr/) | 設計判断の記録(ADR)。Nygard 形式。書き方はモノレポのルートの `.claude/skills/managing-adrs/` にある |
 
@@ -17,7 +22,7 @@ grep -H "^- ステータス:" docs/adr/*.md
 
 ## 既存の 2 つの構成との違い
 
-[design.md](design.md) の「前提」と「ecs 構成・serverless 構成との比較」にある。
+[design.md](design.md) の「前提」と [comparison.md](comparison.md) の「ecs 構成・serverless 構成との比較」にある。
 
 ## ドキュメントの置き方
 

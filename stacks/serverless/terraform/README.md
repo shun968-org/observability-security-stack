@@ -151,7 +151,7 @@ VPC エンドポイント($184.0)と常時起動のタスク($44.98〜)がない
 - ③ の最大の費用は Lambda($127.05)と、2027-01-31 までは Bot Control のリクエスト料($129.60)である。2027-02-01 以降は Bot Control の common-level が基本リクエスト料金に含まれるので、最大の費用は Lambda になる。CloudWatch Logs は $102.78 から $24.87 に下がった。
 - CloudFront の定額プラン Pro に Bot Control(common-level)が含まれるかは公式ドキュメント上明確でない(機能表では Business と Premium にだけ印がある)。2027-01-31 までは別途として見積もっている。
 - CloudFront の定額プランは超過課金がない。③ の 129.6M リクエストは Pro の枠(1,000 万)を大きく超えるが、費用は $15 のままで、代わりに配信が調整されることがある。
-- WAF のレートベースルールと予約同時実行は厳密な上限ではない。詳細と原文は [docs/design.md](../docs/design.md) の「費用の上限」にある。
+- WAF のレートベースルールと予約同時実行は厳密な上限ではない。詳細と原文は [docs/abuse-and-cost.md](../docs/abuse-and-cost.md) の「費用の上限」にある。
 
 ## 公式ドキュメントで確かめたこと
 
@@ -285,8 +285,8 @@ Aurora DSQL のクラスタは削除保護を無効にしている(`deletion_pro
 
 ## 注意
 
-- このモジュールは `terraform validate` までを確かめており、AWS への `apply` はまだ行っていない(design.md の「検証項目」は未実施)。
+- このモジュールは `terraform validate` までを確かめており、AWS への `apply` はまだ行っていない(verification.md の「検証項目」は未実施)。
 - 検証用の認証(`X-User-Email` と `AUTH_DEFAULT_EMAIL`)は、任意の email になりすませる。検証の範囲の外に公開しない(ADR-0005)。
 - CloudFront の定額プランは Terraform で管理できない。`destroy` の前に、コンソールでペイアズユーゴーに戻すか、ディストリビューションごと削除する。
-- WAF のレートベースルールと予約同時実行は厳密な上限ではない。レート上限は検証 R9、予約同時実行は R10、Budgets の通知は R11、Bot Control と IP reputation は R12、ログの最小化は R13 で確かめる(design.md)。
+- WAF のレートベースルールと予約同時実行は厳密な上限ではない。レート上限は検証 R9、予約同時実行は R10、Budgets の通知は R11、Bot Control と IP reputation は R12、ログの最小化は R13 で確かめる(verification.md)。
 - Bot Control(common-level)はブラウザ以外の User-Agent(HTTP ライブラリや `curl`)をブロックする。検証の API 呼び出しが 403 になる可能性がある。

@@ -11,11 +11,16 @@ Lambda の予約同時実行、CloudWatch アラーム、AWS Budgets、CloudFron
 
 ## 読む順
 
-1. [docs/design.md](docs/design.md) — 構成の判断(判断の基準、候補の比較、選定、費用、検証項目、実装の結果)
-2. [docs/adr/](docs/adr/) — 設計判断の記録(ADR)
-3. [terraform/README.md](terraform/README.md) — Terraform で作るもの、ファイル構成、手順、費用の目安
-4. [examples/otel-go/README.md](examples/otel-go/README.md) — Go の API(Lambda、Aurora DSQL、OpenTelemetry)
-5. [examples/web/README.md](examples/web/README.md) — React の SPA(S3 と CloudFront、OAC の `x-amz-content-sha256`)
+1. [docs/design.md](docs/design.md) — 構成の索引(前提、判断の基準、結論、構成、ページ一覧、検証項目の一覧)
+2. [docs/selection.md](docs/selection.md) — 領域ごとの選定(候補の比較と理由)
+3. [docs/abuse-and-cost.md](docs/abuse-and-cost.md) — 費用の上限(悪用・大量アクセスへの備え、料金の比較、費用の見積もり)
+4. [docs/comparison.md](docs/comparison.md) — ecs 構成との比較、費用の目安
+5. [docs/verification.md](docs/verification.md) — 検証項目の方法と合格の基準
+6. [docs/implementation-notes.md](docs/implementation-notes.md) — 実装の結果(Terraform で作るもの、分かったこと、検証したこと)
+7. [docs/adr/](docs/adr/) — 設計判断の記録(ADR)
+8. [terraform/README.md](terraform/README.md) — Terraform で作るもの、ファイル構成、手順、費用の目安
+9. [examples/otel-go/README.md](examples/otel-go/README.md) — Go の API(Lambda、Aurora DSQL、OpenTelemetry)
+10. [examples/web/README.md](examples/web/README.md) — React の SPA(S3 と CloudFront、OAC の `x-amz-content-sha256`)
 
 ドキュメントの一覧と置き方は [docs/README.md](docs/README.md) にある。
 
@@ -128,8 +133,8 @@ curl -sS -X POST "https://<domain_name>/api/orders" \
 
 ## 検証項目
 
-[design.md](docs/design.md) の「検証項目」R1〜R13 を、実装した構成で確かめる手順は次のとおりである。
-いずれも AWS への `apply` 後に実施し、結果を design.md の表に書く。
+[verification.md](docs/verification.md) の「検証項目」R1〜R13 を、実装した構成で確かめる手順は次のとおりである。
+いずれも AWS への `apply` 後に実施し、結果を verification.md の表に書く。
 
 | # | 確かめ方 |
 | --- | --- |

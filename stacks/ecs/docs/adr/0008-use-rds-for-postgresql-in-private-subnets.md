@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2026-12-29
-- 関連: [ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0007](0007-use-ecs-fargate-instead-of-lambda.md)、[ADR-0009](0009-investigate-database-via-ssm-port-forwarding.md)、[database.md](../database.md)(データベース)、[network.md](../network.md)(プライベートサブネットから送る経路、セキュリティグループ)、[design.md](../design.md)(検証 V11、V12)
+- 関連: [ADR-0004](0004-keep-containers-private-and-use-vpc-endpoints.md)、[ADR-0007](0007-use-ecs-fargate-instead-of-lambda.md)、[ADR-0009](0009-investigate-database-via-ssm-port-forwarding.md)、[database.md](../database.md)(データベース)、[network.md](../network.md)(プライベートサブネットから送る経路、セキュリティグループ)、[verification.md](../verification.md)(検証 V11、V12)
 
 ## コンテキスト
 

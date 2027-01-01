@@ -6,7 +6,9 @@
 | ファイル | 内容 |
 | --- | --- |
 | [themes.md](themes.md) | 扱うテーマの決め方と、外したもの |
-| [design.md](design.md) | 監視と脅威検知の構成。判断の基準、候補の比較、選定、料金、検証項目、構築の順番 |
+| [design.md](design.md) | 監視と脅威検知の構成の索引。前提、判断の基準、結論、構成、ページ一覧、検証項目の一覧、構築の順番、未確認の点 |
+| [selection.md](selection.md) | 実行基盤(Lambda ではなく ECS Fargate)の比較、領域ごとの選定、Datadog を外した理由、作る前に決めておくこと、ECS の料金とサービスの分け方 |
+| [verification.md](verification.md) | 検証項目の方法、合格の基準、結果 |
 | [network.md](network.md) | 通信の経路とセキュリティグループの設定。正しい設定と誤った設定の Terraform の例 |
 | [database.md](database.md) | DB の選定(RDS と Aurora DSQL の比較)と、DB の中身を調べる接続 |
 | [frontend.md](frontend.md) | フロントエンドの置き場所。CloudFront の地理的制限、ドメイン、内部向けの ALB |

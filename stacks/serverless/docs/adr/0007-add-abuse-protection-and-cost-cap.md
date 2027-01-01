@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2027-01-01
-- 関連: [ADR-0002](0002-serve-frontend-from-s3-and-cloudfront.md)、[design.md](../design.md)(費用の上限)
+- 関連: [ADR-0002](0002-serve-frontend-from-s3-and-cloudfront.md)、[abuse-and-cost.md](../abuse-and-cost.md)(費用の上限)
 
 ## コンテキスト
 
@@ -49,5 +49,5 @@ WAF は `AWSManagedRulesCommonRuleSet` だけで、レートベースのルー�
 - **WAF のログの保存料はリクエスト数に比例する。** 定額プランは WAF ログの取り込みを含むが、CloudWatch Logs の保存料($0.033/GB・月)は含まない。ブロックされたリクエストもログに残るので、大量アクセスが続くと保存料が増える。必要ならログのフィルタや保持期間の短縮を検討する。
 - **CloudFront の定額プランは Terraform で管理できない。** コンソールで選ぶ手順を terraform/README.md に書いた。プランを選ぶと WAF の Web ACL を外せなくなる。
 - WAF の料金は 2027-02-01 に変わる(Web ACL とルールの料金がなくなり、$0.01/時間/リソースになる)。定額プランを使わない場合の費用は構築前に確認する。
-- 2027-01-01 追記:WAF に Amazon IP reputation list と Bot Control(common-level)を足し、WAF ログを BLOCK だけにフィルタし、Lambda のリクエストごとの info ログをやめて、ログの保持期間を 7 日にした。悪用時の費用と Bot Control の料金は [ADR-0008](0008-add-bot-control-ip-reputation-and-log-minimization.md) と design.md の「悪用時の費用の見積もり」にある。
+- 2027-01-01 追記:WAF に Amazon IP reputation list と Bot Control(common-level)を足し、WAF ログを BLOCK だけにフィルタし、Lambda のリクエストごとの info ログをやめて、ログの保持期間を 7 日にした。悪用時の費用と Bot Control の料金は [ADR-0008](0008-add-bot-control-ip-reputation-and-log-minimization.md) と [abuse-and-cost.md](../abuse-and-cost.md) の「悪用時の費用の見積もり」にある。
 - 参考:[AWS WAF のレートベースルール](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html)、[レートベースルールの注意点](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-caveats.html)、[Lambda の同時実行](https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html)、[AWS Budgets の料金](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/)、[CloudFront の定額プラン](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html)、[AWS Shield](https://docs.aws.amazon.com/waf/latest/developerguide/ddos-overview.html)

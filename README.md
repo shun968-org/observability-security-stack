@@ -13,7 +13,7 @@
 
 - 3 つとも、OpenTelemetry で計測し、X-Ray、AMP、CloudWatch、Amazon Managed Grafana で見て、GuardDuty で脅威を検知し、SNS から Slack に通知する。
 - 3 つとも東京リージョン(`ap-northeast-1`)で作る。検証は個人のアカウントで行い、終わったら `terraform destroy` で消す。
-- 悪用・大量アクセス時の対策と費用の上限は、各構成の `docs/design.md` の「費用の上限(悪用・大量アクセスへの備え)」にある。
+- 悪用・大量アクセス時の対策と費用の上限は、serverless 構成と serverless-jp 構成では各構成の `docs/abuse-and-cost.md` にある。費用の目安は各構成の `docs/` と `terraform/README.md` にある。
 
 ## ディレクトリ構成
 

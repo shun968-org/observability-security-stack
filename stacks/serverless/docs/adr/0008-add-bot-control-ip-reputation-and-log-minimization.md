@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2027-01-01
-- 関連: [ADR-0007](0007-add-abuse-protection-and-cost-cap.md)、[design.md](../design.md)(費用の上限)
+- 関連: [ADR-0007](0007-add-abuse-protection-and-cost-cap.md)、[abuse-and-cost.md](../abuse-and-cost.md)(費用の上限)
 
 ## コンテキスト
 

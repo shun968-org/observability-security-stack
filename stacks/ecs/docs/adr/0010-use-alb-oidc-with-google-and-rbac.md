@@ -79,4 +79,5 @@
 - ログアウトは ALB の `/logout` で行う。セッションの有効期限は ALB の `session_timeout` に従う。
 - 操作の記録は CloudWatch Logs に email とロールを残す。DB の中身は残さない(ADR-0009)。
 - 2027-01-01 追記:AWS のドキュメントは `x-amzn-oidc-data` の署名検証を must としているため、セキュリティグループを根拠に検証しない判断を改め、署名を検証するようにした。ALB の公開鍵を取得するプロキシを置き、アプリが ES256 の署名と `signer` を確かめる(ADR-0013)。ローカル開発では `ALB_ARN` を設定しないので、これまでどおり検証しない。
+- 2027-01-01 追記:「トークンの検証も ALB が行う」は、ALB のドキュメントに記述が見つからない。書かれているのは、ALB がアクセストークンをユーザー情報のエンドポイントに送ってクレームを受け取り、署名して `x-amzn-oidc-data` で渡すことである。認証を ALB に任せる決定は変わらない。
 - 参考:[OpenID Connect | Authentication | Google for Developers](https://developers.google.com/identity/openid-connect/openid-connect)、[Authenticate users using an Application Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html)

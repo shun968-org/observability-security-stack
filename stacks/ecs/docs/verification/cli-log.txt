@@ -1,0 +1,271 @@
+# observability-security-stack (ecs) sandbox 検証 CLI ログ
+# 取得日時(UTC): 2027-01-01T11:21:54Z
+# 注: アカウント ID・ドメイン・メールアドレス・ワークスペース ID・プライベート IP はマスク済み
+
+## V3: ネットワーク分離と VPC エンドポイント
+$ aws ec2 describe-nat-gateways (vpc)
+[]
+$ private route table routes
+[
+  {
+    "Subnets": [
+      "subnet-0484eb3730fd00c8b",
+      "subnet-0e7628f3ff2633ab2"
+    ],
+    "Routes": [
+      {
+        "Cidr": "<PRIVATE_IP>/16",
+        "Gw": "local",
+        "Prefix": null
+      },
+      {
+        "Cidr": null,
+        "Gw": "vpce-05e5cc6ffb815925d",
+        "Prefix": "pl-61a54008"
+      },
+      {
+        "Cidr": "169.254.170.248/29",
+        "Gw": "GuardDuty",
+        "Prefix": null
+      },
+      {
+        "Cidr": null,
+        "Gw": "GuardDuty",
+        "Prefix": null
+      }
+    ]
+  },
+  {
+    "Subnets": [
+      "subnet-00f8089a484bf309b",
+      "subnet-08b7d8ceb77c72d97"
+    ],
+    "Routes": [
+      {
+        "Cidr": "<PRIVATE_IP>/16",
+        "Gw": "local",
+        "Prefix": null
+      },
+      {
+        "Cidr": "0.0.0.0/0",
+        "Gw": "igw-03a518946f2bd3bc6",
+        "Prefix": null
+      }
+    ]
+  }
+]
+$ task ENI public IPs
+[
+    {
+        "Id": "eni-00c52188a50132327",
+        "PublicIp": null
+    }
+]
+[
+    {
+        "Id": "eni-04eb11e7bde1c986c",
+        "PublicIp": null
+    }
+]
+[
+    {
+        "Id": "eni-0c6e68a0c4f79b751",
+        "PublicIp": null
+    }
+]
+[
+    {
+        "Id": "eni-0660c565aec386c1d",
+        "PublicIp": null
+    }
+]
+$ vpc endpoints
+[
+    {
+        "Svc": "com.amazonaws.ap-northeast-1.s3",
+        "State": "available"
+    },
+    {
+        "Svc": "com.amazonaws.ap-northeast-1.xray",
+        "State": "available"
+    },
+    {
+        "Svc": "com.amazonaws.ap-northeast-1.ssmmessages",
+        "State": "available"
+    },
+    {
+        "Svc": "com.amazonaws.ap-northeast-1.aps-workspaces",
+        "State": "available"
+    },
+    {
+        "Svc": "com.amazonaws.ap-northeast-1.ecr.dkr",
+        "State": "available"
+    },
+    {
+        "Svc": "com.amazonaws.ap-northeast-1.ssm",
+        "State": "available"
+    },
+    {
+        "Svc": "com.amazonaws.ap-northeast-1.logs",
+        "State": "available"
+    },
+    {
+        "Svc": "com.amazonaws.ap-northeast-1.ec2messages",
+        "State": "available"
+    },
+    {
+        "Svc": "com.amazonaws.ap-northeast-1.ecr.api",
+        "State": "available"
+    },
+    {
+        "Svc": "com.amazonaws.ap-northeast-1.email",
+        "State": "available"
+    },
+    {
+        "Svc": "com.amazonaws.ap-northeast-1.secretsmanager",
+        "State": "available"
+    }
+]
+
+## ECS サービス
+[
+    {
+        "Name": "orders-api",
+        "Running": 2,
+        "Desired": 2,
+        "TaskDef": "arn:aws:ecs:ap-northeast-1:<ACCOUNT_ID>:task-definition/obs-sec-stack-api:14"
+    },
+    {
+        "Name": "obs-sec-stack-web",
+        "Running": 2,
+        "Desired": 2,
+        "TaskDef": "arn:aws:ecs:ap-northeast-1:<ACCOUNT_ID>:task-definition/obs-sec-stack-web:13"
+    }
+]
+
+## V6: GuardDuty 見本検知
+$ aws guardduty create-sample-findings --finding-types Recon:EC2/Portscan
+$ aws guardduty get-findings (2027-01-01T09:47:26Z に取得)
+[
+  {
+    "Type": "Recon:EC2/Portscan",
+    "Severity": 5.0,
+    "CreatedAt": "2027-01-01T09:47:26.215Z",
+    "Resource": "i-99999999",
+    "Region": "ap-northeast-1",
+    "AccountId": "<ACCOUNT_ID>"
+  }
+]
+(Slack への通知到達はユーザー確認済み。V8 のため検知器を一時無効化した後は list-detectors が空)
+
+## V4: サンプリング計測(Collector probabilistic_sampler)
+$ 結果(/tmp/v4e_result.log)
+steady 11:07:16
+100%: 50 /api/me traces (sent 50) 11:07:37
+steady 11:10:56
+10%: 6 /api/me traces (sent 100) 11:11:21
+steady 11:14:16
+1%: 1 /api/me traces (sent 300) 11:15:06
+steady 11:18:09
+restored 11:18:09
+
+## V10/V11: X-Ray トレース
+$ trace 1-ab4038b8-f35d24d8b841f91be7c2d846 (Web -> API)
+{"name": "HTTP PUT", "id": "0f4720ade5b5260b", "parent_id": null, "http": null, "status": 200}
+{"name": "orders-api", "id": "38ea30c0de3a2ef8", "parent_id": "0f4720ade5b5260b", "http": "http://<DOMAIN>/api/users/<EMAIL>", "status": 200}
+$ trace 1-44b156e6-88b2442689f63c3f5c4421df (Web -> API -> DB)
+{"name": "HTTP POST", "id": "0c9612adbc7e85a2", "parent_id": null, "kind": null}
+{"name": "orders-api", "id": "b51ff69c6208b11f", "parent_id": "0c9612adbc7e85a2", "kind": null}
+{"name": "orders@obs-sec-stack-84c5a9351b00161a6fd7030128.cvm0i2wcccrb.ap-northeast-1.rds.amazonaws.com", "id": "3873cd7d3efbda68", "parent_id": "32776b3be75db7ba", "kind": null}
+{"name": "orders@obs-sec-stack-84c5a9351b00161a6fd7030128.cvm0i2wcccrb.ap-northeast-1.rds.amazonaws.com", "id": "2b77ed212fb5e536", "parent_id": "f646cab4dc4371e7", "kind": null}
+{"name": "orders@obs-sec-stack-84c5a9351b00161a6fd7030128.cvm0i2wcccrb.ap-northeast-1.rds.amazonaws.com", "id": "2312b93b2a21cbfc", "parent_id": "ba1d4f845957281e", "kind": null}
+{"name": "orders@obs-sec-stack-84c5a9351b00161a6fd7030128.cvm0i2wcccrb.ap-northeast-1.rds.amazonaws.com", "id": "2a5b38d229683456", "parent_id": "601b822d1468ee3a", "kind": null}
+
+## V12: シークレットのローテーション
+$ aws secretsmanager describe-secret
+{
+  "RotationEnabled": true,
+  "LastRotated": "2027-01-01T19:43:49.052000+09:00",
+  "NextRotation": "2027-01-09T08:59:59+09:00",
+  "Stages": {
+    "<OLD_VERSION_ID>": ["AWSPREVIOUS"],
+    "<NEW_VERSION_ID>": ["AWSCURRENT", "AWSPENDING"]
+  }
+}
+(旧パスワード: password authentication failed / 新パスワード(sslmode=require): users = 2 をユーザー実行で確認)
+
+## V13: DB の調査とログ・S3・SSM の確認
+(SSM ポート転送経由の psql: users = 2 をユーザー実行で確認。orders テーブルは無し=注文はメモリ実装)
+$ S3 buckets / objects
+[
+    "obs-sec-stack-tfstate-<ACCOUNT_ID>"
+]
+[
+    {
+        "Key": "terraform/terraform.tfstate",
+        "Size": 308237
+    }
+]
+$ CloudWatch Logs: SELECT count の検索結果
+[]
+$ SSM セッション履歴
+[
+    {
+        "Id": "<USER>-zgoeceqg4dqcxxtz9aagcol6ce",
+        "Target": "i-05665711e091b5a76",
+        "Doc": "AWS-StartPortForwardingSessionToRemoteHost"
+    },
+    {
+        "Id": "<USER>-iaohzp6atyzppdjvvnkiqvrgga",
+        "Target": "i-05665711e091b5a76",
+        "Doc": "AWS-StartPortForwardingSessionToRemoteHost"
+    }
+]
+$ RDS ロググループ
+[
+    {
+        "Name": "/aws/rds/instance/obs-sec-stack-84c5a9351b00161a6fd7030128/postgresql"
+    },
+    {
+        "Name": "/aws/rds/instance/obs-sec-stack-c494f1006588adb60bbff08a0f/postgresql"
+    }
+]
+
+## AMP メトリクス
+$ orders_created_total (2027-01-01T19:50Z 頃に取得)
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"orders_created_total","channel":"web","job":"orders-api","otel_scope_name":"example.com/orders-api"},"value":[1798799420,"1"]}]}}
+$ db_client_operation_duration_seconds_count (抜粋)
+{"metric":{"__name__":"db_client_operation_duration_seconds_count","db_system_name":"postgresql","job":"orders-api","otel_scope_name":"github.com/exaring/otelpgx","otel_scope_version":"v0.14.0","pgx_operation_type":"prepare"},"value":[1798799420,"6"]}
+$ metric names
+{"status":"success","data":["db_client_operation_duration_seconds_bucket","db_client_operation_duration_seconds_count","db_client_operation_duration_seconds_sum","http_server_request_duration_seconds_bucket","http_server_request_duration_seconds_count","http_server_request_duration_seconds_sum","orders_created_total","target_info"]}
+## CloudWatch アラーム
+[
+    {
+        "Name": "obs-sec-stack-alb-5xx",
+        "State": "OK"
+    },
+    {
+        "Name": "obs-sec-stack-ecs-cpu",
+        "State": "OK"
+    },
+    {
+        "Name": "obs-sec-stack-rds-cpu",
+        "State": "OK"
+    }
+]
+
+## V1: Collector の送り先を debug に切り替え(アプリは変えない)
+$ task definition obs-sec-stack-api:15 の api イメージ
+<ACCOUNT_ID>.dkr.ecr.ap-northeast-1.amazonaws.com/obs-sec-stack-api:v0.2.0 (変更前と同じ)
+$ curl -H "Cookie: AWSELB_obs_sec_stack-0=..." https://<DOMAIN>/api/me -> HTTP 200 x3
+$ CloudWatch Logs (Collector debug exporter の出力)
+2027-01-01T11:39:15.200Z info ResourceTraces #0 ... service.name=orders-api service.version=0.1.0 telemetry.sdk.language=go ...
+(ほか複数件。Collector の設定だけで送り先が X-Ray からログ出力に切り替わった。CloudWatch エージェントとの比較は未実施=エージェント未導入)
+$ 復元後: aws xray get-trace-summaries (直近 2 分) -> 16 トレース(awsxray に戻して X-Ray への送信が再開)
+
+## V8: ランタイム監視の有効/無効の比較
+有効時(エージェントあり): 起動 25〜38 秒、メモリ平均 API 約 66 MB / Web 約 59.5 MB
+無効時(GuardDuty 検知器を一時削除、API タスクはエージェントなし):
+  api 2 タスク: 起動 23.4 秒 / 24.6 秒、メモリ平均 約 32 MB
+  Web は無効化中に再デプロイする前に検知器が再作成されたため、エージェントなしの値は未計測
+復元: 再作成された検知器 c42b568e... を terraform import し、ランタイム監視(ECS Fargate エージェント管理)を有効化

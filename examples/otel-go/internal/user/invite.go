@@ -1,4 +1,4 @@
-package main
+package user
 
 import (
 	"context"
@@ -40,22 +40,22 @@ func inviteText(to string, role Role, loginURL string) (subject, body string) {
 // errInviteDisabled は、招待メールの送り方が設定されていないことを表す。
 var errInviteDisabled = errors.New("招待メールの送信が設定されていない(MAIL_FROM が空)")
 
-// noopInviteMailer は何も送らない。MAIL_FROM が空のときとテストで使う。
+// NoopInviteMailer は何も送らない。MAIL_FROM が空のときとテストで使う。
 // 送信できなかったことを応答で伝えられるよう、エラーを返す。
-type noopInviteMailer struct{}
+type NoopInviteMailer struct{}
 
-func (noopInviteMailer) SendInvite(context.Context, string, Role) error {
+func (NoopInviteMailer) SendInvite(context.Context, string, Role) error {
 	return errInviteDisabled
 }
 
-// smtpInviteMailer は SMTP で招待メールを送る。ローカルの Mailpit で使う。
-type smtpInviteMailer struct {
+// SMTPInviteMailer は SMTP で招待メールを送る。ローカルの Mailpit で使う。
+type SMTPInviteMailer struct {
 	addr     string
 	from     string
 	loginURL string
 }
 
-func (m *smtpInviteMailer) SendInvite(_ context.Context, to string, role Role) error {
+func (m *SMTPInviteMailer) SendInvite(_ context.Context, to string, role Role) error {
 	subject, body := inviteText(to, role, m.loginURL)
 	msg := buildMIMEMessage(m.from, to, subject, body)
 	// ローカルの Mailpit は認証なしなので、auth は nil を渡す。
@@ -80,19 +80,19 @@ func buildMIMEMessage(from, to, subject, body string) []byte {
 	return []byte(b.String())
 }
 
-// sesAPI は sesInviteMailer が使う SES の操作。テストでは偽の実装を渡す。
-type sesAPI interface {
+// SESAPI は SESInviteMailer が使う SES の操作。テストでは偽の実装を渡す。
+type SESAPI interface {
 	SendEmail(ctx context.Context, params *sesv2.SendEmailInput, optFns ...func(*sesv2.Options)) (*sesv2.SendEmailOutput, error)
 }
 
-// sesInviteMailer は Amazon SES の API で招待メールを送る。本番で使う。
-type sesInviteMailer struct {
-	client   sesAPI
+// SESInviteMailer は Amazon SES の API で招待メールを送る。本番で使う。
+type SESInviteMailer struct {
+	client   SESAPI
 	from     string
 	loginURL string
 }
 
-func (m *sesInviteMailer) SendInvite(ctx context.Context, to string, role Role) error {
+func (m *SESInviteMailer) SendInvite(ctx context.Context, to string, role Role) error {
 	subject, body := inviteText(to, role, m.loginURL)
 	_, err := m.client.SendEmail(ctx, &sesv2.SendEmailInput{
 		FromEmailAddress: aws.String(m.from),
@@ -112,26 +112,26 @@ func (m *sesInviteMailer) SendInvite(ctx context.Context, to string, role Role) 
 	return nil
 }
 
-// newInviteMailer は環境変数から招待メールの送り方を決める。
+// NewInviteMailer は環境変数から招待メールの送り方を決める。
 //   - MAIL_FROM が空: 送らない(noop)
 //   - SMTP_ADDR がある: SMTP(Mailpit など)。認証なし
 //   - それ以外: Amazon SES(タスクロールの権限で送る)
-func newInviteMailer(ctx context.Context) (InviteMailer, error) {
+func NewInviteMailer(ctx context.Context) (InviteMailer, error) {
 	from := strings.TrimSpace(os.Getenv("MAIL_FROM"))
 	if from == "" {
 		slog.Info("MAIL_FROM が空なので、招待メールは送らない")
-		return noopInviteMailer{}, nil
+		return NoopInviteMailer{}, nil
 	}
 	loginURL := strings.TrimSpace(os.Getenv("APP_BASE_URL"))
 	if loginURL == "" {
 		loginURL = "http://localhost:3000"
 	}
 	if addr := strings.TrimSpace(os.Getenv("SMTP_ADDR")); addr != "" {
-		return &smtpInviteMailer{addr: addr, from: from, loginURL: loginURL}, nil
+		return &SMTPInviteMailer{addr: addr, from: from, loginURL: loginURL}, nil
 	}
 	cfg, err := config.LoadDefaultConfig(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("AWS の設定を読めなかった: %w", err)
 	}
-	return &sesInviteMailer{client: sesv2.NewFromConfig(cfg), from: from, loginURL: loginURL}, nil
+	return &SESInviteMailer{client: sesv2.NewFromConfig(cfg), from: from, loginURL: loginURL}, nil
 }

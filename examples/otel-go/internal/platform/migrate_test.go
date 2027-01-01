@@ -1,13 +1,15 @@
-package main
+package platform
 
 import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // expectedMigrationVersions は、埋め込まれたマイグレーションのバージョンを
@@ -29,7 +31,7 @@ func expectedMigrationVersions(t *testing.T) []string {
 	return versions
 }
 
-// fakeMigrationDB は migrationDB のフェイク。適用したバージョンを記録する。
+// fakeMigrationDB は MigrationDB のフェイク。適用したバージョンを記録する。
 type fakeMigrationDB struct {
 	applied      map[string]bool
 	calls        []string
@@ -75,7 +77,7 @@ func (f *fakeMigrationDB) ApplyMigration(_ context.Context, version, sql string)
 	return nil
 }
 
-// fakeSQLExecutor は sqlExecutor のフェイク。実行した SQL を記録する。
+// fakeSQLExecutor は SQLExecutor のフェイク。実行した SQL を記録する。
 type fakeSQLExecutor struct {
 	queries []string
 	err     error
@@ -92,7 +94,7 @@ func TestApplyMigrationsRecordsAndSkipsApplied(t *testing.T) {
 	db := newFakeMigrationDB()
 
 	// Act: 1 回目は未適用のマイグレーションを適用する。
-	if err := applyMigrations(ctx, db); err != nil {
+	if err := ApplyMigrations(ctx, db); err != nil {
 		t.Fatalf("1 回目のマイグレーション適用に失敗した: %v", err)
 	}
 	firstCalls := append([]string(nil), db.calls...)
@@ -122,7 +124,7 @@ func TestApplyMigrationsRecordsAndSkipsApplied(t *testing.T) {
 	}
 
 	// Act: 2 回目(再起動を想定)は適用済みなので何も適用しない。
-	if err := applyMigrations(ctx, db); err != nil {
+	if err := ApplyMigrations(ctx, db); err != nil {
 		t.Fatalf("2 回目のマイグレーション適用に失敗した: %v", err)
 	}
 
@@ -159,7 +161,7 @@ func TestApplyMigrationsErrors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			err := applyMigrations(context.Background(), tc.db)
+			err := ApplyMigrations(context.Background(), tc.db)
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
@@ -174,7 +176,7 @@ func TestApplySeedExecutesSeedSQL(t *testing.T) {
 	exec := &fakeSQLExecutor{}
 
 	// Act
-	if err := applySeed(context.Background(), exec); err != nil {
+	if err := ApplySeed(context.Background(), exec); err != nil {
 		t.Fatalf("seed の適用に失敗した: %v", err)
 	}
 
@@ -198,12 +200,78 @@ func TestApplySeedError(t *testing.T) {
 	exec := &fakeSQLExecutor{err: errors.New("テスト用のエラー")}
 
 	// Act
-	err := applySeed(context.Background(), exec)
+	err := ApplySeed(context.Background(), exec)
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "seed の適用に失敗した") {
 		t.Fatalf("seed の適用エラーになるはず: got %v", err)
 	}
+}
+
+// setupPGPool は、TEST_DATABASE_DSN があれば実際の Postgres に接続してプールを返す。
+// 無ければ統合テストを飛ばす。
+func setupPGPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_DSN")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_DSN が設定されていないので Postgres の統合テストを飛ばす")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("Postgres に接続できない: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := pool.Ping(ctx); err != nil {
+		t.Fatalf("Postgres に ping できない: %v", err)
+	}
+	return pool
+}
+
+// setupPGPoolWithSchema は、TEST_DATABASE_DSN があれば接続してマイグレーションを適用し、
+// users を空にしたプールを返す。無ければ統合テストを飛ばす。
+func setupPGPoolWithSchema(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := setupPGPool(t)
+	ctx := context.Background()
+	// マイグレーションでテーブルを用意する(すでに適用済みなら何もしない)。
+	if err := ApplyMigrations(ctx, NewPGMigrationDB(pool)); err != nil {
+		t.Fatalf("マイグレーションを適用できない: %v", err)
+	}
+	// TEST_DATABASE_DSN はテスト専用の DB を指す前提で、毎回空にしてから始める。
+	// user_groups は ON DELETE CASCADE なので users を空にすれば所属も消える。
+	if _, err := pool.Exec(ctx, `TRUNCATE users CASCADE`); err != nil {
+		t.Fatalf("users を空にできない: %v", err)
+	}
+	return pool
+}
+
+// seedUser は seed で入ったユーザのロールと所属グループ。
+type seedUser struct {
+	Role   string
+	Groups []string
+}
+
+// getSeedUser は users と user_groups からユーザのロールと所属グループを読む。
+func getSeedUser(ctx context.Context, pool *pgxpool.Pool, email string) (seedUser, error) {
+	var u seedUser
+	if err := pool.QueryRow(ctx, `SELECT role FROM users WHERE email = $1`, email).Scan(&u.Role); err != nil {
+		return seedUser{}, err
+	}
+	rows, err := pool.Query(ctx,
+		`SELECT group_name FROM user_groups WHERE email = $1 ORDER BY group_name`, email)
+	if err != nil {
+		return seedUser{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var group string
+		if err := rows.Scan(&group); err != nil {
+			return seedUser{}, err
+		}
+		u.Groups = append(u.Groups, group)
+	}
+	return u, rows.Err()
 }
 
 func TestPGApplyMigrationsRecordsAndDoesNotReapply(t *testing.T) {
@@ -213,10 +281,10 @@ func TestPGApplyMigrationsRecordsAndDoesNotReapply(t *testing.T) {
 	if _, err := pool.Exec(ctx, `DROP TABLE IF EXISTS user_groups, users, schema_migrations CASCADE`); err != nil {
 		t.Fatalf("テーブルを消せない: %v", err)
 	}
-	db := &pgMigrationDB{pool: pool}
+	db := NewPGMigrationDB(pool)
 
 	// Act: 1 回目
-	if err := applyMigrations(ctx, db); err != nil {
+	if err := ApplyMigrations(ctx, db); err != nil {
 		t.Fatalf("1 回目のマイグレーション適用に失敗した: %v", err)
 	}
 
@@ -238,7 +306,7 @@ func TestPGApplyMigrationsRecordsAndDoesNotReapply(t *testing.T) {
 	}
 
 	// Act: 2 回目(再起動を想定)
-	if err := applyMigrations(ctx, db); err != nil {
+	if err := ApplyMigrations(ctx, db); err != nil {
 		t.Fatalf("2 回目のマイグレーション適用に失敗した: %v", err)
 	}
 
@@ -250,32 +318,32 @@ func TestPGApplyMigrationsRecordsAndDoesNotReapply(t *testing.T) {
 
 func TestPGApplySeedIdempotent(t *testing.T) {
 	// Arrange
-	store, pool, _ := setupPGTest(t)
+	pool := setupPGPoolWithSchema(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `TRUNCATE users CASCADE`); err != nil {
 		t.Fatalf("users を空にできない: %v", err)
 	}
 
 	// Act: 2 回適用してもエラーにならない(冪等)。
-	if err := applySeed(ctx, pool); err != nil {
+	if err := ApplySeed(ctx, pool); err != nil {
 		t.Fatalf("1 回目の seed 適用に失敗した: %v", err)
 	}
-	if err := applySeed(ctx, pool); err != nil {
+	if err := ApplySeed(ctx, pool); err != nil {
 		t.Fatalf("2 回目の seed 適用に失敗した: %v", err)
 	}
 
 	// Assert: 期待した 4 人とグループ所属が重複せずに入る。
 	want := map[string]struct {
-		role   Role
+		role   string
 		groups []string
 	}{
-		"admin@example.com":    {RoleAdmin, []string{}},
-		"manager@example.com":  {RoleManager, []string{"sales"}},
-		"operator@example.com": {RoleOperator, []string{"sales"}},
-		"viewer@example.com":   {RoleViewer, []string{"sales", "support"}},
+		"admin@example.com":    {"admin", []string{}},
+		"manager@example.com":  {"manager", []string{"sales"}},
+		"operator@example.com": {"operator", []string{"sales"}},
+		"viewer@example.com":   {"viewer", []string{"sales", "support"}},
 	}
 	for email, w := range want {
-		u, err := store.Get(ctx, email)
+		u, err := getSeedUser(ctx, pool, email)
 		if err != nil {
 			t.Fatalf("seed のユーザ %s が入っているはず: %v", email, err)
 		}

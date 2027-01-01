@@ -1,4 +1,4 @@
-package main
+package platform
 
 import (
 	"context"
@@ -22,7 +22,7 @@ const seedFileName = "seed.sql"
 
 // migrationDB は、マイグレーションの適用に使う DB の操作。
 // テストではフェイクに差し替えて、Postgres なしで記録と二重適用の判定を確かめる。
-type migrationDB interface {
+type MigrationDB interface {
 	// EnsureSchemaMigrations は schema_migrations テーブルがなければ作る。
 	EnsureSchemaMigrations(ctx context.Context) error
 	// AppliedVersions は適用済みのバージョンの集合を返す。
@@ -32,16 +32,21 @@ type migrationDB interface {
 }
 
 // sqlExecutor は、seed のような SQL をそのまま実行する操作。
-type sqlExecutor interface {
+type SQLExecutor interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-// pgMigrationDB は migrationDB の Postgres 実装。
-type pgMigrationDB struct {
+// PGMigrationDB は MigrationDB の Postgres 実装。
+type PGMigrationDB struct {
 	pool *pgxpool.Pool
 }
 
-func (d *pgMigrationDB) EnsureSchemaMigrations(ctx context.Context) error {
+// NewPGMigrationDB は、pgxpool を使う MigrationDB を作る。
+func NewPGMigrationDB(pool *pgxpool.Pool) *PGMigrationDB {
+	return &PGMigrationDB{pool: pool}
+}
+
+func (d *PGMigrationDB) EnsureSchemaMigrations(ctx context.Context) error {
 	_, err := d.pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version TEXT PRIMARY KEY,
 		applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -49,7 +54,7 @@ func (d *pgMigrationDB) EnsureSchemaMigrations(ctx context.Context) error {
 	return err
 }
 
-func (d *pgMigrationDB) AppliedVersions(ctx context.Context) (map[string]bool, error) {
+func (d *PGMigrationDB) AppliedVersions(ctx context.Context) (map[string]bool, error) {
 	rows, err := d.pool.Query(ctx, `SELECT version FROM schema_migrations`)
 	if err != nil {
 		return nil, err
@@ -66,7 +71,7 @@ func (d *pgMigrationDB) AppliedVersions(ctx context.Context) (map[string]bool, e
 	return out, rows.Err()
 }
 
-func (d *pgMigrationDB) ApplyMigration(ctx context.Context, version, sql string) error {
+func (d *PGMigrationDB) ApplyMigration(ctx context.Context, version, sql string) error {
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -84,7 +89,7 @@ func (d *pgMigrationDB) ApplyMigration(ctx context.Context, version, sql string)
 // applyMigrations は migrations/*.sql をファイル名順に適用し、適用済みのバージョンを記録する。
 // すでに適用済みのバージョンは飛ばすので、再起動しても二重に適用しない。
 // seed.sql は統合テスト用なので、ここでは適用しない。
-func applyMigrations(ctx context.Context, db migrationDB) error {
+func ApplyMigrations(ctx context.Context, db MigrationDB) error {
 	if err := db.EnsureSchemaMigrations(ctx); err != nil {
 		return fmt.Errorf("schema_migrations テーブルの作成に失敗した: %w", err)
 	}
@@ -120,7 +125,7 @@ func applyMigrations(ctx context.Context, db migrationDB) error {
 
 // applySeed は統合テスト用の seed.sql を適用する。
 // seed.sql は ON CONFLICT DO NOTHING で書いてあるので、何度適用しても重複しない。
-func applySeed(ctx context.Context, db sqlExecutor) error {
+func ApplySeed(ctx context.Context, db SQLExecutor) error {
 	body, err := migrationFiles.ReadFile("migrations/" + seedFileName)
 	if err != nil {
 		return fmt.Errorf("seed.sql の読み込みに失敗した: %w", err)

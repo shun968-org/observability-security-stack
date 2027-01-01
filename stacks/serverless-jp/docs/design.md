@@ -13,7 +13,7 @@ observability-security-stack-serverless は費用を 0 に近づけるために�
 
 2 つの既存の構成との違いは次のとおりである。
 
-| 条件 | メインの構成 | serverless の構成 | この構成 |
+| 条件 | ecs | serverless | serverless-jp |
 | --- | --- | --- | --- |
 | 通信の経路と処理の場所の国内限定 | ある | **ない。** CloudFront を使う | **ある。** CloudFront を使わない |
 | 実行環境の置き場所 | VPC のプライベートサブネット | VPC の外 | VPC の外 |
@@ -532,7 +532,7 @@ serverless の構成と同じである(ADR-0004)。
 
 ## 既存の 2 つの構成との比較
 
-| 観点 | メインの構成 | serverless の構成 | この構成 |
+| 観点 | ecs | serverless | serverless-jp |
 | --- | --- | --- | --- |
 | VPC | プライベートサブネットと VPC エンドポイント(9 種、月 $184.0) | なし | なし |
 | 実行基盤 | ECS Fargate(最低月 $11.25/タスク) | Lambda | Lambda |

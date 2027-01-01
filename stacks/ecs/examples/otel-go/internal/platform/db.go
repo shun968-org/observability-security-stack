@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 	"github.com/exaring/otelpgx"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -50,19 +51,51 @@ func (awsSecretFetcher) SecretString(ctx context.Context, secretARN string) (str
 	return *out.SecretString, nil
 }
 
+// fetchDBSecret は Secrets Manager から DB の接続情報を取得して解釈する。
+func fetchDBSecret(ctx context.Context, fetcher secretFetcher, secretARN string) (dbSecret, error) {
+	secretString, err := fetcher.SecretString(ctx, secretARN)
+	if err != nil {
+		return dbSecret{}, err
+	}
+	var secret dbSecret
+	if err := json.Unmarshal([]byte(secretString), &secret); err != nil {
+		return dbSecret{}, fmt.Errorf("シークレットの JSON を解釈できない: %w", err)
+	}
+	if secret.Username == "" || secret.Password == "" {
+		return dbSecret{}, errors.New("シークレットに username か password がない")
+	}
+	return secret, nil
+}
+
+// refreshCredentials は、新しい接続を張る直前に最新のシークレットを読む関数を返す。
+// 起動時のパスワードを使い続けると、ローテーションの後に張る接続が認証に失敗する(ADR-0008)。
+func refreshCredentials(fetcher secretFetcher, secretARN string) func(context.Context, *pgx.ConnConfig) error {
+	return func(ctx context.Context, cfg *pgx.ConnConfig) error {
+		secret, err := fetchDBSecret(ctx, fetcher, secretARN)
+		if err != nil {
+			return err
+		}
+		cfg.User = secret.Username
+		cfg.Password = secret.Password
+		return nil
+	}
+}
+
 // newPool は pgxpool の設定に OpenTelemetry のトレーサー(otelpgx)を付けてプールを作る。
 // SQL の実行はスパンになる。文そのものは属性に載せず、結果の値も記録しない(ADR-0009)。
-func newPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+// beforeConnect は新しい接続のたびに呼ばれる。要らなければ nil にする。
+func newPool(ctx context.Context, dsn string, beforeConnect func(context.Context, *pgx.ConnConfig) error) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, err
 	}
 	cfg.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithDisableSQLStatementInAttributes())
+	cfg.BeforeConnect = beforeConnect
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 
 func ConnectWithDSN(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
-	pool, err := newPool(ctx, dsn)
+	pool, err := newPool(ctx, dsn, nil)
 	if err != nil {
 		return nil, fmt.Errorf("DB の設定に失敗した: %w", err)
 	}
@@ -88,19 +121,12 @@ func ConnectDBWith(ctx context.Context, host string, fetcher secretFetcher) (*pg
 	}
 	dbName := strings.TrimSpace(os.Getenv("DB_NAME"))
 
-	secretString, err := fetcher.SecretString(ctx, secretARN)
+	secret, err := fetchDBSecret(ctx, fetcher, secretARN)
 	if err != nil {
 		return nil, err
 	}
-	var secret dbSecret
-	if err := json.Unmarshal([]byte(secretString), &secret); err != nil {
-		return nil, fmt.Errorf("シークレットの JSON を解釈できない: %w", err)
-	}
-	if secret.Username == "" || secret.Password == "" {
-		return nil, errors.New("シークレットに username か password がない")
-	}
 
-	pool, err := newPool(ctx, buildDSN(host, dbName, secret.Username, secret.Password))
+	pool, err := newPool(ctx, buildDSN(host, dbName, secret.Username, secret.Password), refreshCredentials(fetcher, secretARN))
 	if err != nil {
 		return nil, fmt.Errorf("DB の設定に失敗した: %w", err)
 	}

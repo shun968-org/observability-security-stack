@@ -175,17 +175,18 @@ func newHandler(store UserStore, ordersCreated metric.Int64Counter) http.Handler
 		slog.Error("招待メールの送り方の初期化に失敗した。招待メールは送らない", "error", err)
 		mailer = noopInviteMailer{}
 	}
-	return newHandlerWithDeps(store, ordersCreated, normalizeEmail(os.Getenv("AUTH_DEV_EMAIL")), mailer)
+	return newHandlerWithDeps(store, ordersCreated, normalizeEmail(os.Getenv("AUTH_DEV_EMAIL")), mailer, oidcVerifierFromEnv())
 }
 
 // newHandlerWithDevEmail は招待メールを送らないハンドラを作る。テストで使う。
 func newHandlerWithDevEmail(store UserStore, ordersCreated metric.Int64Counter, devEmail string) http.Handler {
-	return newHandlerWithDeps(store, ordersCreated, devEmail, noopInviteMailer{})
+	return newHandlerWithDeps(store, ordersCreated, devEmail, noopInviteMailer{}, nil)
 }
 
 // newHandlerWithDeps はルートを登録し、認証・認可のミドルウェアで包んだハンドラを返す。
 // devEmail はローカル開発専用の AUTH_DEV_EMAIL の値。ヘッダがないときだけ使う。
-func newHandlerWithDeps(store UserStore, ordersCreated metric.Int64Counter, devEmail string, mailer InviteMailer) http.Handler {
+// verifier が nil なら x-amzn-oidc-data の署名を検証しない(ローカル開発)。
+func newHandlerWithDeps(store UserStore, ordersCreated metric.Int64Counter, devEmail string, mailer InviteMailer, verifier *oidcVerifier) http.Handler {
 	a := &api{store: store, ordersCreated: ordersCreated, mailer: mailer}
 
 	mux := http.NewServeMux()
@@ -203,7 +204,7 @@ func newHandlerWithDeps(store UserStore, ordersCreated metric.Int64Counter, devE
 	mux.HandleFunc("DELETE /api/users/{email}/groups/{group}", a.handleRemoveFromGroup)
 	mux.HandleFunc("DELETE /api/users/{email}", a.handleDeleteUser)
 
-	return authzMiddleware(store, devEmail, mux)
+	return authzMiddleware(store, devEmail, verifier, mux)
 }
 
 // handleMe は認証済みのユーザの email、role、所属グループを返す。全ロールで呼べる。

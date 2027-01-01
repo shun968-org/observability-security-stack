@@ -65,6 +65,22 @@ resource "aws_ecs_task_definition" "api" {
           name  = "APP_BASE_URL"
           value = "https://${var.domain_name}"
         },
+        # x-amzn-oidc-data の署名を検証する(ADR-0013)。ALB の ARN と、公開鍵を配る場所を渡す。
+        # ALB_ARN が空のときは検証しない。ここでは必ず設定する。
+        {
+          name  = "ALB_ARN"
+          value = aws_lb.this.arn
+        },
+        {
+          name  = "OIDC_KEYS_URL"
+          value = local.oidc_keys_url
+        },
+        # 公開鍵はインターネット上の URL で配られるため、プロキシ経由で取る。
+        # ほかの通信に影響させないよう、環境変数の HTTPS_PROXY ではなく専用の値にする。
+        {
+          name  = "OIDC_KEYS_PROXY"
+          value = "http://${aws_instance.oidc_proxy.private_ip}:${local.oidc_proxy_port}"
+        },
         # アプリは Collector の OTLP の受け口だけを知る。送り先は Collector が決める。
         {
           name  = "OTEL_EXPORTER_OTLP_ENDPOINT"

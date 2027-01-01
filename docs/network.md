@@ -7,6 +7,8 @@
 本番を想定し、タスクはパブリック IP を付けずにプライベートサブネットに置く。
 外への通信は VPC エンドポイントだけで行い、NAT Gateway は置かない。
 インターネットから届くのは ALB だけである。
+例外として、ALB の公開鍵(`https://public-keys.auth.elb.<region>.amazonaws.com/<kid>`)を取得して `x-amzn-oidc-data` の署名を検証するためのプロキシを 1 台だけパブリックサブネットに置く(ADR-0013)。
+プロキシが通すのは公開鍵のホストだけで、タスクからインターネットへ直接は出られない。
 経路の比較と判断の理由は [ADR-0004](adr/0004-keep-containers-private-and-use-vpc-endpoints.md) に記録した。
 
 置く VPC エンドポイントは次のとおりである。
@@ -51,6 +53,7 @@
 タスクが受けるのは ALB からのアプリのポートだけで、外へ出るのは VPC エンドポイントと S3 への HTTPS だけである。
 ALB は、OIDC 認証(Google)のために Google のエンドポイントへ HTTPS(443)で出る(ADR-0010)。
 Web タスク用のセキュリティグループ(`aws_security_group.web`)も置き、ALB からの 8080 だけを受けて、外へは VPC エンドポイントへの HTTPS だけを出す(ADR-0011)。
+タスクは、ALB の公開鍵を取るプロキシ(`aws_security_group.oidc_proxy`)への 3128 番だけを追加で許可する(ADR-0013)。プロキシはタスクからの接続だけを受け、公開鍵の配布先(CloudFront)へ HTTPS で出る。
 
 ```hcl
 # ALB:インターネットから届くのはここだけ。HTTPS だけを受ける。
@@ -132,6 +135,38 @@ resource "aws_vpc_security_group_egress_rule" "task_to_db" {
   ip_protocol                  = "tcp"
   from_port                    = 5432
   to_port                      = 5432
+}
+
+# タスクからは、ALB の公開鍵を取るプロキシへだけ接続する(ADR-0013)。
+resource "aws_vpc_security_group_egress_rule" "task_to_oidc_proxy" {
+  security_group_id            = aws_security_group.task.id
+  referenced_security_group_id = aws_security_group.oidc_proxy.id
+  ip_protocol                  = "tcp"
+  from_port                    = 3128
+  to_port                      = 3128
+}
+
+# プロキシ: タスクからの接続だけを受ける。インターネットからは受け付けない。
+resource "aws_security_group" "oidc_proxy" {
+  name   = "orders-api-oidc-proxy"
+  vpc_id = var.vpc_id
+}
+
+resource "aws_vpc_security_group_ingress_rule" "oidc_proxy_from_task" {
+  security_group_id            = aws_security_group.oidc_proxy.id
+  referenced_security_group_id = aws_security_group.task.id
+  ip_protocol                  = "tcp"
+  from_port                    = 3128
+  to_port                      = 3128
+}
+
+# プロキシから外へは、公開鍵の配布先(CloudFront)への HTTPS だけ。Squid でも宛先を公開鍵のホスト名に限る。
+resource "aws_vpc_security_group_egress_rule" "oidc_proxy_to_keys" {
+  security_group_id = aws_security_group.oidc_proxy.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
 }
 
 # GuardDuty のランタイム監視のエージェントが、GuardDuty が自動作成する VPC エンドポイント

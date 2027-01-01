@@ -70,7 +70,7 @@ func TestUpsertUserInvite(t *testing.T) {
 		// Arrange
 		store := newTestStore(t, map[string]Role{"admin@example.com": RoleAdmin}, nil)
 		mailer := &fakeInviteMailer{}
-		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer)
+		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer, nil)
 
 		// Act
 		rec := do(t, h, http.MethodPut, "/api/users/viewer@example.com", "admin@example.com", `{"role":"viewer"}`)
@@ -102,7 +102,7 @@ func TestUpsertUserInvite(t *testing.T) {
 			"viewer@example.com": RoleViewer,
 		}, nil)
 		mailer := &fakeInviteMailer{}
-		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer)
+		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer, nil)
 
 		// Act
 		rec := do(t, h, http.MethodPut, "/api/users/viewer@example.com", "admin@example.com", `{"role":"operator"}`)
@@ -127,7 +127,7 @@ func TestUpsertUserInvite(t *testing.T) {
 		// Arrange
 		store := newTestStore(t, map[string]Role{"admin@example.com": RoleAdmin}, nil)
 		mailer := &fakeInviteMailer{sendErr: errors.New("送信に失敗")}
-		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer)
+		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer, nil)
 
 		// Act
 		rec := do(t, h, http.MethodPut, "/api/users/viewer@example.com", "admin@example.com", `{"role":"viewer"}`)
@@ -152,7 +152,7 @@ func TestUpsertUserInvite(t *testing.T) {
 		// Arrange
 		store := newTestStore(t, map[string]Role{"manager@example.com": RoleManager}, map[string][]string{"manager@example.com": {"sales"}})
 		mailer := &fakeInviteMailer{}
-		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer)
+		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer, nil)
 
 		// Act
 		rec := do(t, h, http.MethodPut, "/api/users/new@example.com", "manager@example.com", `{"role":"viewer"}`)
@@ -175,7 +175,7 @@ func TestResendInvite(t *testing.T) {
 			"viewer@example.com": RoleViewer,
 		}, nil)
 		mailer := &fakeInviteMailer{}
-		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer)
+		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer, nil)
 
 		// Act
 		rec := do(t, h, http.MethodPost, "/api/users/viewer@example.com/invite", "admin@example.com", "")
@@ -197,7 +197,7 @@ func TestResendInvite(t *testing.T) {
 			"viewer@example.com":  RoleViewer,
 		}, map[string][]string{"manager@example.com": {"sales"}, "viewer@example.com": {"sales"}})
 		mailer := &fakeInviteMailer{}
-		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer)
+		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer, nil)
 
 		// Act
 		rec := do(t, h, http.MethodPost, "/api/users/viewer@example.com/invite", "manager@example.com", "")
@@ -215,7 +215,7 @@ func TestResendInvite(t *testing.T) {
 		// Arrange
 		store := newTestStore(t, map[string]Role{"admin@example.com": RoleAdmin}, nil)
 		mailer := &fakeInviteMailer{}
-		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer)
+		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer, nil)
 
 		// Act
 		rec := do(t, h, http.MethodPost, "/api/users/nobody@example.com/invite", "admin@example.com", "")
@@ -236,7 +236,7 @@ func TestResendInvite(t *testing.T) {
 			"viewer@example.com": RoleViewer,
 		}, nil)
 		mailer := &fakeInviteMailer{sendErr: errors.New("送信に失敗")}
-		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer)
+		h := newHandlerWithDeps(store, newTestCounter(t), "", mailer, nil)
 
 		// Act
 		rec := do(t, h, http.MethodPost, "/api/users/viewer@example.com/invite", "admin@example.com", "")

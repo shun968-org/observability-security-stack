@@ -1,0 +1,65 @@
+name: Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ecs:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # コミット前の lefthook と同じ検査を、PR でも必ず走らせる。
+      - name: Check ADR format
+        working-directory: stacks/ecs
+        run: scripts/check-adr-format.sh docs/adr/*.md
+
+      - name: Check Go layering
+        working-directory: stacks/ecs
+        run: scripts/check-go-layering.sh
+
+      - name: Check Web layering
+        working-directory: stacks/ecs
+        run: scripts/check-web-layering.sh
+
+  serverless:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check ADR format
+        working-directory: stacks/serverless
+        run: scripts/check-adr-format.sh docs/adr/*.md
+
+      - name: Check Go layering
+        working-directory: stacks/serverless
+        run: scripts/check-go-layering.sh
+
+      - name: Check Web layering
+        working-directory: stacks/serverless
+        run: scripts/check-web-layering.sh
+
+      - name: Check Terraform format
+        uses: dflook/terraform-fmt@v1
+        with:
+          path: stacks/serverless/terraform
+
+  serverless-jp:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check ADR format
+        working-directory: stacks/serverless-jp
+        run: scripts/check-adr-format.sh docs/adr/*.md

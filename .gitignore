@@ -1,0 +1,19 @@
+# ローカル開発用の環境変数(.env)
+.env
+
+# Node の依存とビルド成果物
+node_modules/
+coverage/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+
+# ローカルのレビューのスナップショット
+.impeccable/
+
+# OS のファイル
+.DS_Store

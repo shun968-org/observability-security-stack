@@ -1,13 +1,13 @@
 # ドキュメント
 
 国内限定を VPC なしで守る構成(非公開 S3 を API Gateway の REST API + Lambda で配信、リージョナル AWS WAF、Aurora DSQL)を扱う。
-メインの構成は別のリポジトリ `observability-security-stack`、国内限定の条件を外したサーバーレス構成は `observability-security-stack-serverless` にある。
+メインの構成は同じモノレポの `stacks/ecs`、国内限定の条件を外したサーバーレス構成は `stacks/serverless` にある。
 
 | ファイル | 内容 |
 | --- | --- |
 | [design.md](design.md) | 構成。前提、判断の基準、候補の比較、費用の上限(悪用・大量アクセス時の 4 ケース、WAF のルールと費用、動的 IP 拒否リスト)、案 A を採らない理由、検証項目 |
 | [observability-security-stack-serverless-jp.drawio](images/observability-security-stack-serverless-jp.drawio) | 構成図。書き出した PNG は [images/observability-security-stack-serverless-jp.png](images/observability-security-stack-serverless-jp.png) |
-| [adr/](adr/) | 設計判断の記録(ADR)。Nygard 形式。書き方は `.claude/skills/managing-adrs/` にある |
+| [adr/](adr/) | 設計判断の記録(ADR)。Nygard 形式。書き方はモノレポのルートの `.claude/skills/managing-adrs/` にある |
 
 ADR は一覧を持たない。各 ADR のステータス欄を唯一の情報源とし、次で確かめる。
 

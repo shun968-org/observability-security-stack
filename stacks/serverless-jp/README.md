@@ -23,9 +23,9 @@ S3 は非公開にして API Gateway(REST API、東京、リージョナル)と 
 | `docs/adr/` | 設計判断の記録(ADR) |
 | `docs/images/` | 構成図(`.drawio` と `.png`) |
 | `scripts/` | スクリプト(ADR の書式チェック) |
-| `.claude/skills/managing-adrs/` | ADR の書き方 |
+| `.claude/skills/managing-adrs/`(モノレポのルート) | ADR の書き方 |
 
-## 関連リポジトリ
+## 同じモノレポの構成
 
-- `observability-security-stack` — メインの構成(ECS Fargate、RDS、VPC エンドポイント)
-- `observability-security-stack-serverless` — 国内限定の要件を外したサーバーレス構成(CloudFront を使用)
+- [stacks/ecs](../ecs/README.md) — メインの構成(ECS Fargate、RDS、VPC エンドポイント)
+- [stacks/serverless](../serverless/README.md) — 国内限定の要件を外したサーバーレス構成(CloudFront を使用)

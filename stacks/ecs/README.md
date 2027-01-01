@@ -36,7 +36,7 @@ ECS Fargate で動く Go の API を対象に、監視(トレース、メトリ�
 | `scripts/` | スクリプト(ADR の書式、Go と Web のパッケージの依存の検査) |
 | `lefthook.yml` | コミット前の検査(ADR の書式、パッケージの依存の向き)の設定 |
 | `.github/` | Dependabot、SonarQube Cloud、検査のワークフロー |
-| `.claude/skills/managing-adrs/` | ADR の書き方 |
+| `.claude/skills/managing-adrs/`(モノレポのルート) | ADR の書き方 |
 
 ## ローカルで動かす(フロントエンドとバックエンド)
 
@@ -97,7 +97,7 @@ docker compose up --build
 - 基本の構成は、別のリポジトリ `practice-terraform` の演習で作ったものを前提にする。
 - 図の元は `docs/**/images/*.drawio` で、PNG は draw.io の CLI で書き出す。
 
-## 関連リポジトリ
+## 同じモノレポの構成
 
-- `observability-security-stack-serverless` — 国内限定の要件を外したサーバーレス構成(S3、CloudFront、Lambda、Aurora DSQL)
-- `observability-security-stack-serverless-jp` — VPC と CloudFront を使わずに国内限定を守るサーバーレス構成
+- [stacks/serverless](../serverless/README.md) — 国内限定の要件を外したサーバーレス構成(S3、CloudFront、Lambda、Aurora DSQL)
+- [stacks/serverless-jp](../serverless-jp/README.md) — VPC と CloudFront を使わずに国内限定を守るサーバーレス構成

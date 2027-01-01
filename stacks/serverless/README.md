@@ -32,7 +32,7 @@ Lambda の予約同時実行、CloudWatch アラーム、AWS Budgets、CloudFron
 | `scripts/` | スクリプト(ADR の書式、Go と Web の依存の向き、Lambda のパッケージ作成) |
 | `lefthook.yml` | コミット前の検査(ADR の書式、パッケージの依存の向き)の設定 |
 | `.github/` | Dependabot、検査のワークフロー |
-| `.claude/skills/managing-adrs/` | ADR の書き方 |
+| `.claude/skills/managing-adrs/`(モノレポのルート) | ADR の書き方 |
 
 ## ローカルで動かす(テストとビルド)
 
@@ -157,7 +157,7 @@ curl -sS -X POST "https://<domain_name>/api/orders" \
 
 クローンしたあとに 1 回だけ、リポジトリのルートで `lefthook install` を実行すると、`.git/hooks/pre-commit` が作られて有効になる。CI(`.github/workflows/checks.yml`)でも同じ検査と `terraform fmt` を走らせる。
 
-## 関連リポジトリ
+## 同じモノレポの構成
 
-- `observability-security-stack` — メインの構成(ECS Fargate、RDS、VPC エンドポイント)
-- `observability-security-stack-serverless-jp` — VPC と CloudFront を使わずに国内限定を守るサーバーレス構成
+- [stacks/ecs](../ecs/README.md) — メインの構成(ECS Fargate、RDS、VPC エンドポイント)
+- [stacks/serverless-jp](../serverless-jp/README.md) — VPC と CloudFront を使わずに国内限定を守るサーバーレス構成

@@ -1,0 +1,48 @@
+# observability-security-stacks
+
+同じ題材(Go の API と React の SPA を、監視と脅威検知つきで AWS に置く構成)を、条件の違いごとに 3 つの構成として扱うモノレポである。
+採用した構成だけでなく、判断の基準、外した候補とその理由、確かめる方法、費用を各構成の `docs/` に残す。
+
+## 3 つの構成
+
+| 構成 | ディレクトリ | 条件 | 実行基盤と入口 | DB | 費用の目安(東京) |
+| --- | --- | --- | --- | --- | --- |
+| メインの構成 | [stacks/ecs/](stacks/ecs/README.md) | 通信の経路と処理の場所を国内に限定。実行環境は VPC のプライベートサブネット | ECS Fargate + ALB(WAF、OIDC) | RDS for PostgreSQL | 常時 月 $240 超 |
+| 国内限定のサーバーレス構成 | [stacks/serverless-jp/](stacks/serverless-jp/README.md) | 国内限定を守る。VPC と CloudFront を使わない | API Gateway(REST API、東京)+ リージョナル WAF + Lambda | Aurora DSQL | 正常時 月 $33 程度(2027-02-01 以降の WAF 料金) |
+| 要件が緩い場合のサーバーレス構成 | [stacks/serverless/](stacks/serverless/README.md) | 国内限定を外す。VPC を使わない | CloudFront(定額 Pro)+ WAF + Lambda(Function URL) | Aurora DSQL | 正常時 月 $35〜45 程度 |
+
+- 3 つとも、OpenTelemetry で計測し、X-Ray、AMP、CloudWatch、Amazon Managed Grafana で見て、GuardDuty で脅威を検知し、SNS から Slack に通知する。
+- 3 つとも東京リージョン(`ap-northeast-1`)で作る。検証は個人のアカウントで行い、終わったら `terraform destroy` で消す。
+- 悪用・大量アクセス時の対策と費用の上限は、各構成の `docs/design.md` の「費用の上限(悪用・大量アクセスへの備え)」にある。
+
+## ディレクトリ構成
+
+| パス | 内容 |
+| --- | --- |
+| `stacks/ecs/` | メインの構成(ECS Fargate、RDS、VPC エンドポイント)。Terraform、Go API、React SPA、ドキュメント、ADR |
+| `stacks/serverless/` | 国内限定を外したサーバーレス構成(S3、CloudFront、Lambda、Aurora DSQL)。Terraform、Go API、React SPA、ドキュメント、ADR |
+| `stacks/serverless-jp/` | 国内限定を守るサーバーレス構成(REST API、リージョナル WAF、Lambda、Aurora DSQL)。設計書、ADR、構成図 |
+| `.github/` | CI(構成ごとの検査)、Dependabot、SonarQube Cloud、Dependency Review |
+| `.claude/skills/managing-adrs/` | ADR の書き方(3 つの構成で共通) |
+| `scripts/` | (なし。検査スクリプトは各構成の `scripts/` にある) |
+| `lefthook.yml` | コミット前の検査(構成ごとの ADR 書式、Go と Web のパッケージの依存の向き) |
+
+## 構成の対応(旧リポジトリ名)
+
+もとは 3 つのリポジトリに分かれていた。ディレクトリと旧リポジトリ名の対応は次のとおりである。
+
+| ディレクトリ | 旧リポジトリ名 |
+| --- | --- |
+| `stacks/ecs/` | `observability-security-stack` |
+| `stacks/serverless/` | `observability-security-stack-serverless` |
+| `stacks/serverless-jp/` | `observability-security-stack-serverless-jp` |
+
+各構成のドキュメントの本文にある「observability-security-stack」などの名前は、この対応の旧リポジトリ名を指している。
+
+## コミット前の検査
+
+ルートで `lefthook install` を 1 回実行すると、コミット前に次の検査が走る(違反があればコミットが止まる)。同じ検査は CI(`.github/workflows/checks.yml`)でも構成ごとに走らせる。
+
+- `stacks/*/scripts/check-adr-format.sh`: ADR の書式(`stacks/*/docs/adr/*.md`)
+- `stacks/ecs/scripts/check-go-layering.sh`、`stacks/serverless/scripts/check-go-layering.sh`: Go のパッケージの依存の向き
+- `stacks/ecs/scripts/check-web-layering.sh`、`stacks/serverless/scripts/check-web-layering.sh`: Web の feature の分け方

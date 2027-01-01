@@ -1,0 +1,33 @@
+# コミット前の検査。違反があればコミットを止める(exit 1)。
+# 導入は、モノレポのルートで `lefthook install` を 1 回実行する(.git/hooks/pre-commit が作られる)。
+# 同じ検査は CI(.github/workflows/checks.yml)でも構成ごとに走らせる。
+pre-commit:
+  parallel: true
+  jobs:
+    - name: ecs-adr-format
+      glob: "stacks/ecs/docs/adr/*.md"
+      run: stacks/ecs/scripts/check-adr-format.sh {staged_files}
+
+    - name: ecs-go-layering
+      glob: "stacks/ecs/examples/otel-go/**/*.go"
+      run: stacks/ecs/scripts/check-go-layering.sh
+
+    - name: ecs-web-layering
+      glob: "stacks/ecs/examples/web/src/**/*.{ts,tsx}"
+      run: stacks/ecs/scripts/check-web-layering.sh
+
+    - name: serverless-adr-format
+      glob: "stacks/serverless/docs/adr/*.md"
+      run: stacks/serverless/scripts/check-adr-format.sh {staged_files}
+
+    - name: serverless-go-layering
+      glob: "stacks/serverless/examples/otel-go/**/*.go"
+      run: stacks/serverless/scripts/check-go-layering.sh
+
+    - name: serverless-web-layering
+      glob: "stacks/serverless/examples/web/src/**/*.{ts,tsx}"
+      run: stacks/serverless/scripts/check-web-layering.sh
+
+    - name: serverless-jp-adr-format
+      glob: "stacks/serverless-jp/docs/adr/*.md"
+      run: stacks/serverless-jp/scripts/check-adr-format.sh {staged_files}

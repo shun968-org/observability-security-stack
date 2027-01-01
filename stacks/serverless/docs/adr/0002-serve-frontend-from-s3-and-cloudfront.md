@@ -2,18 +2,18 @@
 
 - ステータス: 採用
 - 日付: 2026-12-30
-- 関連: observability-security-stack の ADR-0006(メインの構成)、[ADR-0001](0001-use-lambda-and-dsql.md)、[design.md](../design.md)(要件が緩い構成)
+- 関連: ecs 構成の ADR-0006、[ADR-0001](0001-use-lambda-and-dsql.md)、[design.md](../design.md)(要件が緩い構成)
 
 ## コンテキスト
 
-メインの構成には「通信の経路と処理の場所を国内に限定する」条件があり、CloudFront は使えない。
-そのため、フロントエンドも ECS のサービスとして東京リージョンの ALB の配下に置いた(observability-security-stack の ADR-0006)。
+ecs 構成には「通信の経路と処理の場所を国内に限定する」条件があり、CloudFront は使えない。
+そのため、フロントエンドも ECS のサービスとして東京リージョンの ALB の配下に置いた(ecs 構成の ADR-0006)。
 
 要件が緩い構成では、この条件がない。
 フロントエンドは静的ファイルなので、S3 に置いて CloudFront から配信すれば、計算資源もパッチ当ても要らない。
 API は Lambda の Function URL にした(ADR-0001)ので、同じ CloudFront のディストリビューションで `/` と `/api/*` を振り分けられる。
 
-| 観点 | S3 + CloudFront | ECS + ALB(メイン) |
+| 観点 | S3 + CloudFront | ECS + ALB(ecs 構成) |
 | --- | --- | --- |
 | 計算資源の管理 | ない | コンテナの更新と脆弱性対応が要る |
 | 公開する面 | CloudFront だけ。S3 は OAC で非公開にする | ALB が公開される |
@@ -45,7 +45,7 @@ API は Lambda の Function URL にした(ADR-0001)ので、同じ CloudFront �
 ## 結果
 
 - 計算資源の管理とパッチ当てが要らない。
-- **国内限定は満たさない。** CloudFront は世界のエッジで配信し、経路と処理の場所を国内に固定できない(observability-security-stack の ADR-0006)。この構成は、その条件がない場合にだけ使う。
+- **国内限定は満たさない。** CloudFront は世界のエッジで配信し、経路と処理の場所を国内に固定できない(ecs 構成の ADR-0006)。serverless 構成は、その条件がない場合にだけ使う。
 - CloudFront の費用は、定額プラン(Free は月 $0 で 100 万リクエスト、100 GB。Pro は月 $15 で 1,000 万リクエスト、50 TB)か、従量課金(日本向けはデータ転送 $0.114/GB、HTTPS リクエスト $0.012/1 万)である。
 - OAC の POST の制約は、検証 R2 で確かめる。通らなければ API Gateway の HTTP API に替える。
 - 参考:[CloudFront の料金](https://aws.amazon.com/cloudfront/pricing/)、[Lambda の Function URL のオリジンに OAC を付ける](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html)、[API Gateway の料金](https://aws.amazon.com/api-gateway/pricing/)、[AWS WAF の料金](https://aws.amazon.com/waf/pricing/)

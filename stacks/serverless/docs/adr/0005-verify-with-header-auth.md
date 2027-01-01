@@ -2,16 +2,16 @@
 
 - ステータス: 採用
 - 日付: 2027-01-01
-- 関連: observability-security-stack の ADR-0010、ADR-0013(メインの構成)、[ADR-0001](0001-use-lambda-and-dsql.md)、[ADR-0002](0002-serve-frontend-from-s3-and-cloudfront.md)、[design.md](../design.md)(要件が緩い構成)
+- 関連: ecs 構成の ADR-0010、ADR-0013、[ADR-0001](0001-use-lambda-and-dsql.md)、[ADR-0002](0002-serve-frontend-from-s3-and-cloudfront.md)、[design.md](../design.md)(要件が緩い構成)
 
 ## コンテキスト
 
-メインの構成では、ALB の OIDC 認証(Google)が付ける `x-amzn-oidc-data` を API が検証し、
-email からロールとグループを引いて認可した(observability-security-stack の ADR-0010、ADR-0013)。
-この構成には ALB がなく、API は Lambda の Function URL で動く(ADR-0001)。
+ecs 構成では、ALB の OIDC 認証(Google)が付ける `x-amzn-oidc-data` を API が検証し、
+email からロールとグループを引いて認可した(ecs 構成の ADR-0010、ADR-0013)。
+serverless 構成には ALB がなく、API は Lambda の Function URL で動く(ADR-0001)。
 Function URL は IAM 認証で CloudFront の OAC からだけ呼べるが、利用者を Google で認証する仕組みは持たない。
 
-この構成の目的は、監視と脅威検知の仕組みを検証することである(design.md の「検証項目」)。
+serverless 構成の目的は、監視と脅威検知の仕組みを検証することである(design.md の「検証項目」)。
 利用者の認証そのものは検証の対象ではない。
 
 | 案 | 判定 | 理由 |
@@ -27,7 +27,7 @@ Function URL は IAM 認証で CloudFront の OAC からだけ呼べるが、利
 
 - `internal/auth` のミドルウェアは、`X-User-Email` ヘッダ(小文字にそろえる)を読み、
   なければ `AUTH_DEFAULT_EMAIL` を使う。どちらもなければ 401 にする。
-- 認可(ルートごとの必要ロールと、ユーザ管理のルール)はメインの構成と同じものを使う。
+- 認可(ルートごとの必要ロールと、ユーザ管理のルール)は ecs 構成と同じものを使う。
 - Terraform は `AUTH_DEFAULT_EMAIL` に `initial_admin_email` を渡す。ブラウザからはヘッダを付けずに呼べるので、
   フロントエンドにログイン画面を置かない。ログアウトのリンクも置かない。
 - この方式は検証用であり、本番で使う前提にしない。本番では署名を検証できる認証
@@ -35,7 +35,7 @@ Function URL は IAM 認証で CloudFront の OAC からだけ呼べるが、利
 
 ## 結果
 
-- ロールとグループの認可を、メインの構成と同じコードで検証できる。
+- ロールとグループの認可を、ecs 構成と同じコードで検証できる。
 - **誰でも任意の email になりすませる。** CloudFront の URL に届く利用者は `X-User-Email` を変えて
   任意のユーザとして API を呼べる。検証の範囲の外に公開しない。
 - 既定の email を変えるときは `initial_admin_email` を変えて `apply` する。

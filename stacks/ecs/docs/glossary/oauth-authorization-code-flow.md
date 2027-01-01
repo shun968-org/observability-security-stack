@@ -30,18 +30,18 @@ OAuth 2.0(RFC 6749)の基本のフローで、OpenID Connect もこの流れの�
 
 | 用語 | 意味 |
 | --- | --- |
-| 認可サーバー(IdP) | ユーザーを認証し、認可コードやトークンを発行するサーバー。この構成では Google |
-| クライアント | 認可を求めるアプリ。この構成では ALB(`authenticate-oidc`) |
+| 認可サーバー(IdP) | ユーザーを認証し、認可コードやトークンを発行するサーバー。ecs 構成では Google |
+| クライアント | 認可を求めるアプリ。ecs 構成では ALB(`authenticate-oidc`) |
 | リソースオーナー | 認可を与える人。利用者 |
 | 認可コード | ログインと同意の後、認可サーバーが発行する一度きりの短命な引換券。これだけではユーザー情報は取れない |
-| リダイレクト URI | 認可サーバーが認可コードを返す先。この構成では `https://<ドメイン>/oauth2/idpresponse` |
+| リダイレクト URI | 認可サーバーが認可コードを返す先。ecs 構成では `https://<ドメイン>/oauth2/idpresponse` |
 | authorization_endpoint | ブラウザをログイン画面へリダイレクトする先。Google では `https://accounts.google.com/o/oauth2/v2/auth` |
 | token_endpoint | 認可コードをトークンに交換する API。Google では `https://oauth2.googleapis.com/token` |
 | user_info_endpoint | アクセストークンでユーザー情報を取る API。Google では `https://openidconnect.googleapis.com/v1/userinfo` |
 | client_id、client_secret | クライアントを認可サーバーに示す ID とパスワード。secret はサーバーだけが持つ |
 | アクセストークン | 保護された API を呼ぶための鍵。`user_info_endpoint` に付けて送る。形式は仕様で決まっておらず、Google は JWT ではない不透明な文字列を返す |
 | ID トークン | ユーザーの `sub` や `email` などのクレームが入った署名付きトークン(OpenID Connect)。JWT と定められており、Google は RS256 で署名する |
-| scope | 何の情報への認可を求めるか。この構成では `openid email profile`。`openid` は OpenID Connect を使う合図(必須)、`email` はメールアドレス、`profile` は名前などのプロフィール情報を求める |
+| scope | 何の情報への認可を求めるか。ecs 構成では `openid email profile`。`openid` は OpenID Connect を使う合図(必須)、`email` はメールアドレス、`profile` は名前などのプロフィール情報を求める |
 | state | リダイレクトの往復でリクエストを対応づける値。CSRF 対策に使う |
 | PKCE | 認可コードの横取りを防ぐ仕組み(RFC 7636)。認可リクエストに付けた `code_challenge` と、トークン交換で送る元の `code_verifier` が対応するかを認可サーバーが確かめる。`client_secret` を安全に持てないクライアント(SPA、モバイルアプリ、CLI)で使う |
 | フロントチャネル | ブラウザを通る経路。リダイレクトの URL に値が載る |
@@ -66,10 +66,10 @@ OAuth 2.0(RFC 6749)の基本のフローで、OpenID Connect もこの流れの�
 認可コードだけを盗んでも、`code_verifier` を知らない攻撃者はトークンに交換できない。
 `client_secret` を安全に持てないクライアント(ブラウザの SPA、モバイルアプリ、CLI)のための対策で、機密クライアントでも使うことが推奨されている。
 
-この構成では、ALB がサーバー側で `client_secret` を持つ機密クライアントであり、ALB の `authenticate-oidc` は PKCE を使わない。
-認可コードをトークンに交換できるのは `client_secret` を持つ ALB だけなので、この構成では PKCE がなくても認可コードの横取りは防げる。
+ecs 構成では、ALB がサーバー側で `client_secret` を持つ機密クライアントであり、ALB の `authenticate-oidc` は PKCE を使わない。
+認可コードをトークンに交換できるのは `client_secret` を持つ ALB だけなので、ecs 構成では PKCE がなくても認可コードの横取りは防げる。
 
-## この構成での位置づけ
+## ecs 構成での位置づけ
 
 - 認証は ALB の HTTPS リスナーの `authenticate-oidc` で行う。設計の背景は [ADR-0010](../adr/0010-use-alb-oidc-with-google-and-rbac.md) にある。
 - `client_id` と `client_secret` は Secrets Manager のシークレット `obs-sec-stack/google-oauth` に置き、Terraform がリスナーに渡す([alb.tf](../../terraform/alb.tf))。
@@ -82,7 +82,7 @@ OAuth 2.0(RFC 6749)の基本のフローで、OpenID Connect もこの流れの�
 | 起きうること | 原因 | 対処 |
 | --- | --- | --- |
 | ログイン後に `redirect_uri_mismatch` になる | Google Cloud の承認済みリダイレクト URI と `https://<ドメイン>/oauth2/idpresponse` が一致しない | スキーム・ホスト・パスを完全に一致させる |
-| ログインのたびに毎回リダイレクトされる | セッション Cookie(`session_cookie_name`)が届いていない、または `session_timeout` を過ぎた | Cookie の属性とドメイン、有効期限(この構成は 3600 秒)を確認する |
+| ログインのたびに毎回リダイレクトされる | セッション Cookie(`session_cookie_name`)が届いていない、または `session_timeout` を過ぎた | Cookie の属性とドメイン、有効期限(ecs 構成は 3600 秒)を確認する |
 | 認可コードを再利用しようとして失敗する | 認可コードは 1 回しか使えない | 交換は 1 回だけ行う。リトライは新しいコードで行う |
 | `client_secret` が漏れる | secret をブラウザ側やリポジトリに置いた | secret は Secrets Manager に置き、サーバー(ALB)だけに渡す |
 

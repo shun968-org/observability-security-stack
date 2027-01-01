@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2027-01-01
-- 関連: [ADR-0003](0003-use-api-gateway-as-api-entry.md)(置き換えの対象)、[ADR-0006](0006-serve-spa-through-api-gateway-and-lambda.md)、[ADR-0007](0007-do-not-use-waf-on-http-api.md)(置き換えの対象)、[ADR-0008](0008-abuse-and-cost-guardrails.md)、[ADR-0010](0010-dynamic-ip-deny-list.md)、[ADR-0011](0011-reject-function-url-only-entry.md)、[design.md](../design.md)(この構成)
+- 関連: [ADR-0003](0003-use-api-gateway-as-api-entry.md)(置き換えの対象)、[ADR-0006](0006-serve-spa-through-api-gateway-and-lambda.md)、[ADR-0007](0007-do-not-use-waf-on-http-api.md)(置き換えの対象)、[ADR-0008](0008-abuse-and-cost-guardrails.md)、[ADR-0010](0010-dynamic-ip-deny-list.md)、[ADR-0011](0011-reject-function-url-only-entry.md)、[design.md](../design.md)(serverless-jp 構成)
 
 ## コンテキスト
 
@@ -14,7 +14,7 @@ HTTP API は東京で $1.29/100 万リクエストと安く、独自ドメイン
 1. **HTTP API には WAF を付けられない。** 公式ドキュメントの「Resources that you can protect with AWS WAF」の地域リソースの一覧に Amazon API Gateway の REST API はあるが、HTTP API はない(2027-01-01 確認)。L7 のシグネチャ検査、ボット対策、IP reputation、IP 単位のレート制限・拒否リストを使えない。
 2. **`429` の課金有無が公式ドキュメントに明記されていない。** API Gateway の料金ページは「受け取った API 呼び出しに対して課金する」とあるが、スロットリングで返した `429` が課金対象かは書かれていない。課金されるとしたら、スロットリングでは API Gateway のリクエスト料に上限を作れない。
 
-あわせて、ユーザーから次の決定があった。この構成は「案 C」= API Gateway の REST API(東京、リージョナル)+ リージョナル AWS WAF に切り替える。理由は、WAF の IP 拒否リストやボット対策を要件にでき、国内限定(CloudFront を使わない)を維持したまま入口の防御層を厚くできるためである。
+あわせて、ユーザーから次の決定があった。serverless-jp 構成は「案 C」= API Gateway の REST API(東京、リージョナル)+ リージョナル AWS WAF に切り替える。理由は、WAF の IP 拒否リストやボット対策を要件にでき、国内限定(CloudFront を使わない)を維持したまま入口の防御層を厚くできるためである。
 
 | 観点 | 案 C: REST API + リージョナル WAF(採用) | 案 B: HTTP API(WAF なし) | 案 A: Lambda Function URL に一本化 |
 | --- | --- | --- | --- |
@@ -32,7 +32,7 @@ HTTP API は東京で $1.29/100 万リクエストと安く、独自ドメイン
 | Lambda の Function URL に一本化する(案 A) | 入口の防御(WAF)が消え、認証・bot 対策・IP 拒否リストをアプリで自作することになる。未認証のリクエストも Lambda を起動し、予約同時実行の枯渇で正規利用者が全員 `429` になる。独自ドメインと ACM も使えない。詳細と脆弱性の一覧は [ADR-0011](0011-reject-function-url-only-entry.md) と design.md の「案 A を採らない理由」にある |
 | HTTP API のまま WAF を付けない(案 B) | WAF が付けられず、`429` の課金有無も不明で費用の上限を固められない。IP 単位の拒否リストとボット対策を要件にできない(ADR-0007 を置き換える) |
 | CloudFront + WAF | エッジを国内に固定できず、国内限定を満たさない |
-| ALB(メインの構成) | ALB は VPC に置くリソースなので、VPC なしという前提が消える |
+| ALB(ecs 構成) | ALB は VPC に置くリソースなので、VPC なしという前提が消える |
 
 ## 決定
 

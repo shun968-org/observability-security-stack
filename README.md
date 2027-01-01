@@ -7,9 +7,9 @@
 
 | 構成 | ディレクトリ | 条件 | 実行基盤と入口 | DB | 費用の目安(東京) |
 | --- | --- | --- | --- | --- | --- |
-| メインの構成 | [stacks/ecs/](stacks/ecs/README.md) | 通信の経路と処理の場所を国内に限定。実行環境は VPC のプライベートサブネット | ECS Fargate + ALB(WAF、OIDC) | RDS for PostgreSQL | 常時 月 $240 超 |
-| 国内限定のサーバーレス構成 | [stacks/serverless-jp/](stacks/serverless-jp/README.md) | 国内限定を守る。VPC と CloudFront を使わない | API Gateway(REST API、東京)+ リージョナル WAF + Lambda | Aurora DSQL | 正常時 月 $33 程度(2027-02-01 以降の WAF 料金) |
-| 要件が緩い場合のサーバーレス構成 | [stacks/serverless/](stacks/serverless/README.md) | 国内限定を外す。VPC を使わない | CloudFront(定額 Pro)+ WAF + Lambda(Function URL) | Aurora DSQL | 正常時 月 $35〜45 程度 |
+| ecs 構成 | [stacks/ecs/](stacks/ecs/README.md) | 通信の経路と処理の場所を国内に限定。実行環境は VPC のプライベートサブネット | ECS Fargate + ALB(WAF、OIDC) | RDS for PostgreSQL | 常時 月 $240 超 |
+| serverless-jp 構成 | [stacks/serverless-jp/](stacks/serverless-jp/README.md) | 国内限定を守る。VPC と CloudFront を使わない | API Gateway(REST API、東京)+ リージョナル WAF + Lambda | Aurora DSQL | 正常時 月 $33 程度(2027-02-01 以降の WAF 料金) |
+| serverless 構成 | [stacks/serverless/](stacks/serverless/README.md) | 国内限定を外す。VPC を使わない | CloudFront(定額 Pro)+ WAF + Lambda(Function URL) | Aurora DSQL | 正常時 月 $35〜45 程度 |
 
 - 3 つとも、OpenTelemetry で計測し、X-Ray、AMP、CloudWatch、Amazon Managed Grafana で見て、GuardDuty で脅威を検知し、SNS から Slack に通知する。
 - 3 つとも東京リージョン(`ap-northeast-1`)で作る。検証は個人のアカウントで行い、終わったら `terraform destroy` で消す。
@@ -19,9 +19,9 @@
 
 | パス | 内容 |
 | --- | --- |
-| `stacks/ecs/` | メインの構成(ECS Fargate、RDS、VPC エンドポイント)。Terraform、Go API、React SPA、ドキュメント、ADR |
-| `stacks/serverless/` | 国内限定を外したサーバーレス構成(S3、CloudFront、Lambda、Aurora DSQL)。Terraform、Go API、React SPA、ドキュメント、ADR |
-| `stacks/serverless-jp/` | 国内限定を守るサーバーレス構成(REST API、リージョナル WAF、Lambda、Aurora DSQL)。設計書、ADR、構成図 |
+| `stacks/ecs/` | ecs 構成(ECS Fargate、RDS、VPC エンドポイント)。Terraform、Go API、React SPA、ドキュメント、ADR |
+| `stacks/serverless/` | serverless 構成(国内限定を外す。S3、CloudFront、Lambda、Aurora DSQL)。Terraform、Go API、React SPA、ドキュメント、ADR |
+| `stacks/serverless-jp/` | serverless-jp 構成(国内限定を守る。REST API、リージョナル WAF、Lambda、Aurora DSQL)。設計書、ADR、構成図 |
 | `.github/` | CI(構成ごとの検査)、Dependabot、SonarQube Cloud、Dependency Review |
 | `.claude/skills/managing-adrs/` | ADR の書き方(3 つの構成で共通) |
 | `scripts/` | (なし。検査スクリプトは各構成の `scripts/` にある) |
@@ -37,7 +37,7 @@
 | `stacks/serverless/` | `observability-security-stack-serverless` |
 | `stacks/serverless-jp/` | `observability-security-stack-serverless-jp` |
 
-各構成のドキュメントの本文にある「observability-security-stack」などの名前は、この対応の旧リポジトリ名を指している。
+ドキュメントの本文では、構成を `ecs`・`serverless`・`serverless-jp`(「ecs 構成」のように「構成」を付けることもある)と呼ぶ。旧リポジトリ名はこの対応表にだけ残している。
 
 ## コミット前の検査
 

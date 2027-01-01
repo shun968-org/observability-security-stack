@@ -11,7 +11,7 @@
         <mxCell id="title-text" style="text;html=1;resizable=1;points=[];autosize=1;align=left;verticalAlign=top;spacingTop=-4;fontSize=30;fontStyle=1;fontFamily=Helvetica;" value="OAuth 2.0 の認可コードフローは、認可コードを引き換え券にして、サーバー間でトークンに交換する" vertex="1" parent="title-group">
           <mxGeometry height="42" width="1470" as="geometry" />
         </mxCell>
-        <mxCell id="subtitle-text" style="text;html=1;resizable=0;points=[];autosize=1;align=left;verticalAlign=top;spacingTop=-4;fontSize=16;fontFamily=Helvetica;" value="この構成では、利用者はブラウザで Google にログインし、ALB が認可コードをトークンに交換して、認証済みのリクエストをアプリへ転送する" vertex="1" parent="title-group">
+        <mxCell id="subtitle-text" style="text;html=1;resizable=0;points=[];autosize=1;align=left;verticalAlign=top;spacingTop=-4;fontSize=16;fontFamily=Helvetica;" value="ecs 構成では、利用者はブラウザで Google にログインし、ALB が認可コードをトークンに交換して、認証済みのリクエストをアプリへ転送する" vertex="1" parent="title-group">
           <mxGeometry height="25" width="1470" x="5" y="44" as="geometry" />
         </mxCell>
         <mxCell id="title-separator" style="line;strokeWidth=2;html=1;fontSize=14;strokeColor=#FF9900;fontFamily=Helvetica;" value="" vertex="1" parent="title-group">

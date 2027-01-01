@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2027-01-01
-- 関連: [ADR-0008](0008-abuse-and-cost-guardrails.md)、[ADR-0009](0009-use-rest-api-and-regional-waf.md)、[design.md](../design.md)(この構成)
+- 関連: [ADR-0008](0008-abuse-and-cost-guardrails.md)、[ADR-0009](0009-use-rest-api-and-regional-waf.md)、[design.md](../design.md)(serverless-jp 構成)
 
 ## コンテキスト
 

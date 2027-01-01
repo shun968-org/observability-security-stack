@@ -1,4 +1,4 @@
-# observability-security-stack-serverless-jp
+# serverless-jp 構成
 
 通信の経路と処理の場所を国内に限定する要件を、VPC と CloudFront を使わずに守るサーバーレス構成を扱う。
 S3 は非公開にして API Gateway(REST API、東京、リージョナル)と Lambda で SPA を配信し、API Gateway と Cognito、Lambda、Aurora DSQL で API を動かす。
@@ -27,5 +27,5 @@ S3 は非公開にして API Gateway(REST API、東京、リージョナル)と 
 
 ## 同じモノレポの構成
 
-- [stacks/ecs](../ecs/README.md) — メインの構成(ECS Fargate、RDS、VPC エンドポイント)
+- [stacks/ecs](../ecs/README.md) — ecs 構成(ECS Fargate、RDS、VPC エンドポイント)
 - [stacks/serverless](../serverless/README.md) — 国内限定の要件を外したサーバーレス構成(CloudFront を使用)

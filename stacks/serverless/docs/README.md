@@ -1,7 +1,7 @@
 # ドキュメント
 
 要件が緩い場合の構成(S3、CloudFront、Lambda、Aurora DSQL)を扱う。
-メインの構成は、同じモノレポの `stacks/ecs` にある。
+ecs 構成は、同じモノレポの `stacks/ecs` にある。
 
 | ファイル | 内容 |
 | --- | --- |
@@ -15,7 +15,7 @@ ADR は一覧を持たない。各 ADR のステータス欄を唯一の情報�
 grep -H "^- ステータス:" docs/adr/*.md
 ```
 
-メインの構成との違いは、[design.md](design.md) の「前提」と「メインの構成との比較」にある。
+ecs 構成との違いは、[design.md](design.md) の「前提」と「ecs 構成との比較」にある。
 実装の入口は、[terraform/README.md](../terraform/README.md)、[examples/otel-go/README.md](../examples/otel-go/README.md)、[examples/web/README.md](../examples/web/README.md) にある。
 
 ## ドキュメントの置き方

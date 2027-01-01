@@ -1,22 +1,22 @@
 # 要件が緩い場合の構成(S3、CloudFront、Lambda、Aurora DSQL)
 
 要件が緩い場合の構成を決める。
-メインの構成(別のリポジトリ observability-security-stack の docs/design.md)は、
+ecs 構成(stacks/ecs/docs/design.md)は、
 国内限定、実行環境を VPC のプライベートサブネットに置き外への通信を VPC エンドポイントだけにする、という条件の下で作った。
-この構成は、その条件がない場合に、費用と運用をできるだけ軽くする。
+serverless 構成は、その条件がない場合に、費用と運用をできるだけ軽くする。
 
 ## 前提
 
-メインの構成との違いは次のとおりである。
+ecs 構成との違いは次のとおりである。
 
 | 条件 | ecs | serverless |
 | --- | --- | --- |
-| 通信の経路と処理の場所の国内限定 | ある。CloudFront を使わない(observability-security-stack の ADR-0006) | **ない。** CloudFront とパブリックエンドポイントを使う |
-| 実行環境の置き場所と外への通信 | VPC のプライベートサブネットに置き、外への通信は VPC エンドポイントだけ(observability-security-stack の ADR-0004) | **VPC を置かない。** Lambda は VPC の外に置き、AWS のパブリックエンドポイントへインターネット経由で通信する |
-| テレメトリをリージョンの外に出さない | 守る(observability-security-stack の ADR-0003) | 守る。AWS のマネージドサービスだけを使う |
-| 本番の DB の中身をログに残さない | 守る(observability-security-stack の ADR-0009) | 守る。SQL と結果を CloudWatch Logs に出さない |
-| 実行基盤 | ECS Fargate(observability-security-stack の ADR-0007) | Lambda |
-| データベース | RDS for PostgreSQL(observability-security-stack の ADR-0008) | Aurora DSQL |
+| 通信の経路と処理の場所の国内限定 | ある。CloudFront を使わない(ecs 構成の ADR-0006) | **ない。** CloudFront とパブリックエンドポイントを使う |
+| 実行環境の置き場所と外への通信 | VPC のプライベートサブネットに置き、外への通信は VPC エンドポイントだけ(ecs 構成の ADR-0004) | **VPC を置かない。** Lambda は VPC の外に置き、AWS のパブリックエンドポイントへインターネット経由で通信する |
+| テレメトリをリージョンの外に出さない | 守る(ecs 構成の ADR-0003) | 守る。AWS のマネージドサービスだけを使う |
+| 本番の DB の中身をログに残さない | 守る(ecs 構成の ADR-0009) | 守る。SQL と結果を CloudWatch Logs に出さない |
+| 実行基盤 | ECS Fargate(ecs 構成の ADR-0007) | Lambda |
+| データベース | RDS for PostgreSQL(ecs 構成の ADR-0008) | Aurora DSQL |
 | 費用の目標 | 本番を想定し、固定費を受け入れる | 使わないときは 0 に近づける |
 
 - 対象は、Lambda で動く Go の API と、S3 に置く静的のフロントエンドである。
@@ -25,19 +25,19 @@
 
 ## 判断の基準
 
-メインの構成と同じ 6 つを使う(observability-security-stack の docs/design.md の「判断の基準」)。
-この構成では、基準 4(検証の費用を抑え、`destroy` で消せる)を特に重く見る。
+ecs 構成と同じ 6 つを使う(ecs 構成の docs/design.md の「判断の基準」)。
+serverless 構成では、基準 4(検証の費用を抑え、`destroy` で消せる)を特に重く見る。
 
 ### 譲れない条件
 
-メインの構成の 4 つのうち、次の 2 つはこの構成でも守る。
+ecs 構成の 4 つのうち、次の 2 つは serverless 構成でも守る。
 
 | 条件 | なぜ |
 | --- | --- |
 | 本番のデータ(DB の中身、個人情報)を、ログや別の保存先に残さない | ログは見る人が多く、保存期間も長い。一度出ると取り消せない |
 | テレメトリをリージョンの外に出さない | 外部の SaaS に送ると、量に比例してデータ転送料がかかる(基準 2) |
 
-国内限定と、実行環境を VPC の外に出さない条件は、この構成では条件にしない。
+国内限定と、実行環境を VPC の外に出さない条件は、serverless 構成では条件にしない。
 
 ## 結論(仮説)
 
@@ -52,7 +52,7 @@
 | アプリのメトリクス | Amazon Managed Service for Prometheus(AMP) | PromQL で集計できる。最初の 40M サンプルと 10 GB の保存が無料 |
 | AWS のサービスのメトリクスとログ | CloudWatch | 最初からここに出る(基準 3) |
 | 可視化 | Amazon Managed Grafana(AMG) | X-Ray、AMP、CloudWatch を 1 つの画面で見られる |
-| アラート | CloudWatch アラーム、SNS、Amazon Q Developer、Slack | メインの構成と同じ仕組みを使い回す |
+| アラート | CloudWatch アラーム、SNS、Amazon Q Developer、Slack | ecs 構成と同じ仕組みを使い回す |
 | 脅威検知 | Amazon GuardDuty(Lambda Protection) | Lambda のネットワーク活動を分析する |
 | 費用の上限 | AWS WAF のマネージドルール(CommonRuleSet・IP reputation・Bot Control)とレートベースルール、Lambda の予約同時実行、CloudWatch アラーム、AWS Budgets、CloudFront の定額プラン(Pro)、ログの最小化(WAF は BLOCK のみ、Lambda はリクエストごとの info ログなし、保持 7 日) | 悪用・大量アクセス時の費用を抑える。完全な上限ではないことを明記する。[ADR-0007](adr/0007-add-abuse-protection-and-cost-cap.md)、[ADR-0008](adr/0008-add-bot-control-ip-reputation-and-log-minimization.md) |
 
@@ -85,7 +85,7 @@ VPC エンドポイントも NAT Gateway もセキュリティグループも要
 
 ### 実行基盤(Lambda)
 
-メインの構成では ECS Fargate を選んだ(observability-security-stack の ADR-0007)。その理由(サイドカーの Collector、GuardDuty のランタイム監視、接続の使い回し、プライベートサブネット)は、この構成では要件にしない。
+ecs 構成では ECS Fargate を選んだ(ecs 構成の ADR-0007)。その理由(サイドカーの Collector、GuardDuty のランタイム監視、接続の使い回し、プライベートサブネット)は、serverless 構成では要件にしない。
 Lambda を選ぶ理由は、VPC が要らないことと、使わないときの費用がほぼ 0 になることである。
 
 | 観点 | Lambda(採用) | ECS Fargate |
@@ -96,7 +96,7 @@ Lambda を選ぶ理由は、VPC が要らないことと、使わないときの
 | DB の接続 | 実行環境ごとにモジュールスコープのプール。1〜3 本 | タスクごとにプールを持てる |
 | 脅威検知 | GuardDuty の Lambda Protection(ネットワーク活動) | GuardDuty のランタイム監視 |
 
-- メインの構成の ADR-0007 に書いた「理由にならないもの」(コールドスタート、15 分の制限、実行環境の再利用)は、ここでも理由にしない。Lambda を選ぶのは、VPC が要らず費用が使った分だけだからである。
+- ecs 構成の ADR-0007 に書いた「理由にならないもの」(コールドスタート、15 分の制限、実行環境の再利用)は、ここでも理由にしない。Lambda を選ぶのは、VPC が要らず費用が使った分だけだからである。
 - 接続プールは実行環境ごとに 1〜3 本にする。同時実行が増えると接続も増えるので、DSQL の接続数の上限と合わせて同時実行数の上限を決める。
 
 ### フロントエンドと入口(S3、CloudFront、Function URL)
@@ -107,7 +107,7 @@ Lambda を選ぶ理由は、VPC が要らないことと、使わないときの
 | 案 | 判定 | 理由 |
 | --- | --- | --- |
 | S3 + CloudFront(OAC) | 採用 | 計算資源が要らない。固定費がほぼない |
-| ECS + ALB(メイン) | 外す | 計算資源の管理と常時の費用がかかる |
+| ECS + ALB(ecs 構成) | 外す | 計算資源の管理と常時の費用がかかる |
 | CloudFront を使わず Function URL を直接公開 | 外す | CORS が要る。WAF も入口ごとに付けることになる |
 
 OAC の付け方、POST と PUT の `x-amz-content-sha256` の制約、WAF と証明書(ACM は us-east-1)の置き場所、CORS が要らない理由は、[ADR-0002](adr/0002-serve-frontend-from-s3-and-cloudfront.md) の「決定」にある。
@@ -240,8 +240,8 @@ Free プランなら CloudFront が $0 なので、2027-02-01 以降は約 $17/�
 
 ### データベース(Aurora DSQL)
 
-メインの構成では RDS for PostgreSQL を VPC のプライベートサブネットに置いた(observability-security-stack の ADR-0008)。
-この構成では、VPC を置かないので RDS(`publicly_accessible = false`)には届かない。DSQL はパブリックエンドポイントを持つので、VPC の外の Lambda から接続できる。
+ecs 構成では RDS for PostgreSQL を VPC のプライベートサブネットに置いた(ecs 構成の ADR-0008)。
+serverless 構成では、VPC を置かないので RDS(`publicly_accessible = false`)には届かない。DSQL はパブリックエンドポイントを持つので、VPC の外の Lambda から接続できる。
 
 | 観点 | Aurora DSQL(採用) | RDS for PostgreSQL |
 | --- | --- | --- |
@@ -268,7 +268,7 @@ Free プランなら CloudFront が $0 なので、2027-02-01 以降は約 $17/�
 
 ### 保存先と画面
 
-メインの構成と同じく、X-Ray、AMP、CloudWatch、AMG を使う(observability-security-stack の ADR-0003)。
+ecs 構成と同じく、X-Ray、AMP、CloudWatch、AMG を使う(ecs 構成の ADR-0003)。
 Lambda からはパブリックエンドポイント経由で送るので、VPC エンドポイントは要らない。
 
 | 候補 | 判定 | 理由 |
@@ -276,7 +276,7 @@ Lambda からはパブリックエンドポイント経由で送るので、VPC 
 | AWS X-Ray | 採用 | マネージド。OpenTelemetry のトレースをそのまま受け取れる |
 | Amazon Managed Service for Prometheus | 採用 | PromQL で集計できる |
 | Amazon Managed Grafana | 採用 | X-Ray、AMP、CloudWatch を 1 つの画面で見られる |
-| CloudWatch ダッシュボードだけにする | 予備 | 構成は最も簡単になる。メインの構成と見え方が変わる |
+| CloudWatch ダッシュボードだけにする | 予備 | 構成は最も簡単になる。ecs 構成と見え方が変わる |
 
 ### ログ
 
@@ -296,7 +296,7 @@ Lambda からはパブリックエンドポイント経由で送るので、VPC 
 - Lambda Protection の料金と無料試用は、[ADR-0003](adr/0003-send-lambda-telemetry-with-adot-layer.md) の「結果」にある。
 - 検知結果は EventBridge のルールで拾い、SNS から Amazon Q Developer in chat applications で Slack に通知する。
 
-## メインの構成との比較
+## ecs 構成との比較
 
 | 観点 | ecs | serverless |
 | --- | --- | --- |
@@ -389,7 +389,7 @@ VPC エンドポイント($184.0)と常時起動のタスク($44.98〜)が消え
 | 決めたこと | 内容 | 記録 |
 | --- | --- | --- |
 | Lambda のパッケージ | zip にして S3 のバケットに置く。Collector の設定も Terraform が同じバケットに書き、`OPENTELEMETRY_COLLECTOR_CONFIG_URI` で読む | [ADR-0004](adr/0004-deploy-lambda-from-s3-zip.md) |
-| 認証 | 検証用に `X-User-Email` ヘッダと `AUTH_DEFAULT_EMAIL` を使う。認可のルールはメインの構成と同じ | [ADR-0005](adr/0005-verify-with-header-auth.md) |
+| 認証 | 検証用に `X-User-Email` ヘッダと `AUTH_DEFAULT_EMAIL` を使う。認可のルールは ecs 構成と同じ | [ADR-0005](adr/0005-verify-with-header-auth.md) |
 | SPA の配信 | ハッシュルーティング(`#orders` / `#users`)のまま配信し、CloudFront のパスごとのフォールバックを置かない | [ADR-0006](adr/0006-serve-spa-with-hash-routing.md) |
 | 悪用・大量アクセスへの対策と費用の上限 | WAF のレートベースルール(IP 単位 5 分 200 回)、Lambda の予約同時実行 5、CloudFront と WAF のアラーム、AWS Budgets(月 $50)、CloudFront の定額プラン(Pro) | [ADR-0007](adr/0007-add-abuse-protection-and-cost-cap.md) |
 | ボット対策とログの最小化 | WAF に Amazon IP reputation list と Bot Control(common-level)を追加、WAF ログは BLOCK だけにフィルタ、Lambda のリクエストごとの info ログをやめて Debug、ログの保持期間を 7 日に短縮 | [ADR-0008](adr/0008-add-bot-control-ip-reputation-and-log-minimization.md) |
@@ -422,7 +422,7 @@ CloudFront の定額プラン(Pro)は、provider v6.75.0 の `aws_cloudfront_dis
   `AWS/AuroraDSQL` 名前空間の `TotalDPU` と `ClusterId` ディメンションがある。アラームはこれを使う)
 - Aurora DSQL のクラスタのエンドポイントは、Terraform の `aws_dsql_cluster` が属性として出さないため、
   `identifier` から `<クラスタ ID>.dsql.<リージョン>.on.aws` を組み立てる。
-- 招待メールはこの構成では送らない(`NoopInviteMailer`)。SES のドメイン検証を置いていないため、
+- 招待メールは serverless 構成では送らない(`NoopInviteMailer`)。SES のドメイン検証を置いていないため、
   新規登録の応答の `invite_sent` は `false` になり、再送(`POST /api/users/{email}/invite`)は 502 を返す。
 - 注文の保存先をメモリから Aurora DSQL に変えた(`orders` テーブル)。id は `gen_random_uuid()` で作る。
 - Go の DB の計測には `github.com/exaring/otelpgx` を使い、SQL と結果はスパンの属性にもログにも載せない。
@@ -457,7 +457,7 @@ CloudFront の定額プラン(Pro)は、provider v6.75.0 の `aws_cloudfront_dis
 
 ## 参考
 
-- observability-security-stack(メインの構成のリポジトリ。docs/design.md がある)
+- stacks/ecs(ecs 構成。docs/design.md がある)
 - [Amazon Aurora DSQL の料金](https://aws.amazon.com/rds/aurora/dsql/pricing/)
 - [Aurora DSQL の認証トークン](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/SECTION_authentication-token.html)
 - [Aurora DSQL に PrivateLink で接続する](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/privatelink-managing-clusters.html)

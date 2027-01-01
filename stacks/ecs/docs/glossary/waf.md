@@ -32,8 +32,8 @@ CloudFront、ALB、API Gateway(REST API)、AppSync、Cognito、App Runner、Veri
 
 ## このリポジトリでの位置づけ
 
-- メインの構成(`observability-security-stack`): ALB に WAF を付ける。ALB 単位で 1 つの Web ACL になる。ホストごとにルールを分けるなら、ルールの条件にホストヘッダーを入れるか、ALB を分ける。CloudFront は使わないので、WAF も ALB に付く。
-- サーバーレスの構成(`observability-security-stack-serverless`): CloudFront に WAF を付ける。
+- ecs 構成(stacks/ecs): ALB に WAF を付ける。ALB 単位で 1 つの Web ACL になる。ホストごとにルールを分けるなら、ルールの条件にホストヘッダーを入れるか、ALB を分ける。CloudFront は使わないので、WAF も ALB に付く。
+- serverless 構成(stacks/serverless): CloudFront に WAF を付ける。
 
 ## 費用(東京、2026-12-03 公開の Price List)
 

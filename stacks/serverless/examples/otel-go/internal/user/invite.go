@@ -6,7 +6,7 @@ import (
 )
 
 // InviteMailer は、新しく登録したユーザに招待メールを送る。
-// この構成にはメールの送信手段(SES の検証など)を置かないため、常に何も送らない実装を使う。
+// serverless 構成にはメールの送信手段(SES の検証など)を置かないため、常に何も送らない実装を使う。
 // テストでは偽の実装に差し替える。
 type InviteMailer interface {
 	SendInvite(ctx context.Context, to string, role Role) error

@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2027-01-01
-- 関連: [ADR-0002](0002-serve-frontend-from-s3-without-cloudfront.md)(置き換えの対象)、[ADR-0003](0003-use-api-gateway-as-api-entry.md)、[ADR-0007](0007-do-not-use-waf-on-http-api.md)、[ADR-0009](0009-use-rest-api-and-regional-waf.md)、[design.md](../design.md)(この構成)
+- 関連: [ADR-0002](0002-serve-frontend-from-s3-without-cloudfront.md)(置き換えの対象)、[ADR-0003](0003-use-api-gateway-as-api-entry.md)、[ADR-0007](0007-do-not-use-waf-on-http-api.md)、[ADR-0009](0009-use-rest-api-and-regional-waf.md)、[design.md](../design.md)(serverless-jp 構成)
 
 ## コンテキスト
 
@@ -14,7 +14,7 @@ ADR-0002 では、CloudFront を外して国内限定を守るために、S3 の
 3. **攻撃面が広い。** 公開するために Block Public Access を外す必要があり、バケットポリシーの誤りがそのまま全体公開になる。
 4. **独自ドメインを持てず、CORS が要る。** フロントエンドは S3 のホスト名になり、API とは別のオリジンになる。
 
-国内限定を守るため CloudFront は引き続き使わない(observability-security-stack の ADR-0006)。CloudFront を使わずに、公開の入口を 1 つにまとめて制御を効かせる方法を比べる。
+国内限定を守るため CloudFront は引き続き使わない(ecs 構成の ADR-0006)。CloudFront を使わずに、公開の入口を 1 つにまとめて制御を効かせる方法を比べる。
 
 | 観点 | 非公開 S3 + API Gateway + Lambda(採用) | S3 公開の直接配信(ADR-0002) | S3 + CloudFront | ECS + ALB |
 | --- | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ ADR-0002 では、CloudFront を外して国内限定を守るために、S3 の
 | S3(東京)の公開バケットから直接配信する(ADR-0002) | 費用が青天井で、WAF・レート制限・認証・帯域の上限が付けられない。Block Public Access を外す必要がある |
 | S3 + CloudFront で配る | エッジを国内に固定できず、国内限定を満たさない |
 | SPA を Lambda のデプロイパッケージに同梱する | S3 と GET は要らなくなるが、フロントエンドを更新するたびに Lambda をデプロイし直すことになる。静的ファイルは S3 に分ける。予備の案として残す |
-| ECS + ALB の配下に置く(メインの構成) | 国内限定は守れるが、タスクの常時費用とコンテナの管理が戻る |
+| ECS + ALB の配下に置く(ecs 構成) | 国内限定は守れるが、タスクの常時費用とコンテナの管理が戻る |
 | フロントエンドを Lambda の Function URL で配る | 独自ドメインが持てず、WAF も付けられず、API と入口が 2 つに分かれる |
 
 ## 決定

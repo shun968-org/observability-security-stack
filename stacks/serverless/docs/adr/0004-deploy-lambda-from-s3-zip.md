@@ -8,7 +8,7 @@
 
 API は AWS Lambda(`provided.al2023`、arm64)で動かす(ADR-0001)。Go のバイナリは約 8 MB で、
 コンテナイメージ(ECR)にしなくても Lambda のパッケージ上限(直接アップロード 50 MB、S3 経由 250 MB)に収まる。
-メインの構成では ECS のコンテナイメージを ECR に push したが、この構成には ECR のリポジトリもイメージのビルドも要らない。
+ecs 構成では ECS のコンテナイメージを ECR に push したが、serverless 構成には ECR のリポジトリもイメージのビルドも要らない。
 
 また、ADOT の Lambda レイヤーは Collector の設定を `OPENTELEMETRY_COLLECTOR_CONFIG_URI` で受け取る(ADR-0003)。
 設定には AMP のワークスペース ID が入るため、ワークスペースを作る Terraform の後でなければ確定しない。

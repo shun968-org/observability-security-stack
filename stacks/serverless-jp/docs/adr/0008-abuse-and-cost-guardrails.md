@@ -2,7 +2,7 @@
 
 - ステータス: 採用
 - 日付: 2027-01-01
-- 関連: [ADR-0006](0006-serve-spa-through-api-gateway-and-lambda.md)、[ADR-0007](0007-do-not-use-waf-on-http-api.md)、[ADR-0009](0009-use-rest-api-and-regional-waf.md)、[ADR-0010](0010-dynamic-ip-deny-list.md)、[ADR-0011](0011-reject-function-url-only-entry.md)、[design.md](../design.md)(この構成)
+- 関連: [ADR-0006](0006-serve-spa-through-api-gateway-and-lambda.md)、[ADR-0007](0007-do-not-use-waf-on-http-api.md)、[ADR-0009](0009-use-rest-api-and-regional-waf.md)、[ADR-0010](0010-dynamic-ip-deny-list.md)、[ADR-0011](0011-reject-function-url-only-entry.md)、[design.md](../design.md)(serverless-jp 構成)
 
 ## コンテキスト
 

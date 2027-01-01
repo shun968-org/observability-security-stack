@@ -3,7 +3,7 @@
 React + Vite の SPA である。ビルドした静的ファイルを S3 に置き、CloudFront から OAC で配る(ADR-0002)。
 API は同じ CloudFront のディストリビューションの `/api/*`(Lambda の Function URL)を呼ぶ。
 フロントエンドと API が同じホスト名になるので、CORS は要らない。
-この構成にはログイン画面がない(API は検証用に `X-User-Email` か `AUTH_DEFAULT_EMAIL` で認証する。ADR-0005)。
+serverless 構成にはログイン画面がない(API は検証用に `X-User-Email` か `AUTH_DEFAULT_EMAIL` で認証する。ADR-0005)。
 
 CloudFront の OAC を Lambda の Function URL に使うとき、POST と PUT(本文を送るメソッド)では
 本文の SHA-256 を `x-amz-content-sha256` ヘッダに付ける必要がある(ADR-0002 の R2)。

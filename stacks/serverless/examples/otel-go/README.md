@@ -30,7 +30,7 @@ API は CloudFront の `/api/*` から呼ばれ、パスは書き換わらない
 | POST | `/api/orders` | operator 以上 | body `{"item":"..."}`。item が空なら 400。201 `{"id","item"}` |
 | GET | `/api/users` | manager 以上 | 200 `{"users":[{"email","role","groups"}]}`(manager は共有グループのユーザのみ) |
 | PUT | `/api/users/{email}` | manager 以上 | body `{"role":"..."}`。200 `{"email","role","groups","invite_sent"}` |
-| POST | `/api/users/{email}/invite` | admin | 招待メールの再送。この構成では送らないので 502 |
+| POST | `/api/users/{email}/invite` | admin | 招待メールの再送。serverless 構成では送らないので 502 |
 | PUT | `/api/users/{email}/groups/{group}` | admin | 204 |
 | DELETE | `/api/users/{email}/groups/{group}` | manager 以上 | 204 |
 | DELETE | `/api/users/{email}` | admin | 204(最後の admin は不可) |
@@ -39,7 +39,7 @@ API は CloudFront の `/api/*` から呼ばれ、パスは書き換わらない
 
 ## 認証(検証用)
 
-この構成には ALB の OIDC 認証がないため、検証用に次のどちらかでユーザの email を決めます(ADR-0005)。
+serverless 構成には ALB の OIDC 認証がないため、検証用に次のどちらかでユーザの email を決めます(ADR-0005)。
 
 - `X-User-Email` ヘッダ(CloudFront がそのまま転送する)
 - ヘッダがないときは環境変数 `AUTH_DEFAULT_EMAIL`(Terraform が `initial_admin_email` を渡す)

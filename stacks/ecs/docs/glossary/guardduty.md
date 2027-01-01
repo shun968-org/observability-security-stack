@@ -40,8 +40,8 @@ GuardDuty は、これらのログを自分で集めなくても分析し、検�
 
 ## このリポジトリでの位置づけ
 
-- メインの構成(`observability-security-stack`): GuardDuty を有効にし、ECS Fargate のランタイム監視を使う。検知結果は EventBridge のルールで拾い、SNS から Amazon Q Developer in chat applications で Slack に通知する。
-- サーバーレスの構成(`observability-security-stack-serverless`): Lambda なのでランタイム監視は使えない。代わりに Lambda Protection を有効にする(サーバーレスの構成の ADR-0003)。
+- ecs 構成(stacks/ecs): GuardDuty を有効にし、ECS Fargate のランタイム監視を使う。検知結果は EventBridge のルールで拾い、SNS から Amazon Q Developer in chat applications で Slack に通知する。
+- serverless 構成(stacks/serverless): Lambda なのでランタイム監視は使えない。代わりに Lambda Protection を有効にする(serverless 構成の ADR-0003)。
 - Security Hub は、検知結果を集めて評価する次の段階として残している。
 
 ## 費用(東京、2026-12-16 公開の Price List)

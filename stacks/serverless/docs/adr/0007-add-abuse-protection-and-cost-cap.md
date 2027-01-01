@@ -6,7 +6,7 @@
 
 ## コンテキスト
 
-この構成は CloudFront と Lambda の Function URL をインターネットに公開する。
+serverless 構成は CloudFront と Lambda の Function URL をインターネットに公開する。
 S3 と Function URL は OAC で非公開にしてあるが、CloudFront の URL は誰でも呼べる。
 WAF は `AWSManagedRulesCommonRuleSet` だけで、レートベースのルールも、予約同時実行も、予算の通知もなかった。
 

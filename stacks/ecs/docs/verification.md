@@ -24,6 +24,32 @@
 V3 は実務で効く。エンドポイントが 1 つ欠けると、そのサービスへの通信だけが黙って失敗する。
 タスクが起動しない(ECR、S3 の欠け)、トレースだけ届かない(X-Ray の欠け)といった形で現れるため、1 つずつ確かめる。
 
+## 画面キャプチャ
+
+マスク済み・メタデータ除去済みの画面キャプチャを、検証項目ごとに併記する(元の一覧は [verification/README.md](verification/README.md))。
+
+### V5: Grafana のダッシュボード
+
+AMP の注文件数・リクエスト数・5xx エラー率・p95 レイテンシ・DB クエリ数と、CloudWatch の RDS / ECS / ALB のメトリクスを 1 つの画面に並べたもの。
+
+![Grafana のダッシュボード](verification/screenshots/grafana-dashboard.png)
+
+### V6: GuardDuty の検知結果と Slack 通知
+
+GuardDuty の要約・検出結果の一覧・詳細(見本の検知 `Recon:EC2/Portscan`)。
+
+![GuardDuty の要約](verification/screenshots/guardduty-summary.png)
+
+![GuardDuty の検出結果一覧](verification/screenshots/guardduty-findings-list.png)
+
+![GuardDuty の検出結果の詳細](verification/screenshots/guardduty-finding-detail.png)
+
+Slack に届いた GuardDuty の検知結果と CloudWatch アラームの通知。
+
+![Slack の GuardDuty 通知](verification/screenshots/slack-guardduty-finding.png)
+
+![Slack の CloudWatch アラーム通知](verification/screenshots/slack-cloudwatch-alarms.png)
+
 ## 実施環境
 
 - 2027-01-01、sandbox アカウントの東京リージョン(`ap-northeast-1`)。

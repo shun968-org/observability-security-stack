@@ -1,6 +1,8 @@
 // API クライアントの共通部分。API は同じホストの /api 配下にあり、ALB が /api/* を API に振り分ける。
 // 業務ごとの API 呼び出しは src/features/<業務>/api.ts に置く。
 
+import { exportSpan, startClientSpan } from '../telemetry';
+
 export type Role = 'admin' | 'manager' | 'operator' | 'viewer';
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -96,8 +98,14 @@ async function readErrorMessage(response: Response): Promise<string> {
 }
 
 // /api 配下へ JSON を送受信する。エラーは ApiError / TimeoutError / NetworkError として投げる。
+// 呼び出しごとにクライアントスパンを作り、traceparent ヘッダーで API のトレースへつなぐ。
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const headers: HeadersInit = { Accept: 'application/json' };
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const span = startClientSpan(`HTTP ${method}`, {
+    'http.request.method': method,
+    'url.path': `/api${path}`,
+  });
+  const headers: HeadersInit = { Accept: 'application/json', traceparent: span.traceparent };
   if (init?.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
@@ -107,6 +115,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(`/api${path}`, { ...init, headers, signal: controller.signal });
   } catch {
+    exportSpan(span, 'STATUS_CODE_ERROR', { 'error.type': controller.signal.aborted ? 'timeout' : 'network' });
     if (controller.signal.aborted) {
       throw new TimeoutError();
     }
@@ -114,6 +123,11 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } finally {
     clearTimeout(timer);
   }
+  exportSpan(
+    span,
+    response.status >= 500 ? 'STATUS_CODE_ERROR' : 'STATUS_CODE_UNSET',
+    { 'http.response.status_code': response.status },
+  );
   if (!response.ok) {
     throw new ApiError(response.status, await readErrorMessage(response));
   }

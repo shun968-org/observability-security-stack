@@ -196,6 +196,17 @@ resource "aws_vpc_security_group_egress_rule" "web_to_endpoints" {
   to_port                      = 443
 }
 
+# ECR のイメージのレイヤーは S3 に置かれている。タスクと同じく、S3 のゲートウェイ型
+# エンドポイントへ HTTPS で出られるようにする(プレフィックスリストで宛先を指定する)。
+resource "aws_vpc_security_group_egress_rule" "web_to_s3" {
+  security_group_id = aws_security_group.web.id
+  description       = "HTTPS to S3"
+  prefix_list_id    = data.aws_ec2_managed_prefix_list.s3.id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+}
+
 # Web のタスクにも GuardDuty のエージェントのサイドカーが追加されるため、
 # GuardDuty の VPC エンドポイント(guardduty-data)へ 443 で送れるようにする。
 resource "aws_vpc_security_group_egress_rule" "web_to_guardduty" {

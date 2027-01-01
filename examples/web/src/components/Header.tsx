@@ -1,4 +1,5 @@
-import { ROLE_LABELS, type Me } from '../api';
+import { ROLE_LABELS } from '../api/client';
+import type { Me } from '../features/auth/api';
 
 interface HeaderProps {
   me: Me;

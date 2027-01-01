@@ -3,8 +3,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { OrdersPage } from './OrdersPage';
-import { REQUEST_TIMEOUT_MS } from '../api';
-import { server } from '../test/server';
+import { REQUEST_TIMEOUT_MS } from '../../api/client';
+import { server } from '../../test/server';
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {

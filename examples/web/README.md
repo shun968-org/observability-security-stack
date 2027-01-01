@@ -23,13 +23,20 @@ examples/web/
 ├── tsconfig.json
 ├── vite.config.ts    開発サーバー(5173 番、/api を http://localhost:8080 にプロキシ)と vitest の設定
 └── src/
-    ├── api.ts        /api 配下の fetch ラッパーと型
-    ├── App.tsx       ヘッダーとタブ(注文 / ユーザ管理)
+    ├── api/
+    │   └── client.ts      /api 配下の fetch ラッパーと共通の型・エラー
+    ├── features/          画面ごとのまとまり(画面、API 呼び出し、テスト)
+    │   ├── auth/          /api/me の取得(getMe)と、focus で取り直す useMe フック
+    │   ├── orders/        注文画面(OrdersPage)と注文の API 呼び出し
+    │   └── users/         ユーザ管理画面(UsersPage)とユーザ管理の API 呼び出し
+    ├── components/        複数の画面で使う部品(Header、ErrorNotice)
+    ├── App.tsx            ヘッダーとタブ(注文 / ユーザ管理)
     ├── main.tsx
     ├── styles.css
-    ├── components/   Header、OrdersPage、UsersPage
-    └── test/         MSW のテストサーバーとセットアップ
+    └── test/              MSW のテストサーバーとセットアップ
 ```
+
+業務ごとの API 呼び出しは `features/<業務>/api.ts` に置き、`api/client.ts` は通信の共通部分だけを持つ。
 
 ## 開発
 

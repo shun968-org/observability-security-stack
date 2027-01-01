@@ -1,4 +1,5 @@
-// API クライアント。API は同じホストの /api 配下にあり、ALB が /api/* を API に振り分ける。
+// API クライアントの共通部分。API は同じホストの /api 配下にあり、ALB が /api/* を API に振り分ける。
+// 業務ごとの API 呼び出しは src/features/<業務>/api.ts に置く。
 
 export type Role = 'admin' | 'manager' | 'operator' | 'viewer';
 
@@ -10,28 +11,6 @@ export const ROLE_LABELS: Record<Role, string> = {
 };
 
 export const ALL_ROLES: Role[] = ['admin', 'manager', 'operator', 'viewer'];
-
-export interface Me {
-  email: string;
-  role: Role;
-  groups: string[];
-}
-
-export interface Order {
-  id: string;
-  item: string;
-}
-
-export interface User {
-  email: string;
-  role: Role;
-  groups: string[];
-}
-
-// ユーザ登録の応答。invite_sent は新規登録のときだけ入る(招待メールを送れたか)。
-export interface UpsertUserResult extends User {
-  invite_sent?: boolean;
-}
 
 // 画面に表示するエラーの状態。status は 401 の再ログイン導線の判定に使う。
 export interface ErrorState {
@@ -110,7 +89,7 @@ async function readErrorMessage(response: Response): Promise<string> {
 }
 
 // /api 配下へ JSON を送受信する。エラーは ApiError / TimeoutError / NetworkError として投げる。
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: HeadersInit = { Accept: 'application/json' };
   if (init?.body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -161,47 +140,3 @@ export function toErrorState(error: unknown): ErrorState {
     message: errorMessage(error),
   };
 }
-
-export const api = {
-  me: () => request<Me>('/me'),
-
-  listOrders: async (): Promise<Order[]> => {
-    const body = await request<{ orders: Order[] }>('/orders');
-    return body.orders;
-  },
-
-  createOrder: (item: string) =>
-    request<Order>('/orders', { method: 'POST', body: JSON.stringify({ item }) }),
-
-  listUsers: async (): Promise<User[]> => {
-    const body = await request<{ users: User[] }>('/users');
-    return body.users;
-  },
-
-  updateUserRole: (email: string, role: Role) =>
-    request<UpsertUserResult>(`/users/${encodeURIComponent(email)}`, {
-      method: 'PUT',
-      body: JSON.stringify({ role }),
-    }),
-
-  resendInvite: (email: string) =>
-    request<{ email: string; invite_sent: boolean }>(
-      `/users/${encodeURIComponent(email)}/invite`,
-      { method: 'POST' },
-    ),
-
-  addUserGroup: (email: string, group: string) =>
-    request<void>(
-      `/users/${encodeURIComponent(email)}/groups/${encodeURIComponent(group)}`,
-      { method: 'PUT' },
-    ),
-
-  removeUserGroup: (email: string, group: string) =>
-    request<void>(
-      `/users/${encodeURIComponent(email)}/groups/${encodeURIComponent(group)}`,
-      { method: 'DELETE' },
-    ),
-
-  deleteUser: (email: string) =>
-    request<void>(`/users/${encodeURIComponent(email)}`, { method: 'DELETE' }),
-};

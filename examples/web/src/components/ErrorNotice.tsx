@@ -1,4 +1,4 @@
-import { SESSION_EXPIRED_MESSAGE, type ErrorState } from '../api';
+import { SESSION_EXPIRED_MESSAGE, type ErrorState } from '../api/client';
 
 interface ErrorNoticeProps {
   error: ErrorState;

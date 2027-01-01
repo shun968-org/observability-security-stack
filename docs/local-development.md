@@ -17,7 +17,7 @@
 | `compose.yaml` | ローカル開発用の docker compose(Postgres、API、Web、疑似 ALB、Mailpit) |
 | `dev/local-alb/` | ローカル専用の疑似 ALB の nginx 設定(njs で `x-amzn-oidc-data` を作る)とログインページ |
 | `.env.example` | ローカル開発用の環境変数の例(`INITIAL_ADMIN_EMAIL`、Google の OAuth クライアントの認証情報) |
-| `examples/otel-go/` | Go の API。マイグレーション(`migrations/*.sql`)を含む |
+| `examples/otel-go/` | Go の API。起動は `cmd/api`、業務は `internal/` のパッケージ、マイグレーション(`internal/platform/migrations/*.sql`)を含む |
 | `examples/web/` | React + Vite の SPA。本番は nginx のコンテナで配る |
 | `terraform/` | 本番の構成を Terraform で作るルートモジュール |
 
@@ -129,25 +129,25 @@ DBeaver で新しい接続を作り、次を入れる。
 
 ## マイグレーション
 
-マイグレーションは `examples/otel-go/migrations/*.sql` を API のバイナリに埋め込み(embed)、起動時にファイル名順に適用する。
+マイグレーションは `examples/otel-go/internal/platform/migrations/*.sql` を API のバイナリに埋め込み(embed)、起動時にファイル名順に適用する。
 適用したマイグレーションは `schema_migrations` に記録され、適用済みのものは再実行されない。
 
 - `0001_init.sql`: `users`、`user_groups`、`schema_migrations` を作る
 - `0002_users_updated_at_trigger.sql`: `users` を UPDATE したときに `updated_at` を自動で `now()` にするトリガーを作る。アプリからでも、DBeaver などで直接 UPDATE したときでも更新される
   - `user_groups` は行の追加と削除だけで、行の更新がないため時刻の列は持たない
 
-スキーマを変えるときは `examples/otel-go/migrations/` に `0003_xxx.sql` のような新しいファイルを追加する。
+スキーマを変えるときは `examples/otel-go/internal/platform/migrations/` に `0003_xxx.sql` のような新しいファイルを追加する。
 適用済みのファイル(`0001_init.sql` など)は書き換えない。
 
 ## テスト用の seed
 
-`examples/otel-go/migrations/seed.sql` は自動テスト(統合テスト)専用で、テスト用のダミーアカウントを入れるためのもの。`ON CONFLICT DO NOTHING` なので、何度適用しても結果は同じである。
+`examples/otel-go/internal/platform/migrations/seed.sql` は自動テスト(統合テスト)専用で、テスト用のダミーアカウントを入れるためのもの。`ON CONFLICT DO NOTHING` なので、何度適用しても結果は同じである。
 ローカルの compose では適用しない(手で動かすときは `INITIAL_ADMIN_EMAIL` の実アカウントを使う)。
 `-seed` フラグは統合テストから seed を適用するために使う。
 
 ```sh
 cd examples/otel-go
-DATABASE_DSN=... INITIAL_ADMIN_EMAIL=... go run . -seed   # テスト用 DB に対してだけ使う
+DATABASE_DSN=... INITIAL_ADMIN_EMAIL=... go run ./cmd/api -seed   # テスト用 DB に対してだけ使う
 ```
 
 ## テストの実行
@@ -160,7 +160,7 @@ Go は Docker の `golang:1.27` イメージで実行する。`examples/otel-go`
 docker run --rm -v "$PWD":/src -w /src golang:1.27 go test ./...
 ```
 
-Postgres を使う統合テスト(`users_pg_test.go`)は、`TEST_DATABASE_DSN` を渡すと動く。渡さないときはスキップされる。
+Postgres を使う統合テスト(`internal/user/postgres_test.go` など)は、`TEST_DATABASE_DSN` を渡すと動く。渡さないときはスキップされる。
 
 ```sh
 docker run --rm -v "$PWD":/src -w /src \

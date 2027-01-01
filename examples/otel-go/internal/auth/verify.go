@@ -1,4 +1,4 @@
-package main
+package auth
 
 import (
 	"context"
@@ -20,12 +20,14 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"example.com/orders-api/internal/user"
 )
 
-// oidcVerifier は、ALB が付ける x-amzn-oidc-data の署名とクレームを検証する。
+// Verifier は、ALB が付ける x-amzn-oidc-data の署名とクレームを検証する。
 // ALB はクレームを ES256 で署名し、公開鍵を kid ごとに配る。アプリは kid の鍵を
 // 取ってきて署名を確かめ、signer が自分の ALB の ARN であることと、有効期限を見る。
-type oidcVerifier struct {
+type Verifier struct {
 	// keysURL は公開鍵を配る場所。末尾に / を付け、kid を続けて GET する。
 	keysURL string
 	// signerARN は x-amzn-oidc-data のヘッダに入っているべき ALB の ARN。
@@ -38,12 +40,23 @@ type oidcVerifier struct {
 	keys map[string]*ecdsa.PublicKey
 }
 
+// NewVerifier は、公開鍵を配る場所と ALB の ARN を指定して検証器を作る。テストで使う。
+func NewVerifier(keysURL, signerARN string, client *http.Client) *Verifier {
+	return &Verifier{
+		keysURL:   strings.TrimRight(keysURL, "/") + "/",
+		signerARN: signerARN,
+		client:    client,
+		now:       time.Now,
+		keys:      map[string]*ecdsa.PublicKey{},
+	}
+}
+
 var errInvalidOIDCSignature = errors.New("x-amzn-oidc-data の署名を検証できない")
 
-// oidcVerifierFromEnv は環境変数から検証器を作る。
+// NewVerifierFromEnv は環境変数から検証器を作る。
 // ALB_ARN が空なら検証器を返さない(ローカル開発)。そのときは署名を検証しない。
 // OIDC_KEYS_URL は公開鍵を配る場所で、ALB のリージョンに合わせて Terraform が渡す。
-func oidcVerifierFromEnv() *oidcVerifier {
+func NewVerifierFromEnv() *Verifier {
 	signerARN := strings.TrimSpace(os.Getenv("ALB_ARN"))
 	if signerARN == "" {
 		return nil
@@ -61,7 +74,7 @@ func oidcVerifierFromEnv() *oidcVerifier {
 			client.Transport = &http.Transport{Proxy: http.ProxyURL(proxyURL)}
 		}
 	}
-	return &oidcVerifier{
+	return &Verifier{
 		keysURL:   keysURL,
 		signerARN: signerARN,
 		client:    client,
@@ -72,7 +85,7 @@ func oidcVerifierFromEnv() *oidcVerifier {
 
 // email は x-amzn-oidc-data を検証し、ペイロードの email クレームを返す。
 // 署名・signer・有効期限のどれかが合わなければエラーにする。
-func (v *oidcVerifier) email(ctx context.Context, header string) (string, error) {
+func (v *Verifier) Email(ctx context.Context, header string) (string, error) {
 	parts := strings.Split(header, ".")
 	if len(parts) != 3 {
 		return "", errInvalidOIDCSignature
@@ -97,7 +110,7 @@ func (v *oidcVerifier) email(ctx context.Context, header string) (string, error)
 	if err := decodeJWTPart(parts[1], &claims); err != nil {
 		return "", errInvalidOIDCSignature
 	}
-	email := normalizeEmail(claims.Email)
+	email := user.NormalizeEmail(claims.Email)
 	if email == "" {
 		return "", errInvalidOIDCSignature
 	}
@@ -154,7 +167,7 @@ func validKid(kid string) bool {
 }
 
 // key は kid に対応する公開鍵を返す。知らない kid なら鍵の配布先から取ってきて覚える。
-func (v *oidcVerifier) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) {
+func (v *Verifier) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) {
 	v.mu.Lock()
 	key, ok := v.keys[kid]
 	v.mu.Unlock()

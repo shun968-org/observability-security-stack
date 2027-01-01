@@ -1,4 +1,4 @@
-package main
+package user
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"example.com/orders-api/internal/platform"
 )
 
 // setupPGPool は、TEST_DATABASE_DSN があれば実際の Postgres に接続してプールを返す。
@@ -39,7 +41,7 @@ func setupPGTest(t *testing.T) (*pgUserStore, *pgxpool.Pool, string) {
 	pool := setupPGPool(t)
 	ctx := context.Background()
 	// マイグレーションでテーブルを用意する(すでに適用済みなら何もしない)。
-	if err := applyMigrations(ctx, &pgMigrationDB{pool: pool}); err != nil {
+	if err := platform.ApplyMigrations(ctx, platform.NewPGMigrationDB(pool)); err != nil {
 		t.Fatalf("マイグレーションを適用できない: %v", err)
 	}
 	// TEST_DATABASE_DSN はテスト専用の DB を指す前提で、毎回空にしてから始める。
@@ -116,7 +118,7 @@ func TestInitPostgresStoreSeedError(t *testing.T) {
 	boom := errors.New("テスト用のエラー")
 
 	// Act: seed の適用が失敗したらエラーを返す。
-	_, err := initPostgresStoreWith(context.Background(), pool, "", true, func(context.Context, sqlExecutor) error {
+	_, err := initPostgresStoreWith(context.Background(), pool, "", true, func(context.Context, platform.SQLExecutor) error {
 		return boom
 	})
 

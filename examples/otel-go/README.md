@@ -2,6 +2,19 @@
 
 Go の API に OpenTelemetry の SDK を組み込み、ALB の OIDC(Google)ヘッダからユーザを認証して、RDS のロールとグループで認可するサンプルです。React の SPA を別の ECS サービス(Web)で配る前提で、API のルートはすべて `/api` 配下にあります(ALB は `/` を Web、`/api/*` を API に振り分け、パスは書き換えません)。
 
+## パッケージ構成
+
+業務ごとにパッケージを分け、ルールは Service に置く。依存は内向き(ハンドラ → ルール → 保存先のインターフェース)で、業務パッケージ同士は互いを呼ばない。
+
+| パッケージ | 役割 |
+| --- | --- |
+| `cmd/api` | 起動だけ。環境変数の読み込み、OpenTelemetry の初期化、依存の組み立て |
+| `internal/httpapi` | HTTP の入口。ルーティング、リクエストの解釈、応答の書き出し |
+| `internal/auth` | 認証(`x-amzn-oidc-data` の検証)と認可(ロール、ルートごとの権限表、ミドルウェア) |
+| `internal/user` | ユーザとグループ、ロール、招待メール。ルールは `service.go`、保存先は `memory.go` / `postgres.go` |
+| `internal/order` | 注文(メモリ) |
+| `internal/platform` | DB 接続、マイグレーション、シークレットの取得、OpenTelemetry の初期化 |
+
 ## エンドポイントと必要ロール
 
 | メソッド | パス | 必要ロール | 応答 |
@@ -51,9 +64,9 @@ Go の API に OpenTelemetry の SDK を組み込み、ALB の OIDC(Google)ヘ�
 
 ## マイグレーションと seed
 
-- `migrations/*.sql` を `embed` で埋め込み、起動時にファイル名順に適用します。適用済みのバージョンは `schema_migrations` に記録され、再起動しても二重に適用しません。
+- `internal/platform/migrations/*.sql` を `embed` で埋め込み、起動時にファイル名順に適用します。適用済みのバージョンは `schema_migrations` に記録され、再起動しても二重に適用しません。
 - `0002_users_updated_at_trigger.sql` で、`users` の UPDATE 時に `updated_at` を自動で `now()` にするトリガーを作ります(アプリからでも DBeaver などで直接 UPDATE しても更新されます)。
-- `migrations/seed.sql` は自動テスト(統合テスト)専用のダミーアカウントで、マイグレーションには含めません。`-seed` を付けて起動したときだけ、マイグレーションの後に適用します(`ON CONFLICT DO NOTHING` なので冪等)。ローカルで手動確認するときは seed を使わず、`INITIAL_ADMIN_EMAIL` に自分の Google アカウントの email を指定します。
+- `internal/platform/migrations/seed.sql` は自動テスト(統合テスト)専用のダミーアカウントで、マイグレーションには含めません。`-seed` を付けて起動したときだけ、マイグレーションの後に適用します(`ON CONFLICT DO NOTHING` なので冪等)。ローカルで手動確認するときは seed を使わず、`INITIAL_ADMIN_EMAIL` に自分の Google アカウントの email を指定します。
   - `admin@example.com`(admin、グループなし)
   - `manager@example.com`(manager、`sales`)
   - `operator@example.com`(operator、`sales`)
@@ -63,7 +76,7 @@ Go の API に OpenTelemetry の SDK を組み込み、ALB の OIDC(Google)ヘ�
 
 admin が新しい email を登録したとき(`PUT /api/users/{email}` で未登録だったとき)だけ、招待メールを送ります。ロールの変更では送りません。
 
-- 送信の実装は `InviteMailer` インターフェースで切り替えます(`invite.go`)。
+- 送信の実装は `InviteMailer` インターフェースで切り替えます(`internal/user/invite.go`)。
   - `MAIL_FROM` が空: 送らない(noop)
   - `SMTP_ADDR` がある: SMTP(認証なし。ローカルの Mailpit で使う)
   - それ以外: Amazon SES の `SendEmail`(タスクロールの `ses:SendEmail` で送る)

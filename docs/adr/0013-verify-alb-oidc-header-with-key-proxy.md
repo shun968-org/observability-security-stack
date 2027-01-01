@@ -51,4 +51,5 @@ ALB は認証後のリクエストに `x-amzn-oidc-data`(email などのクレ�
 - プロキシが止まるか、鍵の取得に失敗したとき、アプリは新しい `kid` のヘッダを検証できず 401 にする(fail closed)。既に取得した `kid` の鍵はメモリにあるので、その間もログイン済みのセッションは通る。
 - プロキシは 1 台で 1 AZ に置く。冗長化はしない(鍵の取得は ALB の鍵が切り替わるときだけで、止まっていても既存の鍵で検証は続く)。
 - ローカル開発では `ALB_ARN` を設定しないので、これまでどおり署名を検証しない。
+- 2027-01-01 追記:パッケージ分割により、アプリの検証の実装は `examples/otel-go/oidc_verify.go` から `examples/otel-go/internal/auth/verify.go` に移った(機能は同じ)。
 - 参考:[Authenticate users using an Application Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html)

@@ -15,7 +15,7 @@ jobs:
   sonarqube:
     runs-on: ubuntu-latest
 
-    # Postgres の統合テスト(users_pg_test.go)用の DB。TEST_DATABASE_DSN が設定されていると使う。
+    # Postgres の統合テスト(internal/user/postgres_test.go と internal/platform/migrate_test.go)用の DB。TEST_DATABASE_DSN が設定されていると使う。
     services:
       postgres:
         image: postgres:17-alpine

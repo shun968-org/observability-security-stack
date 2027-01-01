@@ -11,7 +11,7 @@ RUN go mod download
 
 COPY . .
 # CGO を無効にして、OS のライブラリに依存しない静的バイナリを作る。
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/api .
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api
 
 # 実行用のステージ。distroless の静的バイナリ用イメージを使う。
 # シェルもパッケージマネージャーも入っておらず、パッチを当てる対象が少ない。

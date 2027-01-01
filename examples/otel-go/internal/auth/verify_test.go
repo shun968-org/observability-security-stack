@@ -1,4 +1,4 @@
-package main
+package auth
 
 import (
 	"context"
@@ -77,8 +77,8 @@ func newKeysServer(t *testing.T, keys map[string]string) (*httptest.Server, *ato
 }
 
 // newTestVerifier は、指定した鍵サーバーと固定した現在時刻で検証器を作る。
-func newTestVerifier(srv *httptest.Server, now time.Time) *oidcVerifier {
-	return &oidcVerifier{
+func newTestVerifier(srv *httptest.Server, now time.Time) *Verifier {
+	return &Verifier{
 		keysURL:   srv.URL + "/",
 		signerARN: testSignerARN,
 		client:    srv.Client(),
@@ -98,7 +98,7 @@ func TestVerifyAcceptsValidES256Header(t *testing.T) {
 		map[string]any{"email": "User@Example.com", "exp": now.Add(time.Minute).Unix()},
 	)
 
-	email, err := v.email(context.Background(), header)
+	email, err := v.Email(context.Background(), header)
 	if err != nil {
 		t.Fatalf("検証に通るはず: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestVerifyAcceptsValidES256Header(t *testing.T) {
 	}
 
 	// 同じ kid はキャッシュから引き、鍵サーバーへはもう聞かない。
-	if _, err := v.email(context.Background(), header); err != nil {
+	if _, err := v.Email(context.Background(), header); err != nil {
 		t.Fatalf("2 回目も通るはず: %v", err)
 	}
 	if hits.Load() != 1 {
@@ -129,7 +129,7 @@ func TestVerifyFetchesKeyForEachKid(t *testing.T) {
 		key testKey
 	}{{"kid-1", key1}, {"kid-2", key2}} {
 		header := tc.key.signJWT(t, map[string]any{"alg": "ES256", "kid": tc.kid, "signer": testSignerARN}, claims)
-		if _, err := v.email(context.Background(), header); err != nil {
+		if _, err := v.Email(context.Background(), header); err != nil {
 			t.Fatalf("%s の検証に通るはず: %v", tc.kid, err)
 		}
 	}
@@ -175,7 +175,7 @@ func TestVerifyRejectsBadHeaders(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if email, err := v.email(context.Background(), tc.header); err == nil {
+			if email, err := v.Email(context.Background(), tc.header); err == nil {
 				t.Fatalf("拒否するはず: got email %q", email)
 			}
 		})
@@ -192,7 +192,7 @@ func TestVerifyRejectsWhenKeyFetchFails(t *testing.T) {
 		map[string]any{"alg": "ES256", "kid": "unknown", "signer": testSignerARN},
 		map[string]any{"email": "a@example.com", "exp": now.Add(time.Minute).Unix()},
 	)
-	if email, err := v.email(context.Background(), header); err == nil {
+	if email, err := v.Email(context.Background(), header); err == nil {
 		t.Fatalf("鍵が取れなければ拒否するはず: got email %q", email)
 	}
 }
@@ -210,52 +210,23 @@ func TestVerifyRejectsNonECDSAKey(t *testing.T) {
 		map[string]any{"alg": "ES256", "kid": "kid-1", "signer": testSignerARN},
 		map[string]any{"email": "a@example.com", "exp": now.Add(time.Minute).Unix()},
 	)
-	if _, err := v.email(context.Background(), header); err == nil {
+	if _, err := v.Email(context.Background(), header); err == nil {
 		t.Fatalf("PEM でなければ拒否するはず (der=%d bytes)", len(der))
 	}
 }
 
-func TestMiddlewareVerifiesSignedHeader(t *testing.T) {
-	// 検証器があるときは、署名のないヘッダは 401 で、正しく署名されたヘッダだけ通る。
-	key := newTestKey(t)
-	srv, _ := newKeysServer(t, map[string]string{"kid-1": key.pem})
-	now := time.Unix(1_800_000_000, 0)
-	v := newTestVerifier(srv, now)
-	store := newTestStore(t, map[string]Role{"viewer@example.com": RoleViewer}, nil)
-	h := newHandlerWithDeps(store, newTestCounter(t), "", noopInviteMailer{}, v)
-
-	// 署名のないヘッダ(oidcHeader が作る alg none の JWT)は拒否する。
-	rec := do(t, h, http.MethodGet, "/api/me", "viewer@example.com", "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("署名のないヘッダは 401 のはず: got %d (%s)", rec.Code, rec.Body.String())
-	}
-
-	// 正しく署名されたヘッダなら通る。
-	signed := key.signJWT(t,
-		map[string]any{"alg": "ES256", "kid": "kid-1", "signer": testSignerARN},
-		map[string]any{"email": "viewer@example.com", "exp": now.Add(time.Minute).Unix()},
-	)
-	req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
-	req.Header.Set("x-amzn-oidc-data", signed)
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("正しく署名されたヘッダは 200 のはず: got %d (%s)", rec.Code, rec.Body.String())
-	}
-}
-
-func TestOIDCVerifierFromEnv(t *testing.T) {
+func TestNewVerifierFromEnv(t *testing.T) {
 	// ALB_ARN が空なら検証しない(ローカル開発)。設定すれば検証器を作る。
 	t.Setenv("ALB_ARN", "")
 	t.Setenv("OIDC_KEYS_URL", "")
-	if v := oidcVerifierFromEnv(); v != nil {
+	if v := NewVerifierFromEnv(); v != nil {
 		t.Fatal("ALB_ARN が空なら検証器は作らないはず")
 	}
 
 	t.Setenv("ALB_ARN", testSignerARN)
 	t.Setenv("OIDC_KEYS_URL", "https://public-keys.auth.elb.ap-northeast-1.amazonaws.com")
 	t.Setenv("OIDC_KEYS_PROXY", "http://10.20.0.10:3128")
-	v := oidcVerifierFromEnv()
+	v := NewVerifierFromEnv()
 	if v == nil {
 		t.Fatal("ALB_ARN があれば検証器を作るはず")
 	}

@@ -1,0 +1,27 @@
+name: Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  layering:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # コミット前の lefthook と同じ検査を、PR でも必ず走らせる。
+      - name: Check ADR format
+        run: scripts/check-adr-format.sh docs/adr/*.md
+
+      - name: Check Go layering
+        run: scripts/check-go-layering.sh
+
+      - name: Check Web layering
+        run: scripts/check-web-layering.sh

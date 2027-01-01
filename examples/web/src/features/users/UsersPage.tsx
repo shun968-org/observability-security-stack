@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { ALL_ROLES, ROLE_LABELS, toErrorState, type ErrorState, type Role } from '../../api/client';
 import { ErrorNotice } from '../../components/ErrorNotice';
-import type { Me } from '../auth/api';
+import type { Me } from '../../api/client';
 import {
   addUserGroup,
   deleteUser,

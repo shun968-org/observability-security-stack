@@ -12,6 +12,13 @@ export const ROLE_LABELS: Record<Role, string> = {
 
 export const ALL_ROLES: Role[] = ['admin', 'manager', 'operator', 'viewer'];
 
+// ログイン中のユーザ(/api/me の応答)。
+export interface Me {
+  email: string;
+  role: Role;
+  groups: string[];
+}
+
 // 画面に表示するエラーの状態。status は 401 の再ログイン導線の判定に使う。
 export interface ErrorState {
   status: number | null;

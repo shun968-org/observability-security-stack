@@ -14,6 +14,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
+	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -49,8 +50,19 @@ func (awsSecretFetcher) SecretString(ctx context.Context, secretARN string) (str
 	return *out.SecretString, nil
 }
 
+// newPool は pgxpool の設定に OpenTelemetry のトレーサー(otelpgx)を付けてプールを作る。
+// SQL の実行はスパンになる。文そのものは属性に載せず、結果の値も記録しない(ADR-0009)。
+func newPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	cfg.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithDisableSQLStatementInAttributes())
+	return pgxpool.NewWithConfig(ctx, cfg)
+}
+
 func ConnectWithDSN(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := newPool(ctx, dsn)
 	if err != nil {
 		return nil, fmt.Errorf("DB の設定に失敗した: %w", err)
 	}
@@ -88,7 +100,7 @@ func ConnectDBWith(ctx context.Context, host string, fetcher secretFetcher) (*pg
 		return nil, errors.New("シークレットに username か password がない")
 	}
 
-	pool, err := pgxpool.New(ctx, buildDSN(host, dbName, secret.Username, secret.Password))
+	pool, err := newPool(ctx, buildDSN(host, dbName, secret.Username, secret.Password))
 	if err != nil {
 		return nil, fmt.Errorf("DB の設定に失敗した: %w", err)
 	}

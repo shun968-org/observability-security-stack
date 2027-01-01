@@ -19,6 +19,23 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('api クライアント', () => {
+  it('API の呼び出しに W3C Trace Context の traceparent ヘッダーを付ける', async () => {
+    // Arrange
+    let received: string | null = null;
+    server.use(
+      http.get('/api/me', ({ request }) => {
+        received = request.headers.get('traceparent');
+        return HttpResponse.json({ email: 'admin@example.com', role: 'admin', groups: [] });
+      }),
+    );
+
+    // Act
+    await request('/me');
+
+    // Assert
+    expect(received).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
+  });
+
   it('エラー応答では HTTP ステータスと message を持つ ApiError を投げる', async () => {
     // Arrange
     server.use(

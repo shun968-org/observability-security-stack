@@ -17,7 +17,7 @@ ALB の OIDC 認証(Google ログイン)の配下に置き、API は同じホス
 ```
 examples/web/
 ├── Dockerfile        マルチステージのビルド(node:22-alpine)と配信(nginx:1.27-alpine)
-├── nginx.conf        8080 番で待ち受け、SPA のフォールバックと /healthz、/api/ のプロキシ
+├── nginx.conf        8080 番で待ち受け、SPA のフォールバックと /healthz、/api/ と /otlp/ のプロキシ
 ├── index.html
 ├── package.json
 ├── tsconfig.json
@@ -32,6 +32,7 @@ examples/web/
     ├── components/        複数の画面で使う部品(Header、ErrorNotice)
     ├── App.tsx            ヘッダーとタブ(注文 / ユーザ管理)
     ├── main.tsx
+    ├── telemetry.ts      クライアントスパンと traceparent、OTLP/HTTP JSON の送信(ADR-0014)
     ├── styles.css
     └── test/              MSW のテストサーバーとセットアップ
 ```

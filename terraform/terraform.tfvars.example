@@ -1,0 +1,11 @@
+# terraform.tfvars にコピーして値を入れる。terraform.tfvars はコミットしない。
+
+# CloudFront に付けるドメイン名。Route 53 で登録し、同じ名前のパブリックホストゾーンを用意しておく。
+domain_name = "example.link"
+
+# 最初の admin ユーザの email。users テーブルが空のときと、検証用の既定のユーザに使う。
+initial_admin_email = "admin@example.com"
+
+# 通知先の Slack ワークスペースとチャンネル。
+slack_team_id    = "T0000000000"
+slack_channel_id = "C0000000000"

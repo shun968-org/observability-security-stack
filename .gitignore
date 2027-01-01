@@ -1,0 +1,10 @@
+# ローカル開発用の環境変数(.env)
+.env
+
+# Node の依存とビルド成果物
+node_modules/
+examples/web/dist/
+examples/web/coverage/
+
+# Lambda のパッケージ(scripts/build-lambda.sh で作る)
+examples/otel-go/dist/

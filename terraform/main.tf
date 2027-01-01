@@ -1,0 +1,17 @@
+data "aws_caller_identity" "current" {}
+
+data "aws_region" "current" {}
+
+# CloudFront のマネージドポリシーの ID を名前から引く。
+# ID をコードに書かずに済み、AWS が ID を変えても追従できる。
+data "aws_cloudfront_cache_policy" "caching_optimized" {
+  name = "Managed-CachingOptimized"
+}
+
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  name = "Managed-CachingDisabled"
+}
+
+data "aws_cloudfront_origin_request_policy" "all_viewer_except_host_header" {
+  name = "Managed-AllViewerExceptHostHeader"
+}

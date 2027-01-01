@@ -1,0 +1,42 @@
+# ADOT の Lambda レイヤー(Collector の拡張機能)に渡す設定の例(ADR-0003)。
+# Terraform の locals.tf の collector_config と同じ内容で、S3 に置いたものを
+# 環境変数 OPENTELEMETRY_COLLECTOR_CONFIG_URI で指定する。
+# <workspace-id> は作った AMP のワークスペースの ID に替える。
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:4317
+      http:
+        endpoint: 127.0.0.1:4318
+
+processors:
+  batch:
+
+exporters:
+  # トレースを X-Ray へ送る。
+  awsxray:
+    region: ap-northeast-1
+
+  # メトリクスを AMP へ SigV4 の署名付きで送る。
+  prometheusremotewrite:
+    endpoint: https://aps-workspaces.ap-northeast-1.amazonaws.com/workspaces/<workspace-id>/api/v1/remote_write
+    auth:
+      authenticator: sigv4auth
+
+extensions:
+  sigv4auth:
+    region: ap-northeast-1
+    service: aps
+
+service:
+  extensions: [sigv4auth]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [awsxray]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheusremotewrite]

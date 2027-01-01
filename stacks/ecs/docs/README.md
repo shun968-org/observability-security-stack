@@ -12,7 +12,7 @@
 | [frontend.md](frontend.md) | フロントエンドの置き場所。CloudFront の地理的制限、ドメイン、内部向けの ALB |
 | [glossary/](glossary/README.md) | 辞書。使う技術の用語、導入の手順、確かめた結果 |
 | [local-development.md](local-development.md) | ローカル開発環境の手順。docker compose での起動、DB への接続、マイグレーション、シード、テスト |
-| [adr/](adr/) | 設計判断の記録(ADR)。Nygard 形式。書き方は `.claude/skills/managing-adrs/` にある |
+| [adr/](adr/) | 設計判断の記録(ADR)。Nygard 形式。書き方はモノレポのルートの `.claude/skills/managing-adrs/` にある |
 
 ADR は一覧を持たない。各 ADR のステータス欄を唯一の情報源とし、次で確かめる。
 

@@ -1,32 +1,52 @@
 version: 2
 updates:
+  # メインの構成(stacks/ecs)
   # Go の依存(OpenTelemetry の SDK など)。
   - package-ecosystem: "gomod"
-    directory: "/examples/otel-go"
+    directory: "/stacks/ecs/examples/otel-go"
     schedule:
       interval: "weekly"
 
   # コンテナのベースイメージ(golang、distroless)。
   - package-ecosystem: "docker"
-    directory: "/examples/otel-go"
+    directory: "/stacks/ecs/examples/otel-go"
     schedule:
       interval: "weekly"
 
   # Web の npm の依存(React、Vite、Vitest など)。
   - package-ecosystem: "npm"
-    directory: "/examples/web"
+    directory: "/stacks/ecs/examples/web"
     schedule:
       interval: "weekly"
 
   # Web のコンテナのベースイメージ(node、nginx)。
   - package-ecosystem: "docker"
-    directory: "/examples/web"
+    directory: "/stacks/ecs/examples/web"
     schedule:
       interval: "weekly"
 
   # Terraform の provider(aws)。
   - package-ecosystem: "terraform"
-    directory: "/terraform"
+    directory: "/stacks/ecs/terraform"
+    schedule:
+      interval: "weekly"
+
+  # サーバーレス構成(stacks/serverless)
+  # Go の依存(OpenTelemetry の SDK、AWS Lambda Go、Aurora DSQL のコネクタなど)。
+  - package-ecosystem: "gomod"
+    directory: "/stacks/serverless/examples/otel-go"
+    schedule:
+      interval: "weekly"
+
+  # Web の npm の依存(React、Vite、Vitest など)。
+  - package-ecosystem: "npm"
+    directory: "/stacks/serverless/examples/web"
+    schedule:
+      interval: "weekly"
+
+  # Terraform の provider(aws)。
+  - package-ecosystem: "terraform"
+    directory: "/stacks/serverless/terraform"
     schedule:
       interval: "weekly"
 

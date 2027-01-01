@@ -49,12 +49,12 @@ jobs:
         if: env.SONAR_TOKEN != '' && env.SONAR_ORGANIZATION != '' && env.SONAR_PROJECT_KEY != ''
         uses: actions/setup-go@v7
         with:
-          go-version-file: examples/otel-go/go.mod
-          cache-dependency-path: examples/otel-go/go.sum
+          go-version-file: stacks/ecs/examples/otel-go/go.mod
+          cache-dependency-path: stacks/ecs/examples/otel-go/go.sum
 
       - name: Test
         if: env.SONAR_TOKEN != '' && env.SONAR_ORGANIZATION != '' && env.SONAR_PROJECT_KEY != ''
-        working-directory: examples/otel-go
+        working-directory: stacks/ecs/examples/otel-go
         run: go test -coverprofile=coverage.out ./...
 
       - name: Set up Node.js
@@ -63,16 +63,16 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: examples/web/package-lock.json
+          cache-dependency-path: stacks/ecs/examples/web/package-lock.json
 
       - name: Install Web dependencies
         if: env.SONAR_TOKEN != '' && env.SONAR_ORGANIZATION != '' && env.SONAR_PROJECT_KEY != ''
-        working-directory: examples/web
+        working-directory: stacks/ecs/examples/web
         run: npm ci
 
       - name: Test Web
         if: env.SONAR_TOKEN != '' && env.SONAR_ORGANIZATION != '' && env.SONAR_PROJECT_KEY != ''
-        working-directory: examples/web
+        working-directory: stacks/ecs/examples/web
         run: npm test -- --run --coverage
 
       - name: SonarQube Cloud scan
@@ -86,5 +86,5 @@ jobs:
           args: >
             -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
             -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-            -Dsonar.go.coverage.reportPaths=examples/otel-go/coverage.out
-            -Dsonar.javascript.lcov.reportPaths=examples/web/coverage/lcov.info
+            -Dsonar.go.coverage.reportPaths=stacks/ecs/examples/otel-go/coverage.out
+            -Dsonar.javascript.lcov.reportPaths=stacks/ecs/examples/web/coverage/lcov.info

@@ -33,8 +33,9 @@ ECS Fargate で動く Go の API を対象に、監視(トレース、メトリ�
 | `dev/local-alb/` | ローカル専用の疑似 ALB の設定(ログインのリダイレクト、Cookie、ヘッダ付与、ログアウト) |
 | `examples/otel-go/` | Go と OpenTelemetry のサンプル、Collector の設定例 |
 | `examples/web/` | React + Vite の SPA(本番は nginx のコンテナで配る) |
-| `scripts/` | スクリプト(ADR の書式チェック) |
-| `.github/` | Dependabot と SonarQube Cloud の設定 |
+| `scripts/` | スクリプト(ADR の書式、Go と Web のパッケージの依存の検査) |
+| `lefthook.yml` | コミット前の検査(ADR の書式、パッケージの依存の向き)の設定 |
+| `.github/` | Dependabot、SonarQube Cloud、検査のワークフロー |
 | `.claude/skills/managing-adrs/` | ADR の書き方 |
 
 ## ローカルで動かす(フロントエンドとバックエンド)
@@ -78,6 +79,16 @@ docker compose up --build
 - Go のコードやマイグレーションを変えたあとは、`docker compose up -d --build api` で作り直す(`--build` を付けないと、前にビルドしたイメージのまま動く)。
 - フロントだけ npm の開発サーバーで動かす場合は、`docker compose up -d db api` のあとに `cd examples/web && npm ci && npm run dev` を実行する(http://localhost:5173。`/api` は `http://localhost:8080` にプロキシされる)。
 - DB クライアント(DBeaver)での接続情報、マイグレーション、テストの実行は [docs/local-development.md](docs/local-development.md) にある。
+
+## コミット前の検査
+
+`lefthook` で、コミット前に次の検査を自動で走らせる。違反があればコミットが止まる。
+
+- `scripts/check-adr-format.sh`: ADR の書式(`docs/adr/*.md`)
+- `scripts/check-go-layering.sh`: Go のパッケージの依存の向き(`examples/otel-go`)
+- `scripts/check-web-layering.sh`: Web の feature の分け方(`examples/web/src`)
+
+クローンしたあとに 1 回だけ、リポジトリのルートで `lefthook install` を実行すると、`.git/hooks/pre-commit` が作られて有効になる。`lefthook` は `brew install lefthook` や公式の手順で入れる。CI(`.github/workflows/checks.yml`)でも同じ検査を走らせる。
 
 ## 前提
 

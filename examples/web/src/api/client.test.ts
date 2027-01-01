@@ -6,10 +6,9 @@ import {
   REQUEST_TIMEOUT_MS,
   TimeoutError,
   errorMessage,
+  request,
   toErrorState,
 } from './client';
-import { listOrders } from '../features/orders/api';
-import { listUsers, removeUserGroup, updateUserRole } from '../features/users/api';
 import { server } from '../test/server';
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -29,7 +28,10 @@ describe('api クライアント', () => {
     );
 
     // Act
-    const promise = updateUserRole('bob@example.com', 'admin');
+    const promise = request('/users/bob@example.com', {
+      method: 'PUT',
+      body: JSON.stringify({ role: 'admin' }),
+    });
 
     // Assert
     await expect(promise).rejects.toBeInstanceOf(ApiError);
@@ -48,7 +50,7 @@ describe('api クライアント', () => {
     );
 
     // Act
-    const result = await removeUserGroup('bob@example.com', 'dev');
+    const result = await request('/users/bob@example.com/groups/dev', { method: 'DELETE' });
 
     // Assert
     expect(result).toBeUndefined();
@@ -66,7 +68,7 @@ describe('api クライアント', () => {
     );
 
     // Act
-    const promise = listOrders();
+    const promise = request('/orders');
 
     // Assert
     await expect(promise).rejects.toMatchObject({
@@ -80,7 +82,7 @@ describe('api クライアント', () => {
     server.use(http.get('/api/users', () => new HttpResponse(null, { status: 403 })));
 
     // Act
-    const promise = listUsers();
+    const promise = request('/users');
 
     // Assert
     await expect(promise).rejects.toMatchObject({ status: 403, message: '権限がありません' });
@@ -97,7 +99,7 @@ describe('api クライアント', () => {
     );
 
     // Act
-    const promise = listOrders();
+    const promise = request('/orders');
     const assertion = expect(promise).rejects.toBeInstanceOf(TimeoutError);
     await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
 
@@ -113,7 +115,7 @@ describe('api クライアント', () => {
     server.use(http.get('/api/orders', () => HttpResponse.error()));
 
     // Act
-    const promise = listOrders();
+    const promise = request('/orders');
 
     // Assert
     await expect(promise).rejects.toBeInstanceOf(NetworkError);

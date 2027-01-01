@@ -1,0 +1,346 @@
+<mxfile host="Electron" version="29.6.1">
+  <diagram name="oauth-authorization-code-flow" id="diagram-1">
+    <mxGraphModel dx="2200" dy="1200" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2220" pageHeight="1200" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="title-group" connectable="0" style="group;fontFamily=Helvetica;" value="" vertex="1" parent="1">
+          <mxGeometry height="90" width="1480" x="50" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="title-text" style="text;html=1;resizable=1;points=[];autosize=1;align=left;verticalAlign=top;spacingTop=-4;fontSize=30;fontStyle=1;fontFamily=Helvetica;" value="OAuth 2.0 の認可コードフローは、認可コードを引き換え券にして、サーバー間でトークンに交換する" vertex="1" parent="title-group">
+          <mxGeometry height="42" width="1470" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle-text" style="text;html=1;resizable=0;points=[];autosize=1;align=left;verticalAlign=top;spacingTop=-4;fontSize=16;fontFamily=Helvetica;" value="この構成では、利用者はブラウザで Google にログインし、ALB が認可コードをトークンに交換して、認証済みのリクエストをアプリへ転送する" vertex="1" parent="title-group">
+          <mxGeometry height="25" width="1470" x="5" y="44" as="geometry" />
+        </mxCell>
+        <mxCell id="title-separator" style="line;strokeWidth=2;html=1;fontSize=14;strokeColor=#FF9900;fontFamily=Helvetica;" value="" vertex="1" parent="title-group">
+          <mxGeometry height="10" width="1480" x="0" y="74" as="geometry" />
+        </mxCell>
+
+        <mxCell id="band-front-1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=light-dark(#F5F5F5,#29393B);fillStyle=auto;strokeColor=light-dark(#999999,#AAAAAA);strokeWidth=1.5;dashed=1;fontFamily=Helvetica;" value="" vertex="1" parent="1">
+          <mxGeometry height="360" width="1180" x="50" y="262" as="geometry" />
+        </mxCell>
+        <mxCell id="band-front-1-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="フロントチャネル(ブラウザ経由)" vertex="1" parent="1">
+          <mxGeometry height="18" width="300" x="62" y="266" as="geometry" />
+        </mxCell>
+        <mxCell id="band-back" style="rounded=1;whiteSpace=wrap;html=1;fillColor=light-dark(#8C4FFF0D,#8C4FFF0D);fillStyle=auto;strokeColor=#8C4FFF;strokeWidth=1.5;dashed=1;fontFamily=Helvetica;" value="" vertex="1" parent="1">
+          <mxGeometry height="274" width="580" x="460" y="628" as="geometry" />
+        </mxCell>
+        <mxCell id="band-front-2" style="rounded=1;whiteSpace=wrap;html=1;fillColor=light-dark(#F5F5F5,#29393B);fillStyle=auto;strokeColor=light-dark(#999999,#AAAAAA);strokeWidth=1.5;dashed=1;fontFamily=Helvetica;" value="" vertex="1" parent="1">
+          <mxGeometry height="156" width="620" x="50" y="908" as="geometry" />
+        </mxCell>
+        <mxCell id="band-front-2-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="フロントチャネル(ブラウザ経由)" vertex="1" parent="1">
+          <mxGeometry height="18" width="300" x="62" y="1040" as="geometry" />
+        </mxCell>
+
+        <mxCell id="actor-browser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=light-dark(#F5F5F5,#29393B);fillStyle=auto;strokeColor=light-dark(#666666,#D4D4D4);strokeWidth=1.5;align=center;verticalAlign=middle;fontStyle=1;fontSize=14;fontColor=light-dark(#333333,#F0F0F0);fontFamily=Helvetica;shadow=1;" value="利用者(ブラウザ)" vertex="1" parent="1">
+          <mxGeometry height="60" width="240" x="60" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="actor-alb" style="rounded=1;whiteSpace=wrap;html=1;fillColor=light-dark(#EDE7F6,#2A2340);fillStyle=auto;strokeColor=#8C4FFF;strokeWidth=1.5;align=center;verticalAlign=middle;fontStyle=1;fontSize=14;fontColor=#8C4FFF;fontFamily=Helvetica;shadow=1;" value="ALB(authenticate-oidc)" vertex="1" parent="1">
+          <mxGeometry height="60" width="240" x="470" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="actor-idp" style="rounded=1;whiteSpace=wrap;html=1;fillColor=light-dark(#FFF2E8,#33261A);fillStyle=auto;strokeColor=#ED7100;strokeWidth=1.5;align=center;verticalAlign=middle;fontStyle=1;fontSize=14;fontColor=#ED7100;fontFamily=Helvetica;shadow=1;" value="Google(IdP・認可サーバー)" vertex="1" parent="1">
+          <mxGeometry height="60" width="240" x="880" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="actor-app" style="rounded=1;whiteSpace=wrap;html=1;fillColor=light-dark(#E8F5E9,#1B2E1C);fillStyle=auto;strokeColor=#3F8624;strokeWidth=1.5;align=center;verticalAlign=middle;fontStyle=1;fontSize=14;fontColor=#3F8624;fontFamily=Helvetica;shadow=1;" value="アプリ(ECS タスク)" vertex="1" parent="1">
+          <mxGeometry height="60" width="240" x="1290" y="150" as="geometry" />
+        </mxCell>
+
+        <mxCell id="lifeline-browser" style="endArrow=none;dashed=1;html=1;strokeWidth=1.5;strokeColor=light-dark(#666666,#D4D4D4);fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="180" y="210" as="sourcePoint" />
+            <mxPoint x="180" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lifeline-alb" style="endArrow=none;dashed=1;html=1;strokeWidth=1.5;strokeColor=#8C4FFF;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="590" y="210" as="sourcePoint" />
+            <mxPoint x="590" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lifeline-idp" style="endArrow=none;dashed=1;html=1;strokeWidth=1.5;strokeColor=#ED7100;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1000" y="210" as="sourcePoint" />
+            <mxPoint x="1000" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lifeline-app" style="endArrow=none;dashed=1;html=1;strokeWidth=1.5;strokeColor=#3F8624;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1410" y="210" as="sourcePoint" />
+            <mxPoint x="1410" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m1" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="180" y="320" as="sourcePoint" />
+            <mxPoint x="590" y="320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m1-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="GET https://example.link/ (未認証)" vertex="1" parent="1">
+          <mxGeometry height="24" width="350" x="230" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="b1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="1" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="192.0" y="222.0" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m2" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="590" y="390" as="sourcePoint" />
+            <mxPoint x="180" y="390" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m2-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="302 リダイレクト(Google の authorization_endpoint へ)" vertex="1" parent="1">
+          <mxGeometry height="24" width="350" x="190" y="350" as="geometry" />
+        </mxCell>
+        <mxCell id="b2" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="2" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="550" y="352" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m3" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="180" y="460" as="sourcePoint" />
+            <mxPoint x="1000" y="460" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="ログインと同意(Google のログイン画面)" vertex="1" parent="1">
+          <mxGeometry height="24" width="740" x="230" y="420" as="geometry" />
+        </mxCell>
+        <mxCell id="b3" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="3" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="192" y="422" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m4" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1000" y="530" as="sourcePoint" />
+            <mxPoint x="180" y="530" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m4-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="302 https://example.link/oauth2/idpresponse?code=...&amp;state=..." vertex="1" parent="1">
+          <mxGeometry height="24" width="740" x="190" y="490" as="geometry" />
+        </mxCell>
+        <mxCell id="b4" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="4" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="960" y="492" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m5" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="180" y="600" as="sourcePoint" />
+            <mxPoint x="590" y="600" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m5-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="GET /oauth2/idpresponse?code=..." vertex="1" parent="1">
+          <mxGeometry height="24" width="350" x="230" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="b5" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="5" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="192.0" y="662.0" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m6" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#8C4FFF;strokeWidth=2;dashed=1;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="590" y="670" as="sourcePoint" />
+            <mxPoint x="1000" y="670" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m6-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="POST token_endpoint(認可コード + client_secret)" vertex="1" parent="1">
+          <mxGeometry height="24" width="350" x="640" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="b6" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="6" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="602.0" y="612.0" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m7" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#8C4FFF;strokeWidth=2;dashed=1;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1000" y="740" as="sourcePoint" />
+            <mxPoint x="590" y="740" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m7-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="access_token、id_token" vertex="1" parent="1">
+          <mxGeometry height="24" width="350" x="600" y="700" as="geometry" />
+        </mxCell>
+        <mxCell id="b7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="7" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="960" y="702" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m8" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#8C4FFF;strokeWidth=2;dashed=1;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="590" y="810" as="sourcePoint" />
+            <mxPoint x="1000" y="810" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m8-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="GET user_info_endpoint(Bearer access_token)" vertex="1" parent="1">
+          <mxGeometry height="24" width="350" x="640" y="770" as="geometry" />
+        </mxCell>
+        <mxCell id="b8" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="8" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="602" y="772" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m9" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#8C4FFF;strokeWidth=2;dashed=1;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1000" y="880" as="sourcePoint" />
+            <mxPoint x="590" y="880" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m9-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="email、sub など" vertex="1" parent="1">
+          <mxGeometry height="24" width="350" x="600" y="840" as="geometry" />
+        </mxCell>
+        <mxCell id="b9" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="9" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="960.0" y="942.0" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m10" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="590" y="950" as="sourcePoint" />
+            <mxPoint x="180" y="950" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m10-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="セッション Cookie を発行し、302 / へ" vertex="1" parent="1">
+          <mxGeometry height="24" width="350" x="190" y="910" as="geometry" />
+        </mxCell>
+        <mxCell id="b10" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="10" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="550.0" y="892.0" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m11" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="180" y="1020" as="sourcePoint" />
+            <mxPoint x="590" y="1020" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m11-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="Cookie 付きで再リクエスト" vertex="1" parent="1">
+          <mxGeometry height="24" width="350" x="230" y="980" as="geometry" />
+        </mxCell>
+        <mxCell id="b11" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="11" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="192" y="982" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m12" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#3F8624;strokeWidth=2;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="590" y="1090" as="sourcePoint" />
+            <mxPoint x="1410" y="1090" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m12-label" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="転送(x-amzn-oidc-identity ヘッダーに email)" vertex="1" parent="1">
+          <mxGeometry height="24" width="740" x="640" y="1050" as="geometry" />
+        </mxCell>
+        <mxCell id="b12" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="12" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="582.0" y="1102.0" as="geometry" />
+        </mxCell>
+
+        <mxCell id="legend-panel" style="rounded=1;whiteSpace=wrap;html=1;fillColor=light-dark(#EDF3FF,#305363);fillStyle=auto;strokeColor=#6c8ebf;strokeWidth=1.5;fontFamily=Helvetica;" value="" vertex="1" parent="1">
+          <mxGeometry height="1000" width="580" x="1580" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-title" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=16;fontStyle=1;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="認可コードフローの流れ" vertex="1" parent="1">
+          <mxGeometry height="24" width="540" x="1600" y="48" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-h1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontStyle=1;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="フロントチャネル(ブラウザ経由)" vertex="1" parent="1">
+          <mxGeometry height="20" width="540" x="1600" y="88" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="1" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="1600" y="116" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="未認証のリクエストが ALB に届く" vertex="1" parent="1">
+          <mxGeometry height="40" width="510" x="1640" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s2" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="2" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="1600" y="162" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t2" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="ALB が Google の authorization_endpoint へ 302 リダイレクトする" vertex="1" parent="1">
+          <mxGeometry height="40" width="510" x="1640" y="156" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s3" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="3" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="1600" y="208" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t3" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="ブラウザで Google にログインし、同意する" vertex="1" parent="1">
+          <mxGeometry height="40" width="510" x="1640" y="202" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s4" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="4" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="1600" y="254" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t4" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="Google がリダイレクト URI に認可コード(code)を返す" vertex="1" parent="1">
+          <mxGeometry height="40" width="510" x="1640" y="248" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s5" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="5" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="1600" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t5" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="ブラウザが認可コードを ALB に送る" vertex="1" parent="1">
+          <mxGeometry height="40" width="510" x="1640" y="294" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-h2" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontStyle=1;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="バックチャネル(サーバー間)" vertex="1" parent="1">
+          <mxGeometry height="20" width="540" x="1600" y="356" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s6" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="6" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="1600" y="384" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t6" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="ALB が認可コードと client_secret を token_endpoint に送る" vertex="1" parent="1">
+          <mxGeometry height="40" width="510" x="1640" y="378" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="7" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="1600" y="430" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t7" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="Google が access_token と id_token を返す" vertex="1" parent="1">
+          <mxGeometry height="40" width="510" x="1640" y="424" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s8" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="8" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="1600" y="476" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t8" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="ALB が access_token で user_info_endpoint を呼ぶ" vertex="1" parent="1">
+          <mxGeometry height="40" width="510" x="1640" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s9" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="9" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="1600" y="522" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t9" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="Google が email、sub などを返す" vertex="1" parent="1">
+          <mxGeometry height="40" width="510" x="1640" y="516" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-h3" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontStyle=1;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="セッション" vertex="1" parent="1">
+          <mxGeometry height="20" width="540" x="1600" y="578" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s10" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="10" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="1600" y="606" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t10" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="ALB がセッション Cookie を発行し、元の URL へ 302 する" vertex="1" parent="1">
+          <mxGeometry height="40" width="510" x="1640" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s11" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="11" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="1600" y="652" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t11" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="ブラウザが Cookie 付きで再リクエストする" vertex="1" parent="1">
+          <mxGeometry height="40" width="510" x="1640" y="646" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-s12" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#007CBD;strokeColor=default;fontColor=#FFFFFF;fontStyle=1;fontSize=16;fontFamily=Helvetica;shadow=1;glass=0;strokeWidth=2;align=center;verticalAlign=middle;labelBackgroundColor=none;" value="12" vertex="1" parent="1">
+          <mxGeometry height="28" width="28" x="1600" y="698" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-t12" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="ALB がアプリへ転送する(x-amzn-oidc-identity に email)" vertex="1" parent="1">
+          <mxGeometry height="40" width="510" x="1640" y="692" as="geometry" />
+        </mxCell>
+
+        <mxCell id="legend-lines-title" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontStyle=1;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="線の種類" vertex="1" parent="1">
+          <mxGeometry height="20" width="540" x="1600" y="760" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-line-front" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1600" y="800" as="sourcePoint" />
+            <mxPoint x="1670" y="800" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="legend-line-front-text" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="フロントチャネル(ブラウザを通る)" vertex="1" parent="1">
+          <mxGeometry height="24" width="400" x="1682" y="788" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-line-back" style="edgeStyle=none;html=1;endArrow=block;endFill=1;strokeColor=#8C4FFF;strokeWidth=2;dashed=1;fontFamily=Helvetica;" value="" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1600" y="838" as="sourcePoint" />
+            <mxPoint x="1670" y="838" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="legend-line-back-text" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#000000,#FFFFFF);" value="バックチャネル(ALB と Google のサーバー間)" vertex="1" parent="1">
+          <mxGeometry height="24" width="400" x="1682" y="826" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-note" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=12;fontFamily=Helvetica;fontColor=light-dark(#333333,#E0E0E0);" value="認可コードはブラウザの URL に載るが、短時間で失効し 1 回しか使えない。トークンは ALB と Google の間だけを流れ、アプリは x-amzn-oidc-identity ヘッダーの email でユーザーを識別する。" vertex="1" parent="1">
+          <mxGeometry height="80" width="540" x="1600" y="880" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

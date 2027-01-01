@@ -2,10 +2,13 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestBuildDSN(t *testing.T) {
@@ -183,5 +186,59 @@ func TestConnectWithDSNError(t *testing.T) {
 				t.Fatalf("%q を含むエラーになるはず: got %v", tc.wantErr, err)
 			}
 		})
+	}
+}
+
+// sequenceFetcher は、呼ばれるたびに次のシークレット文字列を返す secretFetcher のフェイク。
+// ローテーションで値が替わった状態を作る。
+type sequenceFetcher struct {
+	secrets []string
+	calls   int
+}
+
+func (f *sequenceFetcher) SecretString(context.Context, string) (string, error) {
+	if f.calls >= len(f.secrets) {
+		return "", errors.New("シークレットの取得に失敗した")
+	}
+	s := f.secrets[f.calls]
+	f.calls++
+	return s, nil
+}
+
+func TestRefreshCredentialsUsesLatestSecret(t *testing.T) {
+	// Arrange
+	fetcher := &sequenceFetcher{secrets: []string{
+		`{"username":"app","password":"old"}`,
+		`{"username":"app","password":"new"}`,
+	}}
+	refresh := refreshCredentials(fetcher, "arn:test")
+	first, second := &pgx.ConnConfig{}, &pgx.ConnConfig{}
+
+	// Act
+	err1 := refresh(context.Background(), first)
+	err2 := refresh(context.Background(), second)
+
+	// Assert
+	if err1 != nil || err2 != nil {
+		t.Fatalf("エラーにならないはず: %v, %v", err1, err2)
+	}
+	if first.User != "app" || first.Password != "old" {
+		t.Fatalf("1 回目は old のはず: %s / %s", first.User, first.Password)
+	}
+	if second.User != "app" || second.Password != "new" {
+		t.Fatalf("2 回目は new のはず: %s / %s", second.User, second.Password)
+	}
+}
+
+func TestRefreshCredentialsReturnsFetchError(t *testing.T) {
+	// Arrange
+	refresh := refreshCredentials(&sequenceFetcher{}, "arn:test")
+
+	// Act
+	err := refresh(context.Background(), &pgx.ConnConfig{})
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "シークレットの取得に失敗した") {
+		t.Fatalf("取得のエラーを返すはず: got %v", err)
 	}
 }

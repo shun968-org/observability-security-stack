@@ -1,6 +1,6 @@
 # ADR-0003: API の入口は API Gateway の HTTP API にする
 
-- ステータス: 採用
+- ステータス: 置換済み（ADR-0009）
 - 日付: 2026-12-30
 - 関連: observability-security-stack の ADR-0006(メインの構成)、observability-security-stack-serverless の ADR-0002(国内限定の条件を外した構成)、[ADR-0001](0001-use-lambda-and-dsql.md)、[ADR-0002](0002-serve-frontend-from-s3-without-cloudfront.md)、[design.md](../design.md)(この構成)
 
@@ -54,4 +54,9 @@ Function URL は独自ドメインを持てず、WAF も付けられない。
 - 独自ドメインを使うなら、ACM の証明書は東京リージョンに置く。CloudFront が要らないので us-east-1 には何も置かない。
 - WAF の可否は検証 R8 で確かめる。付けられるなら WebACL をこの API Gateway に付ける。
 - 費用はリクエストに比例する。検証の規模(月 100 万リクエスト)なら $1.29 である。
+- 2027-01-01 追記:公式ドキュメントで、AWS WAF が保護できる地域リソースの一覧には API Gateway の REST API だけがあり、HTTP API は含まれないことを確認した("You can use AWS WAF to protect the following regional resource types: Amazon API Gateway REST API ...")。HTTP API には WAF を付けられないので、WAF なしで受ける(API Gateway のスロットリング、JWT オーサライザー、Shield Standard)。WAF を要件にするなら REST API に替える。その場合、東京の単価は $4.25/100 万リクエスト(HTTP API は $1.29)で、WAF の費用(2027-02-01 以降は保護するリソース 1 つあたり $0.01/時間、約 $7.30/月)が加わる。検証 R8 は「付けられない」で確定した。
+- 2027-01-01 追記:Cognito の無料枠は、現在の Essentials では月 10,000 アクティブユーザーである(5 万は旧 Lite の既存プールの枠)。検証の規模では費用は $0 である。
+- 2027-01-01 追記:フロントエンドも同じ API Gateway の HTTP API から配信するようになり(ADR-0006)、フロントエンドと API は同一オリジンになった。CORS は要らなくなった。
 - 参考:[API Gateway の料金](https://aws.amazon.com/api-gateway/pricing/)、[API Gateway の HTTP API](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api.html)、[HTTP API の JWT オーサライザー](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html)、[Amazon Cognito の料金](https://aws.amazon.com/cognito/pricing/)、[AWS WAF の料金](https://aws.amazon.com/waf/pricing/)
+
+- 2027-01-01 追記: API Gateway の REST API(東京、リージョナルエンドポイント)+ リージョナル AWS WAF に切り替えた([ADR-0009](0009-use-rest-api-and-regional-waf.md))。この決定(HTTP API を入口にする)は置き換えた。REST API の単価は東京で $4.25/100 万リクエスト、認証は `COGNITO_USER_POOLS` オーサライザーを使う。

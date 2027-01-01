@@ -1,6 +1,6 @@
 # ADR-0002: フロントエンドは CloudFront を使わず、S3 の東京エンドポイントから直接配信する
 
-- ステータス: 採用
+- ステータス: 置換済み（ADR-0006）
 - 日付: 2026-12-30
 - 関連: observability-security-stack の ADR-0006(メインの構成)、observability-security-stack-serverless の ADR-0002(国内限定の条件を外した構成)、[ADR-0001](0001-use-lambda-and-dsql.md)、[ADR-0003](0003-use-api-gateway-as-api-entry.md)、[design.md](../design.md)(この構成)
 
@@ -53,4 +53,6 @@ S3 の東京リージョンの REST エンドポイント(`https://<バケット
 - **REST エンドポイントにインデックスドキュメントの設定がない。** ディレクトリのパス(`/orders/` など)で `index.html` を返す既定の動作がないので、SPA のパスルーティングは、ビルド時に各パスへファイルを置くか、ハッシュルーティングで済ませる。
 - **WAF を S3 には付けられない。** 静的ファイルの改ざんはないが、取得の集中には S3 自身のスケールで受けるしかない。
 - **エッジキャッシュと DDoS の吸収がない。** 国内の利用者なら S3 東京への遅延は小さいが、配信が東京リージョンの 1 点になる。
+- 2027-01-01 追記:公式ドキュメントで、S3 の REST エンドポイントは `https://<bucket-name>.s3.<region-code>.amazonaws.com/<key-name>` 形式でリージョンごとにあり、旧グローバルエンドポイント(`s3.amazonaws.com`)は既定で US East (N. Virginia) にルーティングされる("Requests made with the legacy global endpoint go to the US East (N. Virginia) Region by default.")ことを確認した。必ず `s3.ap-northeast-1.amazonaws.com` を使う。静的ウェブサイトエンドポイントは HTTPS に対応しないため使わない。
+- 2027-01-01 追記:公開バケットの直接配信は、ダウンロードを頻発されるとデータ転送料が青天井になり、WAF・レート制限・認証・帯域の上限が付けられず、Block Public Access を外す必要がある。この決定は [ADR-0006](0006-serve-spa-through-api-gateway-and-lambda.md) で置き換えた(ステータスを「置換済み（ADR-0006）」にした)。
 - 参考:[S3 の料金](https://aws.amazon.com/s3/pricing/)、[S3 の REST エンドポイントと静的ウェブサイトホスティングの違い](https://docs.aws.amazon.com/AmazonS3/latest/userguide/WebsiteEndpoints.html)、[S3 の CORS の設定](https://docs.aws.amazon.com/AmazonS3/latest/userguide/EnableCorsOperations.html)

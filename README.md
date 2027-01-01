@@ -1,10 +1,12 @@
 # observability-security-stack-serverless-jp
 
 通信の経路と処理の場所を国内に限定する要件を、VPC と CloudFront を使わずに守るサーバーレス構成を扱う。
-S3 を東京リージョンから直接配信し、API Gateway(HTTP API)と Cognito、Lambda、Aurora DSQL で API を動かす。
+S3 は非公開にして API Gateway(REST API、東京、リージョナル)と Lambda で SPA を配信し、API Gateway と Cognito、Lambda、Aurora DSQL で API を動かす。
+入口にはリージョナル AWS WAF を関連付け、レートベースルール、マネージドルール、Bot Control、IP セット、動的 IP 拒否リストで悪用を抑える。
+あわせて、ルート単位のスロットリング、Lambda の予約同時実行、Cognito のサインアップ制限、CloudWatch アラーム、AWS Budgets で悪用・大量アクセス時の費用の上限を作る。
 採用した構成だけでなく、判断の基準、外した候補とその理由、確かめる方法を残す。
 
-![S3 東京の直接配信、API Gateway の HTTP API、Lambda、Aurora DSQL を OpenTelemetry で計測し、X-Ray、AMP、Managed Grafana と GuardDuty で監視する国内完結のサーバーレス構成](docs/images/observability-security-stack-serverless-jp.png)
+![リージョナル AWS WAF と API Gateway の REST API 経由で非公開 S3 の SPA と Lambda の API を配信し、Aurora DSQL を OpenTelemetry で計測し、X-Ray、AMP、Managed Grafana と GuardDuty で監視する国内完結のサーバーレス構成](docs/images/observability-security-stack-serverless-jp.png)
 
 ## 読む順
 

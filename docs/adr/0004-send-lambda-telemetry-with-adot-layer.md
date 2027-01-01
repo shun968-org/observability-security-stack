@@ -48,4 +48,5 @@ X-Ray、AMP、CloudWatch Logs、AMG はいずれも東京リージョンのサ�
 - テレメトリは東京リージョンのサービスだけで処理・保存される。リージョンの外には出ない。
 - サイドカーとランタイム監視は使えない。検知はネットワーク活動の範囲になる。タスクの中で起きたことは見えない。
 - 費用: AMG は利用者ごとに課金される(Editor $9/月、Viewer $5/月)。AMP は最初の 40M サンプルと 10 GB の保存が無料。X-Ray は 10 万トレースの保存が無料。GuardDuty の Lambda Protection は東京で $1.18/GB(最初の 500 GB)で、30 日の無料試用がある。
+- 2027-01-01 追記:Slack への通知に使う Amazon Q Developer in chat applications はグローバルサービスで、リソースが US East (Ohio)、US West (Oregon)、Asia Pacific (Singapore)、Europe (Ireland) の 4 リージョンに保存・複製され、通知もそのいずれかで処理される。テレメトリの保存先(X-Ray、AMP、CloudWatch、AMG)は東京リージョンのままだが、運用通知だけはリージョン外を通る。この扱いは [ADR-0005](0005-send-alerts-through-global-chat-service.md) に決めた。
 - 参考:[ADOT の Lambda レイヤー](https://aws-otel.github.io/docs/getting-started/lambda)、[ADOT Lambda の Go 向けの手順](https://aws-otel.github.io/docs/getting-started/lambda/lambda-go/)、[aws-otel-lambda の README](https://github.com/aws-observability/aws-otel-lambda/blob/main/README.md)、[GuardDuty の Lambda Protection](https://docs.aws.amazon.com/guardduty/latest/ug/lambda-protection.html)、[GuardDuty の料金](https://aws.amazon.com/guardduty/pricing/)

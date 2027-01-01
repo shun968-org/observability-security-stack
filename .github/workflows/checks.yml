@@ -49,7 +49,7 @@ jobs:
         run: scripts/check-web-layering.sh
 
       - name: Check Terraform format
-        uses: dflook/terraform-fmt@v1
+        uses: dflook/terraform-fmt@v3
         with:
           path: stacks/serverless/terraform
 

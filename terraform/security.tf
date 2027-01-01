@@ -108,6 +108,16 @@ resource "aws_vpc_security_group_egress_rule" "task_to_db" {
   to_port                      = 5432
 }
 
+# x-amzn-oidc-data の署名を検証するため、ALB の公開鍵を取るプロキシへ接続する(ADR-0013)。
+resource "aws_vpc_security_group_egress_rule" "task_to_oidc_proxy" {
+  security_group_id            = aws_security_group.task.id
+  description                  = "Proxy to fetch the ALB public keys"
+  referenced_security_group_id = aws_security_group.oidc_proxy.id
+  ip_protocol                  = "tcp"
+  from_port                    = 3128
+  to_port                      = 3128
+}
+
 # GuardDuty のランタイム監視のエージェントは、GuardDuty が自動作成する VPC エンドポイント
 # (guardduty-data)へテレメトリを送る。そのエンドポイントの SG は VPC の CIDR からの 443 を
 # 許可するため、タスクの SG から VPC の CIDR への 443 を許可する。
@@ -115,6 +125,38 @@ resource "aws_vpc_security_group_egress_rule" "task_to_guardduty" {
   security_group_id = aws_security_group.task.id
   description       = "HTTPS to the GuardDuty runtime monitoring endpoint"
   cidr_ipv4         = var.vpc_cidr
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+}
+
+# --- ALB の公開鍵を取得するプロキシのセキュリティグループ ---
+
+resource "aws_security_group" "oidc_proxy" {
+  name_prefix = "${local.name}-oidc-proxy-"
+  description = "Proxy that fetches the ALB public keys for the API task"
+  vpc_id      = aws_vpc.this.id
+
+  tags = {
+    Name = "${local.name}-oidc-proxy"
+  }
+}
+
+# タスクからのプロキシの接続だけを受ける。インターネットからは受け付けない。
+resource "aws_vpc_security_group_ingress_rule" "oidc_proxy_from_task" {
+  security_group_id            = aws_security_group.oidc_proxy.id
+  description                  = "Proxy from the API task"
+  referenced_security_group_id = aws_security_group.task.id
+  ip_protocol                  = "tcp"
+  from_port                    = 3128
+  to_port                      = 3128
+}
+
+# 公開鍵の配布先(CloudFront)へ HTTPS で出る。
+resource "aws_vpc_security_group_egress_rule" "oidc_proxy_to_keys" {
+  security_group_id = aws_security_group.oidc_proxy.id
+  description       = "HTTPS to the ALB public key endpoint"
+  cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443

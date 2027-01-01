@@ -21,7 +21,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - VPC エンドポイント
   - インターフェース型 10 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SES、SSM 3 種)を 2 AZ に置く
   - S3 のゲートウェイ型 1 つ(プライベートサブネットのルートテーブルに関連付ける)
-- セキュリティグループ 6 つとルール(ALB、タスク、Web、DB、踏み台、VPC エンドポイント)
+- セキュリティグループ 7 つとルール(ALB、タスク、Web、DB、踏み台、VPC エンドポイント、ALB の公開鍵を取るプロキシ)
 - ECR リポジトリ 2 つ(API 用と Web 用。タグはイミュータブル、ライフサイクルポリシー、push 時の基本スキャン)と、public.ecr.aws のプルスルーキャッシュ
 - ECS クラスタ、タスク定義(API と ADOT Collector のサイドカー)、サービス(2 タスク)
 - Web の ECS サービス(ADR-0005 の 2 つ目のサービス)
@@ -43,6 +43,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - GuardDuty の検知器とランタイム監視(ECS on Fargate のエージェントの自動管理)
 - EventBridge のルール(GuardDuty の検知結果を SNS に渡す)
 - 踏み台の EC2 1 台(`bastion_enabled = true` のときだけ。プライベートサブネット、パブリック IP なし、SSM のポート転送用)
+- ALB の公開鍵を取得するプロキシの EC2 1 台(`t4g.nano`、パブリックサブネット、パブリック IP あり)。Squid で `public-keys.auth.elb.<region>.amazonaws.com:443` への CONNECT だけを通す。API のタスクは `x-amzn-oidc-data` の署名を検証するためにここから鍵を取る(ADR-0013)
 
 このモジュールに含めていないものは次のとおりである。
 
@@ -56,6 +57,8 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
                            |-- / ------ (HTTP 8080)--> タスク(Web + ADOT Collector)
                                                         |
                                                         +--(HTTPS 443)--> VPC エンドポイント --> X-Ray、AMP、CloudWatch Logs など
+                                                        |
+                                                        +--(HTTP 3128)--> プロキシ(パブリックサブネット) --(HTTPS 443)--> ALB の公開鍵
 ```
 
 ## 構成図
@@ -72,7 +75,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - `variables.tf`: タスク数、ドメイン名、Slack の ID、踏み台の有無などを定義する。
 - `network.tf`: VPC、サブネット、インターネットゲートウェイ、ルートテーブルを定義する。
 - `endpoints.tf`: インターフェース型 10 種と S3 のゲートウェイ型の VPC エンドポイントを定義する。
-- `security.tf`: 6 つのセキュリティグループ(ALB、タスク、Web、DB、踏み台、VPC エンドポイント)と許可のルールを定義する。
+- `security.tf`: 7 つのセキュリティグループ(ALB、タスク、Web、DB、踏み台、VPC エンドポイント、ALB の公開鍵を取るプロキシ)と許可のルールを定義する。
 - `ecr.tf`: API 用の ECR リポジトリ、ライフサイクルポリシー、public.ecr.aws のプルスルーキャッシュを定義する。
 - `iam.tf`: ECS のタスク実行ロールとタスクロール、AMG のロール、踏み台のロールを定義する。
 - `database.tf`: DB サブネットグループ、パラメータグループ(タイムゾーンを UTC)、RDS for PostgreSQL を定義する。
@@ -89,6 +92,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - `alarms.tf`: CloudWatch アラーム 3 つを定義する。
 - `guardduty.tf`: GuardDuty の検知器、ランタイム監視、EventBridge のルールとターゲットを定義する。
 - `bastion.tf`: 踏み台の EC2 インスタンスを定義する(`count` で条件付き)。
+- `oidc-proxy.tf`: ALB の公開鍵を取得するプロキシの EC2 インスタンスと、Squid の設定(起動時に実行するスクリプト)を定義する。
 - `outputs.tf`: ALB の DNS 名、RDS の接続先、AMP・AMG の URL などを出力する。
 - `terraform.tfvars.example`: 渡す必要がある変数の見本。
 - `.terraform.lock.hcl`: `init` が選んだ provider のバージョンとハッシュを記録する。
@@ -410,7 +414,8 @@ terraform destroy
 | AMG(Editor 1 人) | $9/人・月 | $9.00 |
 | WAF(WebACL $5、ルール 1 つ $1) | $5/WebACL、$1/ルール | $6.00(リクエストは別) |
 | GuardDuty のランタイム監視(API 0.5 vCPU × 2 タスク + Web 0.25 vCPU × 2 タスク = 1.5 vCPU) | $2/vCPU・月(最初の 500 vCPU まで) | $3.00 |
-| 小計 | | **約 $328.6** |
+| ALB の公開鍵を取るプロキシ(`t4g.nano`、パブリック IPv4、EBS 8 GB) | インスタンス $0.0042/時間、パブリック IPv4 $0.005/時間、gp3 $0.096/GB・月 | $7.49(インスタンス $3.07 + IPv4 $3.65 + EBS $0.77) |
+| 小計 | | **約 $336.1** |
 
 ### 従量分(検証の規模での見込み)
 
@@ -431,11 +436,11 @@ terraform destroy
 
 | 条件 | 月額の見込み |
 | --- | --- |
-| 既定(シングル AZ、踏み台なし) | **約 $333**(1 日あたり約 $11.1、1 時間あたり約 $0.46) |
-| `multi_az = true`(RDS が Multi-AZ) | 約 $355(RDS が約 $21.0 → 約 $42.0) |
+| 既定(シングル AZ、踏み台なし) | **約 $341**(1 日あたり約 $11.4、1 時間あたり約 $0.47) |
+| `multi_az = true`(RDS が Multi-AZ) | 約 $363(RDS が約 $21.0 → 約 $42.0) |
 | `bastion_enabled = true`(踏み台を出している間だけ) | 約 $5 増(1 日あたり約 $0.16) |
 
-VPC エンドポイント($204.4)と常時起動のタスク(API $44.98、Web $22.49)の固定費が大半を占める。
+VPC エンドポイント($204.4)と常時起動のタスク(API $44.98、Web $22.49)の固定費が大半を占める。ALB の公開鍵を取るプロキシは 1 台だけで、月 $7.49 である(ADR-0013)。
 検証が終わったら `terraform destroy` で消す。踏み台は使い終わったら `bastion_enabled = false` で消す。
 
 コスト配分タグ(`Project`、`Exercise`)はまだ Activate していない。コストをタグで分けて見るために、後で設定する。

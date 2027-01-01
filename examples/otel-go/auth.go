@@ -187,7 +187,8 @@ func resolveEmail(header, devEmail string) (string, error) {
 // authzMiddleware は、ALB の OIDC ヘッダから email を取り出し、UserStore でロールを引いて
 // ルートごとの必要ロールと比べる。結果は slog で出す。
 // devEmail は AUTH_DEV_EMAIL の値で、ヘッダがないときだけ使う(ローカル開発専用)。
-func authzMiddleware(store UserStore, devEmail string, next http.Handler) http.Handler {
+// verifier が nil なら署名を検証しない(ローカル開発)。本番では必ず検証器を渡す。
+func authzMiddleware(store UserStore, devEmail string, verifier *oidcVerifier, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// ヘルスチェックは認証・認可なしで通す。
 		if isPublic(r.Method, r.URL.Path) {
@@ -196,7 +197,14 @@ func authzMiddleware(store UserStore, devEmail string, next http.Handler) http.H
 		}
 
 		ctx := r.Context()
-		email, err := resolveEmail(r.Header.Get("x-amzn-oidc-data"), devEmail)
+		header := r.Header.Get("x-amzn-oidc-data")
+		var email string
+		var err error
+		if header != "" && verifier != nil {
+			email, err = verifier.email(ctx, header)
+		} else {
+			email, err = resolveEmail(header, devEmail)
+		}
 		if err != nil {
 			logAuthz(ctx, "", "", r, false, "unauthenticated")
 			http.Error(w, "認証されていない", http.StatusUnauthorized)

@@ -87,4 +87,5 @@ ECR のイメージの本体は S3 から取るため、S3 のゲートウェイ
 - GuardDuty のランタイム監視は、AWS の説明では、エージェントの自動管理を有効にすると専用の VPC エンドポイントを自動で作る。構築のときに確かめる。
 - 検証で 1 つの AZ だけに置く場合、エンドポイントの固定費は半分(月約 $51.1)になる。本番は 2 つの AZ に置く。
 - 単価は 2026-12-14 発行の価格表の値である。構築の前に、もう一度確かめる。
+- 2027-01-01 追記:ALB の公開鍵(`https://public-keys.auth.elb.<region>.amazonaws.com/<kid>`)を取得して `x-amzn-oidc-data` の署名を検証するため、パブリックサブネットに鍵の取得専用のプロキシインスタンスを 1 台置く(ADR-0013)。タスクからインターネットへの経路は増やさず、プロキシの宛先も公開鍵のホスト名に限る。追加費用は月約 $8。
 - 参考:[AWS PrivateLink の料金](https://aws.amazon.com/privatelink/pricing/)、[Amazon VPC の料金(NAT Gateway)](https://aws.amazon.com/vpc/pricing/)

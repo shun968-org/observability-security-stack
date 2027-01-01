@@ -19,12 +19,26 @@ Go の API に OpenTelemetry の SDK を組み込み、ALB の OIDC(Google)ヘ�
 
 表にないルートはデフォルト拒否で 403 になります。詳しい権限ルールは [ADR-0010](../../docs/adr/0010-use-alb-oidc-with-google-and-rbac.md) を参照してください。
 
+## x-amzn-oidc-data の検証
+
+`ALB_ARN` が設定されているときは、ALB が付ける `x-amzn-oidc-data`(JWT)を検証してから email を使います(ADR-0013)。
+
+1. ヘッダの `alg` が `ES256`、`kid` が URL に置ける文字だけ、`signer` が `ALB_ARN` と一致すること
+2. `exp` があり、現在時刻より先であること
+3. `kid` の公開鍵を `OIDC_KEYS_URL` + `kid` から取得し(`OIDC_KEYS_PROXY` があればそのプロキシ経由)、`ヘッダ.ペイロード` に対する ES256 の署名が正しいこと
+
+鍵は `kid` ごとにメモリに覚え、知らない `kid` が来たときだけ取りに行きます。どれかが合わなければ 401 にします。
+`ALB_ARN` が空のとき(ローカル開発)は検証しません。ローカルの疑似 ALB は署名なしの JWT を作るためです。
+
 ## 環境変数
 
 | 名前 | 説明 |
 | --- | --- |
 | `DATABASE_DSN` | 設定されているときは Secrets Manager を使わず、この DSN で Postgres に接続する(ローカル開発用。`sslmode=disable` でもよい)。`DB_HOST` より優先 |
 | `AUTH_DEV_EMAIL` | ローカル開発専用。`x-amzn-oidc-data` ヘッダがないとき、この email で認証されたものとして扱う。ヘッダがあればヘッダを優先する。本番の Terraform には設定しない |
+| `ALB_ARN` | 検証する ALB の ARN。設定すると `x-amzn-oidc-data` の署名と `signer` を検証する。空なら検証しない(ローカル開発)。本番の Terraform では必ず設定する |
+| `OIDC_KEYS_URL` | ALB の公開鍵を配る場所。`https://public-keys.auth.elb.<region>.amazonaws.com/` |
+| `OIDC_KEYS_PROXY` | 公開鍵の取得にだけ使う HTTP プロキシ。本番では公開鍵のホストだけを通すプロキシを指定する。空なら直接取りに行く |
 | `DB_HOST` | RDS のホスト。`DATABASE_DSN` が空のとき使う |
 | `DB_NAME` | DB 名 |
 | `DB_SECRET_ARN` | マスターユーザーのシークレットの ARN(Secrets Manager) |

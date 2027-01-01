@@ -79,6 +79,12 @@ variable "multi_az" {
   default     = false
 }
 
+variable "oidc_proxy_instance_type" {
+  description = "ALB の公開鍵を取るプロキシのインスタンスクラス。Graviton の小さいものにする"
+  type        = string
+  default     = "t4g.nano"
+}
+
 variable "slack_channel_id" {
   description = "通知先の Slack チャンネル ID(例: C07EZ1ABC23)"
   type        = string

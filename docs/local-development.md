@@ -181,7 +181,7 @@ Vitest で実行し、カバレッジは lcov で `examples/web/coverage/lcov.in
 
 | 項目 | 本番 | ローカル |
 | --- | --- | --- |
-| 認証 | ALB の OIDC(Google)。アプリは `x-amzn-oidc-data` の email を使う | `oauth2-proxy` が Google の OIDC で認証し、疑似 ALB(`local-alb`)が `x-amzn-oidc-data` を付ける。API を直接叩くときは `AUTH_DEV_EMAIL`(`INITIAL_ADMIN_EMAIL` と同じ) |
+| 認証 | ALB の OIDC(Google)。アプリは `x-amzn-oidc-data` の署名と `signer` を検証してから email を使う(ADR-0013) | `oauth2-proxy` が Google の OIDC で認証し、疑似 ALB(`local-alb`)が `x-amzn-oidc-data` を付ける。ローカルでは `ALB_ARN` を設定しないので署名は検証しない。API を直接叩くときは `AUTH_DEV_EMAIL`(`INITIAL_ADMIN_EMAIL` と同じ) |
 | DB 接続 | Secrets Manager からパスワードを取得して RDS に接続する | `DATABASE_DSN` で Postgres に直接接続する |
 | ログとトレース | ADOT Collector から X-Ray、AMP、CloudWatch Logs へ送る | `OTEL_SDK_DISABLED=true` で無効にする |
 | 配信 | ALB がパスで `/` を Web、`/api` を API に振り分ける | nginx が `/api/` を `http://api:8080` にプロキシする |

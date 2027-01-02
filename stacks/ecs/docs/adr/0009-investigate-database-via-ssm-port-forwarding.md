@@ -49,4 +49,5 @@ ECS Fargate のタスクの標準出力が CloudWatch Logs に書かれること
 - 手元のクエリの履歴(`~/.psql_history`)にクエリは残るが、結果は残らない。結果を Slack などに貼らないことを運用の決まりにする。
 - 検証環境(本番以外)なら、一時的な ECS タスクの結果を CloudWatch Logs で見る方法も使える。本番の DB の中身には使わない。
 - 検証項目 V13 で、ポート転送で手元の psql から DB に接続でき、DB の中身が CloudWatch Logs に記録されないことを確かめる。
+- 2027-01-02 追記:SSM のエンドポイント 3 種は踏み台への接続にしか使わないので、踏み台と同じ変数(`bastion_enabled`)で作る・消すを切り替えるようにした。踏み台を出していない間は、月約 $61.3(2 AZ)がかからない。インターフェース型エンドポイントの固定費は、SES の分を足した 7 種 × 2 AZ で月約 $143.1 になる。踏み台を使うときは、エンドポイントができるまで数分待つ。
 - 参考:[Systems Manager Session Manager(ポート転送)](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions.html)、[Session Manager の VPC エンドポイント](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-private-link.html)、[Amazon ECS Exec](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-exec.html)、[AWS Client VPN の料金](https://aws.amazon.com/vpn/pricing/)

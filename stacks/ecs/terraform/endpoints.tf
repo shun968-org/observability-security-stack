@@ -1,6 +1,7 @@
 # インターフェース型 VPC エンドポイント。
 # タスクと踏み台、ローテーションの Lambda は、ここを通してだけ AWS のサービスへ出る。
 # サービスごとに、2 つの AZ のプライベートサブネットに 1 つずつ置く。
+# SSM の 3 種は、踏み台を使うとき(bastion_enabled = true)だけ作る(locals.tf を参照)。
 resource "aws_vpc_endpoint" "interface" {
   for_each = local.interface_endpoints
 

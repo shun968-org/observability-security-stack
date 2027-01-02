@@ -59,3 +59,4 @@ AWS のドキュメントは、ログアウトをアプリの仕事としてい�
 - 分割された Cookie の名前は観測に基づく。AWS が変えると消し残りが出るので、AWS 上の確認で `Set-Cookie` とブラウザの Cookie を見比べる。
 - ローカル開発では疑似 ALB(`dev/local-alb`)が先に `/logout` を処理し、これまでどおり `/dev/login` へ戻す。Web の nginx の `/logout` には届かない。
 - nginx の応答は `scripts/check-web-logout.sh` で検査し、CI でも走らせる。ALB を通した動きは未確認で、AWS 上での確認が残る。
+- 2027-01-02 追記:AWS 上で、ログアウトするとセッションの Cookie が消え、直後の `/api/me` が Google への 302 になることを確かめた。デプロイの直後は、ブラウザに残った古い画面のボタンでは失敗した。画面を読み直すと直る。

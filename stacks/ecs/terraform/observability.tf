@@ -19,6 +19,13 @@ resource "aws_grafana_workspace" "this" {
   permission_type          = "SERVICE_MANAGED"
   role_arn                 = aws_iam_role.grafana.arn
 
+  # X-Ray のデータソースはプラグインで、最初は入っていない。
+  # 管理者が Grafana の画面や API からプラグインを入れられるようにする。
+  configuration = jsonencode({
+    plugins         = { pluginAdminEnabled = true }
+    unifiedAlerting = { enabled = false }
+  })
+
   tags = {
     Name = local.name
   }

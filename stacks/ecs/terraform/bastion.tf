@@ -12,6 +12,7 @@ data "aws_ssm_parameter" "al2023" {
 # 不要なときは bastion_enabled = false にして apply し、インスタンスを消す。
 # インスタンスを停止(stop)しただけでは、ルートボリュームの EBS の料金が残る。
 # 消せば料金は 0 になる(セキュリティグループと IAM ロールは無料)。
+# 踏み台だけが使う SSM の VPC エンドポイント 3 種も、同じ変数で一緒に消える。
 resource "aws_instance" "bastion" {
   count = local.bastion_count
 

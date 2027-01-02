@@ -15,18 +15,19 @@ locals {
 
   # 置くインターフェース型 VPC エンドポイントのサービス名の末尾。
   # 2 つの AZ に 1 つずつ置く。
-  interface_endpoints = toset([
-    "xray",
-    "aps-workspaces",
-    "logs",
-    "ecr.api",
-    "ecr.dkr",
-    "secretsmanager",
-    "email",
-    "ssm",
-    "ssmmessages",
-    "ec2messages",
-  ])
+  # SSM の 3 種は踏み台への接続にだけ使うので、踏み台と同じ変数で作る・消すを切り替える。
+  interface_endpoints = setunion(
+    [
+      "xray",
+      "aps-workspaces",
+      "logs",
+      "ecr.api",
+      "ecr.dkr",
+      "secretsmanager",
+      "email",
+    ],
+    var.bastion_enabled ? ["ssm", "ssmmessages", "ec2messages"] : [],
+  )
 
   # AMP の remote write のエンドポイント。ワークスペースの ID から組み立てる。
   remote_write_endpoint = "https://aps-workspaces.${data.aws_region.current.region}.amazonaws.com/workspaces/${aws_prometheus_workspace.this.id}/api/v1/remote_write"

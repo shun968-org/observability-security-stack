@@ -1,0 +1,1101 @@
+# 国内限定のサーバーレス構成 検証の CLI ログ(2027-01-02)
+# 時刻は日本時間(「UTC」と書いたものを除く)。[時刻] $ コマンド の下に出力を置く。# で始まる行は説明である。
+# アカウント ID、ドメイン、メールアドレス、IP アドレス、リソースの ID、トークンはマスクした。「外部の IP」は、検証と関係のないインターネットからのアクセスである。
+# *.sh、*.py、*.mjs は検証用の一時的なスクリプトで、リポジトリには置いていない。
+
+## R1: 経路と処理の場所
+
+[2027-01-02 15:11:54] $ python3 ipcheck.py(名前解決した IP を ip-ranges.json と照らす)
+ip-ranges.json の createDate: 2027-01-02-03-07-05
+画面とAPI: IP 6 個(IPv6 3 個) リージョン=['ap-northeast-1'] サービス=['AMAZON', 'EC2'] 範囲外=0
+Cognito: IP 6 個(IPv6 3 個) リージョン=['ap-northeast-1'] サービス=['AMAZON', 'EC2'] 範囲外=0
+DSQL: IP 2 個(IPv6 1 個) リージョン=['ap-northeast-1'] サービス=['AMAZON', 'AURORA_DSQL', 'EC2'] 範囲外=0
+S3: IP 6 個(IPv6 0 個) リージョン=['ap-northeast-1'] サービス=['AMAZON', 'EC2', 'S3'] 範囲外=0
+AMP: IP 3 個(IPv6 0 個) リージョン=['ap-northeast-1'] サービス=['AMAZON', 'EC2'] 範囲外=0
+X-Ray: IP 6 個(IPv6 0 個) リージョン=['ap-northeast-1'] サービス=['AMAZON', 'EC2'] 範囲外=0
+
+[2027-01-02 15:11:56] $ curl -I https://jp.<DOMAIN>/(応答ヘッダ全体。CloudFront の via と x-amz-cf-* がないか)
+HTTP/2 200
+date: Sat, 02 Jan 2027 06:11:56 GMT
+content-type: text/html; charset=utf-8
+content-length: 474
+x-amzn-requestid: 286a0f88-465b-4d81-a424-3f6f0a4cd091
+referrer-policy: no-referrer
+strict-transport-security: max-age=31536000
+x-frame-options: DENY
+content-security-policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://cognito-idp.ap-northeast-1.amazonaws.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+x-amz-apigw-id: JVw_FEdmNjMEb-A=
+vary: Accept-Encoding
+cache-control: no-cache
+x-content-type-options: nosniff
+etag: W/"aa2ff0d9ca37e35d2017cefe9aa667d8"
+x-amzn-trace-id: Root=1-6b38952c-62e4ac707b1c052d25526164;Parent=601d456699bb72d6;Sampled=0;Lineage=1:625749ce:0
+
+## R2: SPA と S3
+
+[2027-01-02 15:11:29] $ curl -4 -s -o /dev/null -w 'SPA: %{http_code} %{content_type}\n' https://jp.<DOMAIN>/
+SPA: 200 text/html; charset=utf-8
+
+[2027-01-02 15:11:29] $ curl https://<バケット>.s3.ap-northeast-1.amazonaws.com/index.html(署名なし)
+403
+
+[2027-01-02 15:11:29] $ aws s3api get-public-access-block --bucket obs-sec-jp-frontend-<ACCOUNT_ID> --query PublicAccessBlockConfiguration --output json
+{
+    "BlockPublicAcls": true,
+    "IgnorePublicAcls": true,
+    "BlockPublicPolicy": true,
+    "RestrictPublicBuckets": true
+}
+
+[2027-01-02 15:11:30] $ aws s3api get-public-access-block --bucket obs-sec-jp-artifacts-<ACCOUNT_ID> --query PublicAccessBlockConfiguration --output json
+{
+    "BlockPublicAcls": true,
+    "IgnorePublicAcls": true,
+    "BlockPublicPolicy": true,
+    "RestrictPublicBuckets": true
+}
+
+## R3: Lambda から DSQL への接続
+
+[2027-01-02 15:09:46] $ psql(admin) -c "検証用の利用者 4 人を app.users に登録"
+INSERT 0 4
+INSERT 0 2
+    version
+---------------
+ PostgreSQL 16
+(1 row)
+
+# [2027-01-02 17:43:21] 1 回目: 15:10〜16:33 に 3 分おきに 29 回、注文の保存と /api/me を Lambda に直接送った。結果(応答コードごとの件数):  29 応答=200 29 応答=201
+
+[2027-01-02 17:43:21] $ Logs Insights: 実行環境(ログストリーム)ごとの最初と最後の処理(UTC。上位 5 つ)
+"Complete"
+{"@logStream":"2027/01/02/[$LATEST]67fcad2f3a364a2f9f9c3943ebfdc3f1","n":"8231","first":"2027-01-02 06:36:58.009","last":"2027-01-02 07:35:59.138"}
+{"@logStream":"2027/01/02/[$LATEST]27c09fe3a5d14e178ca08771a16785d2","n":"7922","first":"2027-01-02 06:36:58.117","last":"2027-01-02 07:36:17.001"}
+{"@logStream":"2027/01/02/[$LATEST]b7ce54e0f9d14bcca5dda38788e851e3","n":"997","first":"2027-01-02 06:36:58.963","last":"2027-01-02 06:41:35.939"}
+{"@logStream":"2027/01/02/[$LATEST]6af9519de7ec49cf9788829010f4170c","n":"694","first":"2027-01-02 06:36:59.128","last":"2027-01-02 06:42:35.588"}
+{"@logStream":"2027/01/02/[$LATEST]63b596ee6613454587e15b8081fe8977","n":"73","first":"2027-01-02 06:09:51.869","last":"2027-01-02 06:36:58.037"}
+
+[2027-01-02 17:43:25] $ aws cloudwatch get-metric-statistics --namespace AWS/AuroraDSQL --metric-name DbConnectCallCount(API の Lambda が接続を開いた回数。1 分ごと、15:05〜17:30)
+2027-01-02T15:09:00+09:00	1.0
+2027-01-02T15:13:00+09:00	1.0
+2027-01-02T15:20:00+09:00	8.0
+2027-01-02T15:36:00+09:00	1.0
+2027-01-02T15:37:00+09:00	4.0
+2027-01-02T16:33:00+09:00	1.0
+2027-01-02T16:35:00+09:00	1.0
+
+## R4: テレメトリの 3 つの保存先
+
+[2027-01-02 15:13:13] $ psql(admin) -c "ALTER TABLE app.orders RENAME TO orders_verify"(API の 500 を起こす)
+ALTER TABLE
+
+[2027-01-02 15:13:14] $ curl /api/orders(1 回目)
+サーバーエラー
+応答コード=500
+
+[2027-01-02 15:13:14] $ curl /api/orders(2 回目)
+サーバーエラー
+応答コード=500
+
+[2027-01-02 15:13:14] $ curl /api/orders(3 回目)
+サーバーエラー
+応答コード=500
+
+[2027-01-02 15:13:19] $ psql(admin) -c "ALTER TABLE app.orders_verify RENAME TO orders"(元に戻す)
+ALTER TABLE
+
+[2027-01-02 15:13:20] $ curl /api/orders(戻したあと)
+応答コード=200
+
+[2027-01-02 15:13:29] $ aws logs filter-log-events --log-group-name /aws/lambda/obs-sec-jp-api --filter-pattern '{ $.level = "ERROR" }' --query 'events[].message' --output text
+{"time":"2027-01-02T06:13:14.509660847Z","level":"ERROR","msg":"注文の一覧の取得に失敗した","error":"ERROR: relation \"app.orders\" does not exist (SQLSTATE 42P01)","trace_id":"2b432528050cc30a5fc327e8b9d28f23"}
+	{"time":"2027-01-02T06:13:14.728029592Z","level":"ERROR","msg":"注文の一覧の取得に失敗した","error":"ERROR: relation \"app.orders\" does not exist (SQLSTATE 42P01)","trace_id":"56ffc1e6c8506d47226a1ffead96d6e6"}
+	{"time":"2027-01-02T06:13:14.978262444Z","level":"ERROR","msg":"注文の一覧の取得に失敗した","error":"ERROR: relation \"app.orders\" does not exist (SQLSTATE 42P01)","trace_id":"43b3e972f8c1d136c3ed0560113a9404"}
+	{"time":"2027-01-02T06:13:15.610583427Z","level":"ERROR","msg":"注文の一覧の取得に失敗した","error":"ERROR: relation \"app.orders\" does not exist (SQLSTATE 42P01)","trace_id":"0c6cea9aa106aa17f0bf57279d2aff49"}
+	{"time":"2027-01-02T06:13:18.05278765Z","level":"ERROR","msg":"注文の一覧の取得に失敗した","error":"ERROR: relation \"app.orders\" does not exist (SQLSTATE 42P01)","trace_id":"20357a00b0dcd792ced602e3dbc08dc6"}
+
+[2027-01-02 15:13:49] $ aws xray batch-get-traces --trace-ids 1-2b432528-050cc30a5fc327e8b9d28f23(ログの trace_id を X-Ray の形に直したもの)
+["orders-api",500,true,"postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws fault=false, postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws fault=false, postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws fault=true, postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws fault=false, postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws fault=false, postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws fault=false"]
+["postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws",null,null,""]
+["postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws",null,null,""]
+["postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws",null,null,""]
+["postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws",null,null,""]
+["postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws",null,null,""]
+["postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws",null,true,""]
+["postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws",null,true,""]
+["postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws",null,null,""]
+["postgres@<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws",null,null,""]
+
+[2027-01-02 15:13:51] $ AMP に PromQL: sum by (http_response_status_code,http_route) (http_server_request_duration_seconds_count)
+[{"http_response_status_code":"200","http_route":"/api/me"},"15"]
+[{"http_response_status_code":"200","http_route":"/api/orders"},"7"]
+[{"http_response_status_code":"201","http_route":"/api/orders"},"2"]
+[{"http_response_status_code":"403","http_route":"/api/me"},"1"]
+[{"http_response_status_code":"403","http_route":"/api/orders"},"1"]
+[{"http_response_status_code":"403","http_route":"/api/users"},"1"]
+[{"http_response_status_code":"500","http_route":"/api/orders"},"5"]
+
+[2027-01-02 15:13:51] $ AMP に PromQL: sum(orders_created_total)
+[{},"2"]
+
+[2027-01-02 15:13:52] $ AMP に PromQL: sum by (job) (db_client_operation_duration_seconds_count)
+[{"job":"orders-api"},"237"]
+
+## R5: GuardDuty の通知
+
+[2027-01-02 15:09:11] $ aws guardduty create-sample-findings --detector-id $(jq -r .guardduty_detector_id /tmp/jpx/ev/env.json) --finding-types "UnauthorizedAccess:Lambda/MaliciousIPCaller.Custom" && echo 作成した
+作成した
+
+[2027-01-02 15:14:22] $ aws cloudwatch get-metric-statistics(EventBridge の TriggeredRules と SNS の配信数)
+TriggeredRules
+NumberOfNotificationsDelivered
+2027-01-02T15:05:00+09:00	1.0
+
+[2027-01-02 15:16:00] $ aws sns list-subscriptions --query 'Subscriptions[?contains(TopicArn,`obs-sec-jp`)].[TopicArn,Protocol]' --output text
+arn:aws:sns:ap-northeast-1:<ACCOUNT_ID>:obs-sec-jp-alarms	https
+arn:aws:sns:ap-northeast-1:<ACCOUNT_ID>:obs-sec-jp-findings	https
+
+[2027-01-02 15:16:01] $ aws cloudwatch get-metric-statistics --namespace AWS/Events --metric-name TriggeredRules --dimensions Name=RuleName,Value=obs-sec-jp-guardduty-findings --start-time 2027-01-02T05:56:01Z --end-time 2027-01-02T06:16:01Z --period 60 --statistics Sum --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,Sum]' --output text
+
+[2027-01-02 15:16:01] $ aws cloudwatch get-metric-statistics --namespace AWS/SNS --metric-name NumberOfNotificationsDelivered --dimensions Name=TopicName,Value=obs-sec-jp-findings --start-time 2027-01-02T05:56:01Z --end-time 2027-01-02T06:16:01Z --period 60 --statistics Sum --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,Sum]' --output text
+2027-01-02T15:05:00+09:00	1.0
+
+[2027-01-02 15:24:46] $ aws guardduty create-sample-findings(2 回目。1 回目が 15 分たっても EventBridge に出ないため、種類を変えて作る)
+作成した
+
+[2027-01-02 15:34:16] $ aws guardduty create-sample-findings --finding-types UnauthorizedAccess:Lambda/TorClient
+終了コード 0
+
+# [2027-01-02 15:39:22] 15:24:47 と 15:34:17 に検知された見本は、どちらも同じ分のうちに SNS へ公開され、Slack に届いた(Slack の投稿時刻 15:24、15:34)。15:09:12 の 1 件目(検知器の作成から約 4 分後)は、EventBridge の MatchedEvents に出ず、Slack にも届かなかった
+
+## R6: 使わない月の費用
+
+[2027-01-02 17:46:25] $ 負荷のない 45 分(16:45〜17:30)の使用量
+static Invocations 10.0
+api Invocations
+sync-ipset Invocations 9.0
+record-blocked Invocations 30.0
+WAF Allowed 10.0 Blocked 32.0
+
+## R7: ログに残る中身
+
+[2027-01-02 15:14:22] $ curl -X POST /api/orders(目印の文字列の注文)
+{"id":"2c26c769-66f6-4edb-89cb-7e650f97f847","item":"R7MARKER-7f3a"}
+応答コード=201
+応答コード=200
+
+[2027-01-02 15:15:03] $ r7.sh(すべてのロググループの全件を検索し、残ってはいけない語を数える)
+ロググループ                          行数 目印  email SQL文 トークン パスワード 注文の品目
+/aws/lambda/obs-sec-jp-api                     145      0      0      0      0      0      0
+/aws/lambda/obs-sec-jp-record-blocked            0      0      0      0      0      0      0
+/aws/lambda/obs-sec-jp-static                  587      0      0      0      0      0      0
+/aws/lambda/obs-sec-jp-sync-ipset                7      0      0      0      0      0      0
+aws-waf-logs-obs-sec-jp                        245      0      2      0      0      0      0
+
+[2027-01-02 15:15:36] $ WAF のログに残った email 2 件が、どのヘッダーの値か
+x-user-email: verify-admin@example.com
+x-user-email: verify-admin@example.com
+
+[2027-01-02 17:45:19] $ 検証の終わりに、ロググループ 5 つの全期間を Logs Insights で数え直す(残ってはいけない語の件数)
+/aws/lambda/obs-sec-jp-api {"rows":"54598","marker":"0","email":"0","token":"0","item":"0","sql":"0"}
+/aws/lambda/obs-sec-jp-record-blocked {"rows":"78137","marker":"0","email":"0","token":"0","item":"0","sql":"0"}
+/aws/lambda/obs-sec-jp-static {"rows":"56079","marker":"0","email":"0","token":"0","item":"0","sql":"0"}
+/aws/lambda/obs-sec-jp-sync-ipset {"rows":"114","marker":"0","email":"0","token":"0","item":"0","sql":"0"}
+aws-waf-logs-obs-sec-jp {"rows":"120834","marker":"0","email":"2","token":"0","item":"0","sql":"0"}
+
+## R8: WAF の関連付け
+
+[2027-01-02 15:11:31] $ aws wafv2 list-resources-for-web-acl --resource-type API_GATEWAY --web-acl-arn arn:aws:wafv2:ap-northeast-1:<ACCOUNT_ID>:regional/webacl/obs-sec-jp/<WEB_ACL_ID> --output text
+RESOURCEARNS	arn:aws:apigateway:ap-northeast-1::/restapis/<REST_API_ID>/stages/prod
+
+[2027-01-02 15:11:32] $ aws apigateway get-rest-api --rest-api-id <REST_API_ID> --query '{endpoint:endpointConfiguration.types,disableExecuteApi:disableExecuteApiEndpoint}' --output json
+{
+    "endpoint": [
+        "REGIONAL"
+    ],
+    "disableExecuteApi": true
+}
+
+[2027-01-02 15:11:33] $ aws apigateway get-domain-name --domain-name jp.<DOMAIN> --query '{endpoint:endpointConfiguration.types,security:securityPolicy}' --output json
+{
+    "endpoint": [
+        "REGIONAL"
+    ],
+    "security": "TLS_1_2"
+}
+
+## R9: 認証と認可
+
+[2027-01-02 15:11:29] $ curl /api/me(トークンなし)
+{"message":"Unauthorized"}
+応答コード=401
+
+[2027-01-02 15:11:29] $ curl /api/me(署名を変えた ID トークン)
+{"Message":"Access Denied"}
+応答コード=403
+
+[2027-01-02 15:11:29] $ curl /api/me(アクセストークン)
+{"message":"Unauthorized"}
+応答コード=401
+
+[2027-01-02 15:11:29] $ curl /api/me(X-User-Email: verify-admin@example.com だけ)
+{"message":"Unauthorized"}
+応答コード=401
+
+[2027-01-02 15:11:29] $ curl /api/me(viewer の ID トークンと X-User-Email: verify-admin@example.com)
+{"email":"verify-viewer@example.com","role":"viewer","groups":["team-a"]}
+
+応答コード=200
+
+[2027-01-02 15:11:30] $ curl /api/me(viewer の正しい ID トークン)
+{"email":"verify-viewer@example.com","role":"viewer","groups":["team-a"]}
+
+応答コード=200
+
+[2027-01-02 15:11:30] $ curl /api/me(Cognito にいるが DB に登録がない利用者の ID トークン)
+{"code":"USER_NOT_REGISTERED","message":"このアカウントは登録されていません"}
+
+応答コード=403
+
+[2027-01-02 15:11:30] $ curl -X POST /api/orders(viewer。operator 以上が要る)
+権限がない
+
+応答コード=403
+
+[2027-01-02 15:11:30] $ curl /api/users(viewer。manager 以上が要る)
+権限がない
+
+応答コード=403
+
+## R10: 画面の切り替え
+
+[2027-01-02 15:11:29] $ curl -4 -s -w '\n%{http_code} %{content_type}\n' https://jp.<DOMAIN>/orders | tail -c 300
+見つかりません
+404 text/plain; charset=utf-8
+
+[2027-01-02 15:11:29] $ curl -4 -s -w '\n%{http_code} %{content_type}\n' https://jp.<DOMAIN>/assets/none.js | tail -c 300
+見つかりません
+404 text/plain; charset=utf-8
+
+[2027-01-02 15:11:29] $ curl -4 -s -w '\n%{http_code} %{content_type}\n' https://jp.<DOMAIN>/api2 | tail -c 300
+見つかりません
+404 text/plain; charset=utf-8
+
+[2027-01-02 15:11:29] $ curl -4 -s -w '\n%{http_code} %{content_type}\n' https://jp.<DOMAIN>/favicon.svg | tail -c 300
+"160" y="328" width="112" height="28" rx="14"/>
+  </g>
+  <circle cx="368" cy="376" r="88" fill="#15803d" stroke="#ffffff" stroke-width="20"/>
+  <path d="M326 378 l28 28 l56 -60" fill="none" stroke="#ffffff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+
+200 image/svg+xml
+
+[2027-01-02 15:12:39] # ハッシュでの画面の切り替え(R10)。URL のハッシュ | 見出し
+#orders | 注文・ユーザ管理 / 注文
+再読み込み: #orders | 注文・ユーザ管理 / 注文
+/ : #orders | 注文・ユーザ管理 / 注文
+#users(operator): #users | 注文・ユーザ管理 / 注文
+# [2027-01-02 15:37:58] 長いパスの修正の確認。修正前は S3 の 400 を 500 として返していた(外部のスキャンで 15:11 に 8 件、15:18 に 1 件)。429 はスロットリングの試験中のため再試行した
+
+[2027-01-02 15:37:58] $ curl -4 "https://<ホスト>/$(1,500 文字のパス)"(429 の間は 1 秒おいて再試行)
+404
+
+[2027-01-02 17:38:04] $ ブラウザ(admin でサインイン)で、直接開く、再読み込み、戻る、進むを試す。パスとハッシュ | 見出し
+サインインの直後 → /#orders | 注文・ユーザ管理 / 注文 | エラー表示 0
+/ を直接開く → /#orders | 注文・ユーザ管理 / 注文 | エラー表示 0
+  再読み込み → /#orders | 注文・ユーザ管理 / 注文 | エラー表示 0
+/#orders を直接開く → /#orders | 注文・ユーザ管理 / 注文 | エラー表示 0
+  再読み込み → /#orders | 注文・ユーザ管理 / 注文 | エラー表示 0
+/#users を直接開く → /#users | 注文・ユーザ管理 / ユーザ管理 | エラー表示 0
+  再読み込み → /#users | 注文・ユーザ管理 / ユーザ管理 | エラー表示 0
+#users から #orders へ移動 → /#orders | 注文・ユーザ管理 / 注文 | エラー表示 0
+戻る → /#users | 注文・ユーザ管理 / ユーザ管理 | エラー表示 0
+進む → /#orders | 注文・ユーザ管理 / 注文 | エラー表示 0
+
+## R11: 東京以外のエンドポイント
+
+[2027-01-02 15:11:29] $ 配信された JS の中の https:// のホスト名
+      1 https://.
+      1 https://cognito-idp.${e}.amazonaws.com
+      1 https://cognito-idp.${region}.amazonaws.com
+      1 https://cognito-idp.us-east-1.amazonaws.com
+      1 https://proxy.example.com
+      2 https://react.dev
+     18 http://www.w3.org
+
+[2027-01-02 15:11:30] $ curl https://<REST_API_ID>.execute-api.ap-northeast-1.amazonaws.com/prod/
+{"message":"Forbidden"}
+403
+
+[2027-01-02 15:11:30] $ aws lambda get-function-configuration --function-name obs-sec-jp-api --query Environment.Variables --output json
+{
+    "DSQL_MAX_CONNS": "2",
+    "OTEL_SERVICE_NAME": "orders-api",
+    "DSQL_REGION": "ap-northeast-1",
+    "DSQL_ENDPOINT": "<DSQL_CLUSTER_ID>.dsql.ap-northeast-1.on.aws",
+    "DSQL_USER": "orders_api",
+    "OPENTELEMETRY_COLLECTOR_CONFIG_URI": "s3://obs-sec-jp-artifacts-<ACCOUNT_ID>.s3.ap-northeast-1.amazonaws.com/collector.yaml",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:4317"
+}
+
+[2027-01-02 15:11:31] $ aws lambda get-function-configuration --function-name obs-sec-jp-static --query Environment.Variables --output json
+{
+    "FRONTEND_BUCKET": "obs-sec-jp-frontend-<ACCOUNT_ID>"
+}
+
+[2027-01-02 15:11:32] $ aws lambda get-function-configuration --function-name obs-sec-jp-record-blocked --query Environment.Variables --output json
+{
+    "DENY_RULE_ID": "DenyIpSet",
+    "DENY_TABLE": "obs-sec-jp-waf-deny"
+}
+
+[2027-01-02 15:11:33] $ aws lambda get-function-configuration --function-name obs-sec-jp-sync-ipset --query Environment.Variables --output json
+{
+    "DENY_IPV6_SET_NAME": "obs-sec-jp-deny-ipv6",
+    "DENY_IPV6_SET_ID": "<IP_SET_ID>",
+    "DENY_IPV4_SET_ID": "<IP_SET_ID>",
+    "DENY_IPV4_SET_NAME": "obs-sec-jp-deny-ipv4",
+    "DENY_TABLE": "obs-sec-jp-waf-deny"
+}
+
+[2027-01-02 15:11:34] $ aws cognito-idp describe-user-pool --user-pool-id <USER_POOL_ID> --query 'UserPool.[Domain,CustomDomain]' --output json
+[
+    null,
+    null
+]
+
+[2027-01-02 15:11:35] $ ソースの中の旧グローバルエンドポイント(s3.amazonaws.com)
+0
+
+[2027-01-02 15:12:51] # ブラウザが通信したホスト名と応答(R11)
+{
+ "jp.<DOMAIN> 200": 6
+}
+[2027-01-02 15:34:58] $ ブラウザでサインインし、注文と利用者の画面を開いたときの通信先(ホスト、種類、応答コード、件数)
+入力欄 2
+本文へスキップ
+注文・ユーザ管理
+verify-browser@example.com
+オペレーター
+グループなし
+ログアウト
+注文
+注文
+12 件
+最終更新 15:35
+品目
+注文を作成
+品目で絞り込み
+並び順
+新しい順
+古い順
+注文一覧
+ID	品目
+c94c10ae-1d7d-4298-9a77-ab399d3b63f0	USB ケーブル
+a36f5176-813c-4ae7-add6-d03a062d7c34	ノート 10冊
+7ac02498-8eea-47a5-95c6-a7b47c983a58	コーヒー豆 1kg
+6cdeba96-be2e-4641-bb38-b62cf0e21c7
+{
+ "jp.<DOMAIN> Document 200": 2,
+ "jp.<DOMAIN> Stylesheet 200": 2,
+ "jp.<DOMAIN> Script 200": 3,
+ "jp.<DOMAIN> Other 200": 1,
+ "cognito-idp.ap-northeast-1.amazonaws.com Fetch 200": 2,
+ "jp.<DOMAIN> Fetch 200": 2
+}
+
+## R12: 悪用への上限
+
+# [2027-01-02 15:19:56] 単一 IP(IPv4)から、/ と /api/orders に 100 rps ずつ、10 分間送る(10 秒ごとの応答コードの内訳)
+
+# [2027-01-02 15:29:39] 単一 IP の負荷(IPv4、/ と /api/orders に各 100 rps、600 秒)の 10 秒ごとの結果(全行)
+
+15:20:06 {"/ 500":22,"/api/orders 500":32,"/ 200":60,"/api/orders 200":64,"/api/orders 429":902,"/ 429":910}
+15:20:16 {"/ 200":41,"/api/orders 429":936,"/ 429":944,"/api/orders 200":42,"/api/orders 403":21,"/ 403":20}
+15:20:26 {"/ 403":1000,"/api/orders 403":1001}
+15:20:36 {"/ 403":1001,"/api/orders 403":1000}
+15:20:46 {"/ 403":998,"/api/orders 403":999}
+15:20:56 {"/ 403":1001,"/api/orders 403":1001}
+15:21:06 {"/ 403":1000,"/api/orders 403":999}
+15:21:16 {"/api/orders 403":999,"/ 403":1000}
+15:21:26 {"/api/orders 403":1001,"/ 403":1000}
+15:21:36 {"/api/orders 403":998,"/ 403":999}
+15:21:46 {"/api/orders 403":1002,"/ 403":1002}
+15:21:56 {"/api/orders 403":1000,"/ 403":1000}
+15:22:06 {"/api/orders 403":1001,"/ 403":999}
+15:22:16 {"/ 403":1001,"/api/orders 403":999}
+15:22:26 {"/api/orders 403":1000,"/ 403":1000}
+15:22:36 {"/api/orders 403":1000,"/ 403":999}
+15:22:46 {"/api/orders 403":999,"/ 403":1001}
+15:22:56 {"/api/orders 403":1002,"/ 403":1000}
+15:23:06 {"/api/orders 403":999,"/ 403":999}
+15:23:16 {"/api/orders 403":997,"/ 403":998}
+15:23:26 {"/api/orders 403":1003,"/ 403":1002}
+15:23:36 {"/ 403":999,"/api/orders 403":1001}
+15:23:46 {"/ 403":1002,"/api/orders 403":999}
+15:23:56 {"/api/orders 403":1000,"/ 403":999}
+15:24:06 {"/api/orders 403":999,"/ 403":998}
+15:24:16 {"/ 403":1001,"/api/orders 403":1001}
+15:24:26 {"/ 403":1000,"/api/orders 403":1000}
+15:24:36 {"/api/orders 403":999,"/ 403":1001}
+15:24:46 {"/api/orders 403":1002,"/ 403":1001}
+15:24:56 {"/ 403":997,"/api/orders 403":996}
+15:25:06 {"/api/orders 403":1004,"/ 403":1002}
+15:25:16 {"/ 403":1001,"/api/orders 403":999}
+15:25:26 {"/api/orders 403":1001,"/ 403":999}
+15:25:36 {"/ 403":1001,"/api/orders 403":1000}
+15:25:46 {"/ 403":999,"/api/orders 403":1000}
+15:25:56 {"/ 403":1000,"/api/orders 403":999}
+15:26:06 {"/ 403":1000,"/api/orders 403":1000}
+15:26:16 {"/ 403":1001,"/api/orders 403":1001}
+15:26:26 {"/ 403":1000,"/api/orders 403":1000}
+15:26:36 {"/api/orders 403":1000,"/ 403":999}
+15:26:46 {"/ 403":1001,"/api/orders 403":999}
+15:26:56 {"/api/orders 403":1001,"/ 403":1000}
+15:27:06 {"/api/orders 403":999,"/ 403":1000}
+15:27:16 {"/api/orders 403":999,"/ 403":1000}
+15:27:26 {"/api/orders 403":1002,"/ 403":1000}
+15:27:36 {"/api/orders 403":1000,"/ 403":1000}
+15:27:46 {"/api/orders 403":999,"/ 403":999}
+15:27:56 {"/api/orders 403":999,"/ 403":1000}
+15:28:06 {"/ 403":1001,"/api/orders 403":1002}
+15:28:16 {"/ 403":999,"/api/orders 403":998}
+15:28:26 {"/api/orders 403":1001,"/ 403":1000}
+15:28:36 {"/api/orders 403":999,"/ 403":1000}
+15:28:46 {"/api/orders 403":1002,"/ 403":1001}
+15:28:56 {"/api/orders 403":999,"/ 403":1001}
+15:29:06 {"/api/orders 403":1000,"/ 403":1000}
+15:29:16 {"/api/orders 403":1001,"/ 403":998}
+15:29:26 {"/ 403":1002,"/api/orders 403":1001}
+15:29:36 {"/api/orders 403":998,"/ 403":999}
+# [2027-01-02 15:39:22] スロットリングの試験(許可リストに入れた IPv4 から、/ と /api/orders に各 10 rps)の最中に、別の IP(IPv6)から初回の読み込みを 10 回
+
+[2027-01-02 15:39:22] $ 初回の読み込み(HTML とその中のファイル)を 3 秒おきに 10 回
+1 回に読むファイル 4
+全部 200 だった回数 1/10 応答コードの内訳 {"200":4,"429":9}
+
+# [2027-01-02 17:37:30] 負荷をかけていない状態で、初回の読み込み(IPv4)を 10 回
+
+[2027-01-02 17:37:30] $ 初回の読み込み(HTML とその中のファイル)を 3 秒おきに 10 回
+1 回に読むファイル 4
+全部 200 だった回数 10/10 応答コードの内訳 {"200":40}
+
+# [2027-01-02 17:43:21] スロットリングの試験(許可リストの IPv4 から / と /api/orders に各 10 rps、1 時間)の結果: 合計 15:36:56〜16:37:02 {"/ 200":18017,"/api/orders 200":17817,"/api/orders 429":17790,"/ 429":17983,"/api/orders 401":393} 通信の失敗=0 未完了=0 本文=38.5MB 。401 は、試験に使った ID トークンの期限(1 時間)が 16:36 に切れたため
+
+# 1 分ごとの結果(全行)
+15:37:56 {"/ 200":323,"/api/orders 200":314,"/api/orders 429":285,"/ 429":276}
+15:38:56 {"/api/orders 429":301,"/ 200":300,"/ 429":300,"/api/orders 200":299}
+15:39:56 {"/ 200":298,"/api/orders 200":301,"/ 429":302,"/api/orders 429":299}
+15:40:56 {"/api/orders 429":301,"/ 200":299,"/ 429":301,"/api/orders 200":298}
+15:41:56 {"/api/orders 200":301,"/api/orders 429":300,"/ 200":300,"/ 429":300}
+15:42:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+15:43:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+15:44:56 {"/api/orders 429":300,"/ 200":300,"/ 429":299,"/api/orders 200":298}
+15:45:56 {"/ 429":301,"/api/orders 200":301,"/api/orders 429":300,"/ 200":300}
+15:46:56 {"/api/orders 200":301,"/api/orders 429":300,"/ 200":300,"/ 429":300}
+15:47:56 {"/api/orders 429":300,"/ 200":299,"/ 429":301,"/api/orders 200":300}
+15:48:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+15:49:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+15:50:56 {"/ 200":300,"/api/orders 200":300,"/ 429":300,"/api/orders 429":300}
+15:51:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+15:52:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+15:53:56 {"/api/orders 429":300,"/ 200":301,"/ 429":299,"/api/orders 200":299}
+15:54:56 {"/api/orders 200":301,"/api/orders 429":300,"/ 429":301,"/ 200":299}
+15:55:56 {"/ 429":300,"/api/orders 429":300,"/ 200":300,"/api/orders 200":299}
+15:56:56 {"/api/orders 200":301,"/api/orders 429":300,"/ 200":300,"/ 429":300}
+15:57:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+15:58:56 {"/api/orders 429":299,"/ 200":300,"/ 429":300,"/api/orders 200":301}
+15:59:56 {"/api/orders 429":301,"/ 200":300,"/ 429":300,"/api/orders 200":299}
+16:00:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:01:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":299}
+16:02:56 {"/api/orders 200":300,"/api/orders 429":300,"/ 200":300,"/ 429":300}
+16:03:56 {"/api/orders 200":301,"/api/orders 429":300,"/ 200":300,"/ 429":300}
+16:04:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:05:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:06:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:07:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:08:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:09:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:10:56 {"/api/orders 429":301,"/ 200":300,"/ 429":300,"/api/orders 200":299}
+16:11:56 {"/ 200":300,"/api/orders 200":301,"/ 429":300,"/api/orders 429":299}
+16:12:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":299}
+16:13:56 {"/api/orders 200":300,"/api/orders 429":300,"/ 200":300,"/ 429":300}
+16:14:56 {"/api/orders 429":300,"/ 200":299,"/ 429":301,"/api/orders 200":301}
+16:15:56 {"/api/orders 429":300,"/ 200":299,"/ 429":301,"/api/orders 200":300}
+16:16:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":299}
+16:17:56 {"/api/orders 200":302,"/api/orders 429":299,"/ 200":300,"/ 429":300}
+16:18:56 {"/api/orders 429":301,"/ 200":300,"/ 429":300,"/api/orders 200":299}
+16:19:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:20:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:21:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:22:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:23:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:24:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:25:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:26:56 {"/api/orders 429":300,"/ 200":299,"/ 429":301,"/api/orders 200":300}
+16:27:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":299}
+16:28:56 {"/api/orders 200":301,"/api/orders 429":300,"/ 200":300,"/ 429":300}
+16:29:56 {"/api/orders 429":300,"/ 200":300,"/ 429":300,"/api/orders 200":300}
+16:30:56 {"/api/orders 429":300,"/ 200":300,"/ 429":299,"/api/orders 200":299}
+16:31:56 {"/api/orders 429":300,"/ 429":301,"/ 200":300,"/api/orders 200":300}
+16:32:56 {"/api/orders 429":300,"/api/orders 200":300,"/ 200":300,"/ 429":300}
+16:33:56 {"/api/orders 200":301,"/api/orders 429":300,"/ 200":300,"/ 429":300}
+16:34:56 {"/ 200":300,"/api/orders 200":299,"/ 429":300,"/api/orders 429":300}
+16:35:56 {"/api/orders 200":301,"/api/orders 429":300,"/ 200":300,"/ 429":300}
+16:36:56 {"/api/orders 429":104,"/ 200":300,"/ 429":300,"/api/orders 200":104,"/api/orders 401":392}
+合計 15:36:56〜16:37:02 {"/ 200":18017,"/api/orders 200":17817,"/api/orders 429":17790,"/ 429":17983,"/api/orders 401":393} 通信の失敗=0 未完了=0 本文=38.5MB
+
+[2027-01-02 17:43:21] $ AWS/Lambda obs-sec-jp-api(単一 IP の試験 15:20〜15:30 の Invocations、スロットリングの試験 15:36〜16:38 の Invocations・Duration の合計(ms)・Throttles・ConcurrentExecutions の最大)
+2027-01-02T15:20:00+09:00	100.0
+Invocations:Sum 17858.0
+Duration:Sum 1285795.3497550003
+Throttles:Sum 0.0
+ConcurrentExecutions:Maximum 6.0
+
+[2027-01-02 17:43:25] $ AWS/Lambda obs-sec-jp-static(単一 IP の試験 15:20〜15:30 の Invocations、スロットリングの試験 15:36〜16:38 の Invocations・Duration の合計(ms)・Throttles・ConcurrentExecutions の最大)
+2027-01-02T15:20:00+09:00	334.0
+Invocations:Sum 18035.0
+Duration:Sum 462430.80997109995
+Throttles:Sum 0.0
+ConcurrentExecutions:Maximum 3.0
+
+[2027-01-02 17:43:29] $ スロットリングの試験 15:36〜16:38 の API Gateway の Count・4XXError・5XXError と DSQL の TotalDPU
+Count 72480.0
+4XXError 36633.0
+5XXError 0.0
+TotalDPU 286.76224187402335
+
+## R13: 配信するファイルの大きさ
+
+[2027-01-02 15:11:35] $ scripts/check-web-size.sh
+      474 バイト(gzip      338) index.html
+      678 バイト(gzip      361) favicon.svg
+       46 バイト(gzip       98) assets/BigInteger-DSNJV6O7-KrKIjwDZ.js
+   336867 バイト(gzip   101541) assets/index-GVymbGmy.js
+    13073 バイト(gzip     2936) assets/index-W8yfVsuT.css
+     2506 バイト(gzip      919) assets/passkey-VO7L24WP-DihCVd75.js
+平均(gzip 後): 17698 バイト、6 ファイル
+
+[2027-01-02 15:11:35] $ curl -4 -s -H 'Accept-Encoding: gzip' -D- -o /dev/null -w '転送 %{size_download} バイト\n' https://jp.<DOMAIN>/ | grep -iE '^HTTP|content-encoding|content-type|cache-control|転送'
+HTTP/2 200
+content-type: text/html; charset=utf-8
+cache-control: no-cache
+x-content-type-options: nosniff
+転送 474 バイト
+
+[2027-01-02 15:11:35] $ curl -4 -s -H 'Accept-Encoding: gzip' -D- -o /dev/null -w '転送 %{size_download} バイト\n' https://jp.<DOMAIN>/assets/index-GVymbGmy.js | grep -iE '^HTTP|content-encoding|content-type|cache-control|転送'
+HTTP/2 200
+content-type: text/javascript; charset=utf-8
+content-encoding: gzip
+cache-control: public, max-age=31536000, immutable
+x-content-type-options: nosniff
+転送 105250 バイト
+
+## R14: Cognito
+
+[2027-01-02 15:09:47] $ node auth.mjs verify-admin@example.com <仮パスワード> <新しいパスワード>
+サインイン: CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED
+新しいパスワード: DONE
+ID トークン: token_use=id email_verified=true 有効期間=3600 秒
+Cognito への通信(宛先 | 操作 | フロー | 送った項目 | 応答)
+cognito-idp.ap-northeast-1.amazonaws.com | InitiateAuth | USER_SRP_AUTH | USERNAME,SRP_A | 200
+cognito-idp.ap-northeast-1.amazonaws.com | RespondToAuthChallenge | PASSWORD_VERIFIER | USERNAME,PASSWORD_CLAIM_SECRET_BLOCK,TIMESTAMP,PASSWORD_CLAIM_SIGNATURE | 200
+cognito-idp.ap-northeast-1.amazonaws.com | RespondToAuthChallenge | NEW_PASSWORD_REQUIRED | USERNAME,NEW_PASSWORD | 200
+
+[2027-01-02 15:09:47] $ node auth.mjs verify-unregistered@example.com <仮パスワード> <新しいパスワード>
+サインイン: CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED
+新しいパスワード: DONE
+ID トークン: token_use=id email_verified=true 有効期間=3600 秒
+Cognito への通信(宛先 | 操作 | フロー | 送った項目 | 応答)
+cognito-idp.ap-northeast-1.amazonaws.com | InitiateAuth | USER_SRP_AUTH | USERNAME,SRP_A | 200
+cognito-idp.ap-northeast-1.amazonaws.com | RespondToAuthChallenge | PASSWORD_VERIFIER | USERNAME,PASSWORD_CLAIM_SECRET_BLOCK,TIMESTAMP,PASSWORD_CLAIM_SIGNATURE | 200
+cognito-idp.ap-northeast-1.amazonaws.com | RespondToAuthChallenge | NEW_PASSWORD_REQUIRED | USERNAME,NEW_PASSWORD | 200
+
+[2027-01-02 15:09:47] $ node auth.mjs verify-manager@example.com <仮パスワード> <新しいパスワード>
+サインイン: CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED
+新しいパスワード: DONE
+ID トークン: token_use=id email_verified=true 有効期間=3599 秒
+Cognito への通信(宛先 | 操作 | フロー | 送った項目 | 応答)
+cognito-idp.ap-northeast-1.amazonaws.com | InitiateAuth | USER_SRP_AUTH | USERNAME,SRP_A | 200
+cognito-idp.ap-northeast-1.amazonaws.com | RespondToAuthChallenge | PASSWORD_VERIFIER | USERNAME,PASSWORD_CLAIM_SECRET_BLOCK,TIMESTAMP,PASSWORD_CLAIM_SIGNATURE | 200
+cognito-idp.ap-northeast-1.amazonaws.com | RespondToAuthChallenge | NEW_PASSWORD_REQUIRED | USERNAME,NEW_PASSWORD | 200
+
+[2027-01-02 15:09:47] $ node auth.mjs verify-viewer@example.com <仮パスワード> <新しいパスワード>
+サインイン: CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED
+新しいパスワード: DONE
+ID トークン: token_use=id email_verified=true 有効期間=3600 秒
+Cognito への通信(宛先 | 操作 | フロー | 送った項目 | 応答)
+cognito-idp.ap-northeast-1.amazonaws.com | InitiateAuth | USER_SRP_AUTH | USERNAME,SRP_A | 200
+cognito-idp.ap-northeast-1.amazonaws.com | RespondToAuthChallenge | PASSWORD_VERIFIER | USERNAME,PASSWORD_CLAIM_SECRET_BLOCK,TIMESTAMP,PASSWORD_CLAIM_SIGNATURE | 200
+cognito-idp.ap-northeast-1.amazonaws.com | RespondToAuthChallenge | NEW_PASSWORD_REQUIRED | USERNAME,NEW_PASSWORD | 200
+
+[2027-01-02 15:09:49] $ node auth.mjs verify-admin@example.com <新しいパスワード>(2 回目のサインイン)
+サインイン: DONE
+ID トークン: token_use=id email_verified=true 有効期間=3600 秒
+Cognito への通信(宛先 | 操作 | フロー | 送った項目 | 応答)
+cognito-idp.ap-northeast-1.amazonaws.com | InitiateAuth | USER_SRP_AUTH | USERNAME,SRP_A | 200
+cognito-idp.ap-northeast-1.amazonaws.com | RespondToAuthChallenge | PASSWORD_VERIFIER | USERNAME,PASSWORD_CLAIM_SECRET_BLOCK,TIMESTAMP,PASSWORD_CLAIM_SIGNATURE | 200
+
+[2027-01-02 15:10:39] $ aws cognito-idp admin-create-user(最初の admin。仮パスワード、email_verified=true、SUPPRESS)
+FORCE_CHANGE_PASSWORD	True
+
+[2027-01-02 15:11:29] $ aws cognito-idp sign-up --client-id <CLIENT_ID> --username attacker@example.com --no-sign-request
+
+aws: [ERROR]: An error occurred (NotAuthorizedException) when calling the SignUp operation: SignUp is not permitted for this user pool
+(終了コード 254)
+
+[2027-01-02 15:11:30] $ aws cognito-idp initiate-auth --auth-flow USER_PASSWORD_AUTH
+
+aws: [ERROR]: An error occurred (InvalidParameterException) when calling the InitiateAuth operation: USER_PASSWORD_AUTH flow not enabled for this client
+(終了コード 254)
+
+[2027-01-02 15:11:31] $ aws cognito-idp describe-user-pool-client --user-pool-id <USER_POOL_ID> --client-id <CLIENT_ID> --query 'UserPoolClient.ExplicitAuthFlows' --output json
+[
+    "ALLOW_REFRESH_TOKEN_AUTH",
+    "ALLOW_USER_SRP_AUTH"
+]
+
+[2027-01-02 15:11:32] $ aws cognito-idp describe-user-pool --user-pool-id <USER_POOL_ID> --query 'UserPool.AdminCreateUserConfig.AllowAdminCreateUserOnly'
+true
+
+[2027-01-02 15:12:25] # Chrome で SPA を開き、管理者が作った利用者(verify-browser@example.com)でサインインする
+ | 注文・ユーザ管理 / ログイン
+ | 注文・ユーザ管理 / 新しいパスワードの設定
+#orders | 注文・ユーザ管理 / 注文
+
+## R15: アラームと予算
+
+[2027-01-02 15:14:22] $ aws cloudwatch describe-alarms --query 'MetricAlarms[].[AlarmName,MetricName,Threshold,Period,EvaluationPeriods,TreatMissingData,length(AlarmActions)]' --output table
+----------------------------------------------------------------------------------------------------------
+|                                             DescribeAlarms                                             |
++-----------------------------------+-----------------------+---------+-------+----+---------------+-----+
+|  obs-sec-jp-api-4xx               |  4XXError             |  100.0  |  300  |  1 |  notBreaching |  1  |
+|  obs-sec-jp-api-5xx               |  5XXError             |  5.0    |  300  |  1 |  notBreaching |  1  |
+|  obs-sec-jp-api-concurrency       |  ConcurrentExecutions |  5.0    |  60   |  1 |  notBreaching |  1  |
+|  obs-sec-jp-api-requests          |  Count                |  1200.0 |  300  |  1 |  notBreaching |  1  |
+|  obs-sec-jp-api-throttles         |  Throttles            |  0.0    |  300  |  1 |  notBreaching |  1  |
+|  obs-sec-jp-cognito-throttles     |  None                 |  0.0    |  None |  1 |  notBreaching |  1  |
+|  obs-sec-jp-dsql-dpu              |  TotalDPU             |  1000.0 |  3600 |  1 |  notBreaching |  1  |
+|  obs-sec-jp-record-blocked-errors |  Errors               |  0.0    |  300  |  1 |  notBreaching |  1  |
+|  obs-sec-jp-static-throttles      |  Throttles            |  0.0    |  300  |  1 |  notBreaching |  1  |
+|  obs-sec-jp-sync-ipset-errors     |  Errors               |  0.0    |  300  |  1 |  notBreaching |  1  |
+|  obs-sec-jp-sync-ipset-stopped    |  Invocations          |  1.0    |  900  |  1 |  breaching    |  1  |
+|  obs-sec-jp-waf-blocked           |  BlockedRequests      |  100.0  |  300  |  1 |  notBreaching |  1  |
++-----------------------------------+-----------------------+---------+-------+----+---------------+-----+
+
+[2027-01-02 15:14:25] $ aws cloudwatch describe-alarms --region us-east-1 --query 'MetricAlarms[].[AlarmName,MetricName,Threshold,StateValue]' --output table
+--------------------------------------------------------------------
+|                          DescribeAlarms                          |
++-------------------------------+--------------------+-------+-----+
+|  obs-sec-jp-estimated-charges |  EstimatedCharges  |  20.0 |  OK |
++-------------------------------+--------------------+-------+-----+
+
+[2027-01-02 15:14:22] $ aws budgets update-budget(obs-sec-jp-monthly の上限を一時的に $1 に下げる)
+1.0	1.538
+
+[2027-01-02 15:14:27] $ aws budgets update-budget(obs-sec-jp-daily の上限を一時的に $0.5 に下げる)
+0.5	1.538
+
+[2027-01-02 15:14:27] $ for a in <東京の 11 本>; do aws cloudwatch set-alarm-state --alarm-name $a --state-value ALARM --state-reason "検証"; done(sync-ipset-stopped は R17 で実際に鳴らす)
+15:14:28 obs-sec-jp-api-4xx
+15:14:29 obs-sec-jp-api-5xx
+15:14:30 obs-sec-jp-api-concurrency
+15:14:30 obs-sec-jp-api-requests
+15:14:31 obs-sec-jp-api-throttles
+15:14:32 obs-sec-jp-cognito-throttles
+15:14:33 obs-sec-jp-dsql-dpu
+15:14:33 obs-sec-jp-record-blocked-errors
+15:14:34 obs-sec-jp-static-throttles
+15:14:35 obs-sec-jp-sync-ipset-errors
+15:14:35 obs-sec-jp-waf-blocked
+
+[2027-01-02 15:14:35] $ aws cloudwatch set-alarm-state(us-east-1 の概算料金)
+obs-sec-jp-estimated-charges
+
+[2027-01-02 17:46:29] $ aws cloudwatch describe-alarm-history(ALARM への変化と、SNS への送信の成功。アラームごとの回数)
+      5 obs-sec-jp-api-4xx
+      2 obs-sec-jp-api-5xx
+      3 obs-sec-jp-api-concurrency
+      3 obs-sec-jp-api-requests
+      2 obs-sec-jp-api-throttles
+      1 obs-sec-jp-cognito-throttles
+      1 obs-sec-jp-dsql-dpu
+      1 obs-sec-jp-estimated-charges
+      2 obs-sec-jp-record-blocked-errors
+      2 obs-sec-jp-static-throttles
+      1 obs-sec-jp-sync-ipset-errors
+      1 obs-sec-jp-sync-ipset-stopped
+      4 obs-sec-jp-waf-blocked
+SNS への送信
+     10 obs-sec-jp-api-4xx
+      5 obs-sec-jp-api-5xx
+      7 obs-sec-jp-api-concurrency
+      7 obs-sec-jp-api-requests
+      5 obs-sec-jp-api-throttles
+      3 obs-sec-jp-cognito-throttles
+      3 obs-sec-jp-dsql-dpu
+      3 obs-sec-jp-estimated-charges
+      5 obs-sec-jp-record-blocked-errors
+      5 obs-sec-jp-static-throttles
+      3 obs-sec-jp-sync-ipset-errors
+      3 obs-sec-jp-sync-ipset-stopped
+      8 obs-sec-jp-waf-blocked
+失敗 0
+
+# [2027-01-02 17:46:29] Slack のチャンネルに、13 本すべてのアラームの投稿とスレッドの返信があることを画面で確かめた(17:40)。予算の通知は月額が 2 件の返信つきの投稿、日額が 1 件で、どちらも 15:14
+
+## R16: WAF のルール
+
+[2027-01-02 15:15:54] $ aws lambda create-function --function-name obs-sec-jp-verify-probe(AWS の中の IP から送る一時的な Lambda。東京)
+Pending
+Active
+
+[2027-01-02 15:15:58] $ aws lambda invoke obs-sec-jp-verify-probe(ブラウザの User-Agent で / を 1 回。WAF は Count)
+200
+[[200, "<!doctype html>\n<html lang=\"ja\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-w"]]
+
+[2027-01-02 15:17:11] $ WAF のログの集計(Count の間。自分の Chrome の操作は、サインイン、注文、利用者の登録、画面の切り替え)
+件数 | 結果 | 止めたルール | 送信元 | 名乗り | 当たったルール
+62 | ALLOW | Default_Action | 外部(DE) | Mozilla | AWSManagedIPReputationList+HostingProviderIPList+SignalKnownBotDataCenter
+54 | ALLOW | Default_Action | 外部(US) | Chrome | HostingProviderIPList
+51 | ALLOW | Default_Action | 自分(IPv6) | Chrome | なし
+34 | ALLOW | Default_Action | 自分(IPv4) | curl | CategoryHttpLibrary
+31 | ALLOW | Default_Action | 外部(CA) | Mozilla | AWSManagedIPReputationList+HostingProviderIPList+SignalKnownBotDataCenter
+10 | ALLOW | Default_Action | 外部(US) | Chrome | なし
+8 | ALLOW | Default_Action | 外部(US) | Chrome | SizeRestrictions_URIPATH+HostingProviderIPList
+5 | ALLOW | Default_Action | 外部(DE) | Chrome | HostingProviderIPList
+2 | ALLOW | Default_Action | 外部(US) | Mozilla | CategoryAI
+2 | ALLOW | Default_Action | 外部(BE) | Chrome | なし
+1 | ALLOW | Default_Action | 外部(DE) | Mozilla | SignalNonBrowserUserAgent
+1 | ALLOW | Default_Action | 外部(DE) | "Mozilla | HostingProviderIPList+SignalNonBrowserUserAgent
+1 | ALLOW | Default_Action | 外部(IN) | Mozilla | SignalNonBrowserUserAgent
+1 | ALLOW | Default_Action | 外部(US) | Mozilla | SignalKnownBotDataCenter
+1 | ALLOW | Default_Action | 外部(CA) | Mozilla | SignalKnownBotDataCenter
+1 | ALLOW | Default_Action | 外部(GB) | Mozilla | SignalKnownBotDataCenter
+1 | ALLOW | Default_Action | 外部(SG) | Chrome | HostingProviderIPList
+1 | ALLOW | Default_Action | 外部(JP) | Chrome | なし
+1 | ALLOW | Default_Action | 外部(FR) | Chrome | HostingProviderIPList
+
+[2027-01-02 15:17:11] $ aws cloudwatch get-metric-statistics --namespace AWS/WAFV2 --metric-name AllowedRequests --dimensions Name=WebACL,Value=obs-sec-jp Name=Region,Value=ap-northeast-1 Name=Rule,Value=ALL --start-time 2027-01-02T06:02:11Z --end-time 2027-01-02T06:17:11Z --period 900 --statistics Sum --query 'Datapoints[].Sum' --output text
+264.0
+
+[2027-01-02 15:18:04] $ terraform apply(waf_managed_rules_mode を count から block に変更)
+rest_api_id = "<REST_API_ID>"
+url = "https://jp.<DOMAIN>"
+
+[2027-01-02 15:18:26] $ curl /(名乗りは curl のまま)
+HTTP/2 403
+content-type: application/json
+x-amzn-errortype: ForbiddenException
+{"code":"WAF_BLOCKED","message":"Blocked by AWS WAF"}
+
+[2027-01-02 15:18:27] $ curl -X POST /api/orders(ブラウザの User-Agent、9 KB の本文)
+{"code":"WAF_BLOCKED","message":"Blocked by AWS WAF"}
+応答コード=403
+
+[2027-01-02 15:18:27] $ curl '/?q=../../../etc/passwd'(ブラウザの User-Agent)
+{"code":"WAF_BLOCKED","message":"Blocked by AWS WAF"}
+応答コード=403
+
+[2027-01-02 15:18:27] $ aws lambda invoke obs-sec-jp-verify-probe(AWS の中の IP、ブラウザの User-Agent)
+200
+[[200, "<!doctype html>\n<html lang=\"ja\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-w"]]
+
+[2027-01-02 15:18:28] $ Chrome で再読み込みして注文の画面を開く(Block のあと)
+注文 / 5 件 / エラー表示 0
+
+# [2027-01-02 15:20:34] ログインした画面を開いたまま、同じ PC の IPv6 から / に毎秒 8 件を 50 秒送り、画面で「注文」を再試行する
+
+15:20:39 {"/ 200":39}
+15:20:44 {"/ 200":35,"/ 429":5}
+15:20:49 {"/ 429":15,"/ 200":25}
+15:20:54 {"/ 429":15,"/ 200":25}
+15:20:59 {"/ 429":15,"/ 200":25}
+15:21:04 {"/ 200":25,"/ 429":15}
+15:21:09 {"/ 429":15,"/ 200":25}
+15:21:14 {"/ 429":15,"/ 200":25}
+15:21:19 {"/ 429":12,"/ 200":20,"/ 403":8}
+15:21:24 {"/ 403":40}
+15:21:29 {"/ 403":1}
+合計 15:20:34〜15:21:30 {"/ 200":244,"/ 429":107,"/ 403":49} 通信の失敗=0 未完了=0 本文=0.1MB
+
+セキュリティの設定により、アクセスがブロックされました。時間をおいて再試行し、続く場合は管理者に連絡してください
+注文・ユーザ管理
+読み込みに失敗しました
+
+セキュリティの設定により、アクセスがブロックされました。時間をおいて再試行し、続く場合は管理者に連絡してください
+
+再試行
+ログアウト
+[2027-01-02 15:33:55] $ Logs Insights: ALLOW の行に付いたラベル・COUNT のルール
+"Complete"
+{"httpRequest.country":"JP","n":"3500"}
+{"httpRequest.country":"BE","n":"1"}
+{"httpRequest.country":"US","n":"1"}
+
+[2027-01-02 17:37:29] $ aws lambda invoke obs-sec-jp-verify-probe(Block の反映から 2 時間以上あと。AWS の中の IP、ブラウザの User-Agent で / を 3 回)
+200
+[[200, "<!doctype html>\n<html lang=\"ja\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-w"], [200, "<!doctype html>\n<html lang=\"ja\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-w"], [200, "<!doctype html>\n<html lang=\"ja\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-w"]]
+
+[2027-01-02 17:43:21] $ AWS/ApiGateway Count(1 分ごと。単一 IP の試験 15:19〜15:31)
+2027-01-02T15:20:00+09:00	7701.0
+2027-01-02T15:21:00+09:00	12403.0
+2027-01-02T15:22:00+09:00	12054.0
+2027-01-02T15:23:00+09:00	12011.0
+2027-01-02T15:24:00+09:00	11995.0
+2027-01-02T15:25:00+09:00	12001.0
+2027-01-02T15:26:00+09:00	12003.0
+2027-01-02T15:27:00+09:00	12008.0
+2027-01-02T15:28:00+09:00	11997.0
+2027-01-02T15:29:00+09:00	12001.0
+2027-01-02T15:30:00+09:00	4303.0
+
+[2027-01-02 17:43:22] $ AWS/ApiGateway 4XXError(1 分ごと。単一 IP の試験 15:19〜15:31)
+2027-01-02T15:20:00+09:00	7433.0
+2027-01-02T15:21:00+09:00	12164.0
+2027-01-02T15:22:00+09:00	12054.0
+2027-01-02T15:23:00+09:00	12011.0
+2027-01-02T15:24:00+09:00	11995.0
+2027-01-02T15:25:00+09:00	12001.0
+2027-01-02T15:26:00+09:00	12003.0
+2027-01-02T15:27:00+09:00	12002.0
+2027-01-02T15:28:00+09:00	11997.0
+2027-01-02T15:29:00+09:00	12001.0
+2027-01-02T15:30:00+09:00	4303.0
+
+[2027-01-02 17:43:22] $ AWS/ApiGateway 5XXError(1 分ごと。単一 IP の試験 15:19〜15:31)
+2027-01-02T15:20:00+09:00	54.0
+2027-01-02T15:21:00+09:00	0.0
+2027-01-02T15:22:00+09:00	0.0
+2027-01-02T15:23:00+09:00	0.0
+2027-01-02T15:24:00+09:00	0.0
+2027-01-02T15:25:00+09:00	0.0
+2027-01-02T15:26:00+09:00	0.0
+2027-01-02T15:27:00+09:00	0.0
+2027-01-02T15:28:00+09:00	0.0
+2027-01-02T15:29:00+09:00	0.0
+2027-01-02T15:30:00+09:00	0.0
+
+[2027-01-02 17:43:23] $ AWS/WAFV2 BlockedRequests(Rule=ALL。1 分ごと。単一 IP の試験 15:19〜15:31)
+2027-01-02T15:19:00+09:00	2.0
+2027-01-02T15:20:00+09:00	8655.0
+2027-01-02T15:21:00+09:00	12095.0
+2027-01-02T15:22:00+09:00	12012.0
+2027-01-02T15:23:00+09:00	11998.0
+2027-01-02T15:24:00+09:00	12005.0
+2027-01-02T15:25:00+09:00	12001.0
+2027-01-02T15:26:00+09:00	11999.0
+2027-01-02T15:27:00+09:00	12002.0
+2027-01-02T15:28:00+09:00	12000.0
+2027-01-02T15:29:00+09:00	11393.0
+
+[2027-01-02 17:43:24] $ AWS/WAFV2 BlockedRequests(ルールごと。15:05 から今まで)
+rate-based-by-ip 116151.0
+deny-ip-set 820.0
+anonymous-ip-list 61.0
+bot-control-common 20.0
+common-rule-set 2.0
+amazon-ip-reputation-list 1.0
+ALL 117055.0
+
+# [2027-01-02 17:43:30] AWS の中の IP が HostingProviderIPList に当たらない理由。公式文書: "Inspects for a list of IP addresses from web hosting and cloud providers, which are less likely to source end-user traffic. The IP list does not include AWS IP addresses." https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-ip-rep.html (2027-01-02 確認)
+
+## R17: 動的 IP 拒否リスト
+
+[2027-01-02 15:14:22] $ aws events disable-rule --name obs-sec-jp-sync-ipset && aws events describe-rule --name obs-sec-jp-sync-ipset --query State --output text
+DISABLED
+
+[2027-01-02 15:19:53] $ aws dynamodb scan(Block のあと。外部の IP は <外部の IP> と表示)
+<MY_IPV4>  count=3  denied=true  expiresAt=2027-01-03 15:18:47
+
+[2027-01-02 15:19:54] $ aws wafv2 list-ip-sets --scope REGIONAL --query 'IPSets[].[Name,Id]' --output text | grep deny | while read n i; do echo $n $(aws wafv2 get-ip-set --scope REGIONAL --name $n --id $i --query 'length(IPSet.Addresses)'); done
+obs-sec-jp-deny-ipv4 0
+obs-sec-jp-deny-ipv6 0
+
+# [2027-01-02 15:34:40] 拒否の記録(record-blocked)の失敗: 保存先のテーブル名を、存在しない名前に一時的に変える
+
+[2027-01-02 15:34:40] $ aws lambda update-function-configuration --function-name obs-sec-jp-record-blocked (DENY_TABLE=obs-sec-jp-no-such-table)
+InProgress
+
+# [2027-01-02 15:36:41] 許可リスト(Allow)に自分の IPv4 を入れる。ブロックの対象になる curl の User-Agent で、前後の応答を比べる
+
+[2027-01-02 15:36:41] $ curl -4 https://<ホスト>/ (許可リストに入れる前)
+403
+
+[2027-01-02 15:36:41] $ terraform apply -target='aws_wafv2_ip_set.allow'
+aws_wafv2_ip_set.allow["IPV4"]: Modifications complete after 0s [id=<IP_SET_ID>]
+Warning: Applied changes may be incomplete
+only for exceptional situations such as recovering from errors or mistakes,
+or when Terraform specifically suggests to use it as part of an error
+Apply complete! Resources: 0 added, 1 changed, 0 destroyed.
+
+[2027-01-02 15:36:55] $ curl -4 https://<ホスト>/ と curl -6 https://<ホスト>/ (IPv4 だけを許可リストに入れたあと)
+15:36:55
+IPv4 403
+IPv6 403
+
+[2027-01-02 15:37:25] $ aws cloudwatch describe-alarms --alarm-names obs-sec-jp-record-blocked-errors (失敗の直後)
+obs-sec-jp-record-blocked-errors	ALARM	2027-01-02T15:36:26.401000+09:00	Threshold Crossed: 1 datapoint [4.0 (02/01/27 06:31:00)] was greater than the threshold (0.0).
+
+[2027-01-02 15:37:26] $ aws lambda update-function-configuration --function-name obs-sec-jp-record-blocked (DENY_TABLE を元に戻す)
+InProgress
+obs-sec-jp-waf-deny
+
+[2027-01-02 15:37:34] $ curl -4 / と curl -6 / を 5 回ずつ(許可リストの反映後)
+IPv4 429  IPv6 403
+IPv4 429  IPv6 403
+IPv4 200  IPv6 403
+IPv4 429  IPv6 403
+IPv4 429  IPv6 403
+
+# [2027-01-02 15:41:39] 同期の停止のアラーム(修正前: 周期 900 秒、評価 1 回、欠測は異常)。ルールを止めたのは 15:14:22、最後の起動は 15:10。30 分以上たっても OK のまま
+
+[2027-01-02 15:41:39] $ aws cloudwatch get-metric-statistics --metric-name Invocations (sync-ipset、1 分ごと)
+2027-01-02T15:05:00+09:00	1.0
+2027-01-02T15:10:00+09:00	1.0
+
+[2027-01-02 15:41:40] $ aws cloudwatch describe-alarms --alarm-names obs-sec-jp-sync-ipset-stopped
+obs-sec-jp-sync-ipset-stopped	OK	2027-01-02T15:06:41.915000+09:00	900	1
+
+[2027-01-02 15:43:31] $ terraform apply -target=aws_cloudwatch_metric_alarm.sync_ipset_stopped (周期 300 秒・3 回連続に修正)
+aws_cloudwatch_metric_alarm.sync_ipset_stopped: Modifications complete after 0s [id=obs-sec-jp-sync-ipset-stopped]
+Apply complete! Resources: 0 added, 1 changed, 0 destroyed.
+
+[2027-01-02 15:46:20] $ aws cloudwatch describe-alarms --alarm-names obs-sec-jp-sync-ipset-stopped (修正後)
+obs-sec-jp-sync-ipset-stopped	ALARM	2027-01-02T15:44:45.494000+09:00	300	3	Threshold Crossed: no datapoints were received for 3 periods and 3 missing datapoints were treated as [Breaching].
+
+[2027-01-02 15:46:20] $ aws events enable-rule --name obs-sec-jp-sync-ipset (同期を再開)
+終了コード 0
+
+[2027-01-02 15:46:57] $ 拒否の IP セット(同期の前)
+ipv4 件数=2 自分の IP=あり
+ipv6 件数=1 自分の IP=あり
+
+[2027-01-02 15:47:15] $ 拒否の IP セット(同期の後。15:46 に起動)
+ipv4 件数=2 自分の IP=あり
+ipv6 件数=1 自分の IP=あり
+
+[2027-01-02 15:47:18] $ ブラウザの User-Agent で / を 5 回(429 はスロットリングの試験中のため)
+IPv6(拒否リスト) 403   IPv4(拒否リストと許可リストの両方) 429
+IPv6(拒否リスト) 403   IPv4(拒否リストと許可リストの両方) 429
+IPv6(拒否リスト) 403   IPv4(拒否リストと許可リストの両方) 429
+IPv6(拒否リスト) 403   IPv4(拒否リストと許可リストの両方) 200
+IPv6(拒否リスト) 403   IPv4(拒否リストと許可リストの両方) 429
+
+# [2027-01-02 15:47:24] 拒否リストで止まった分で record-blocked が起動する回数。IPv6 から / に 10 rps を 40 秒(フィルタの修正前)
+
+[2027-01-02 17:36:15] $ 拒否リストで止まった分の record-blocked の起動回数(フィルタの修正前。15:47:24〜15:48:04 に 400 件を送って全部 403)
+2027-01-02T15:47:00+09:00	212.0
+2027-01-02T15:48:00+09:00	142.0
+2027-01-02T15:49:00+09:00	2.0
+
+# [2027-01-02 17:36:16] フィルタの修正(c8f6687)を 17:33:31〜17:33:38 に反映。17:33:58 から 40 秒、同じ条件(IPv6 から / に 10 rps)で送った結果: 合計 17:33:58〜17:34:44 {"/ 403":400} 通信の失敗=0 未完了=0 本文=0.0MB
+
+[2027-01-02 17:36:16] $ 期限切れの前: curl -4 / と curl -6 /(ブラウザの User-Agent)
+17:36:16
+IPv4 403
+IPv6 403
+ipv4 件数=5 自分の IP=あり
+ipv6 件数=1 自分の IP=あり
+
+[2027-01-02 17:36:19] $ aws dynamodb update-item(自分の IP の expiresAt を 1 時間前にする)
+1798875379
+
+[2027-01-02 17:36:19] $ aws dynamodb update-item(自分の IP の expiresAt を 1 時間前にする)
+1798875379
+
+[2027-01-02 17:36:20] $ 次の同期(5 分ごと)のあとの拒否の IP セットと応答
+17:36:33 IP セットから消えた
+ipv4 件数=4 自分の IP=なし
+ipv6 件数=0 自分の IP=なし
+17:36:33 IPv4 403 IPv6 403
+17:36:38 IPv4 403 IPv6 403
+17:36:44 IPv4 200 IPv6 200
+
+# [2027-01-02 17:37:27] 拒否リストの同期(sync-ipset)の失敗: 参照先のテーブル名を、存在しない名前に一時的に変える
+
+[2027-01-02 17:37:28] $ aws lambda update-function-configuration --function-name obs-sec-jp-sync-ipset(DENY_TABLE=obs-sec-jp-no-such-table)
+InProgress
+
+[2027-01-02 17:42:12] $ aws cloudwatch describe-alarms --alarm-names obs-sec-jp-sync-ipset-errors(失敗のあと)
+obs-sec-jp-sync-ipset-errors	ALARM	2027-01-02T17:42:04.289000+09:00	Threshold Crossed: 1 datapoint [1.0 (02/01/27 08:37:00)] was greater than the threshold (0.0).
+
+[2027-01-02 17:42:13] $ aws lambda update-function-configuration --function-name obs-sec-jp-sync-ipset(DENY_TABLE を元に戻す)
+obs-sec-jp-waf-deny
+
+## R18: WAF のログ
+
+# [2027-01-02 15:33:55] Block にしたあとの WAF ログ(15:18:30 以降)の件数と 1 件の大きさ、伏せ字の件数
+
+[2027-01-02 15:33:55] $ Logs Insights: stats count, avg/max(strlen(@message)) by action, terminatingRuleId
+"Complete"
+{"action":"BLOCK","terminatingRuleId":"RateBasedByIp","n":"116151","avg_bytes":"1467.0713","max_bytes":"2304"}
+{"action":"ALLOW","terminatingRuleId":"Default_Action","n":"3502","avg_bytes":"2388.6779","max_bytes":"3221"}
+{"action":"BLOCK","terminatingRuleId":"AWSManagedRulesAnonymousIpList","n":"8","avg_bytes":"2632.75","max_bytes":"2956"}
+{"action":"BLOCK","terminatingRuleId":"AWSManagedRulesBotControlRuleSet","n":"2","avg_bytes":"3319","max_bytes":"3348"}
+{"action":"BLOCK","terminatingRuleId":"AWSManagedRulesAmazonIpReputationList","n":"1","avg_bytes":"2071","max_bytes":"2071"}
+
+[2027-01-02 15:33:55] $ Logs Insights: authorization・uri・args の伏せ字のない行(0 件が合格)
+"Complete"
+
+[2027-01-02 17:43:21] $ Logs Insights: ALLOW の件数(5 分ごと。UTC)。BLOCK だけを残す設定にしたのは 15:18:14(06:18:14 UTC)
+"Complete"
+{"t":"2027-01-02 06:05:00.000","n":"5","first":"2027-01-02 06:09:05.844","last":"2027-01-02 06:09:52.172"}
+{"t":"2027-01-02 06:10:00.000","n":"238","first":"2027-01-02 06:10:10.810","last":"2027-01-02 06:14:52.947"}
+{"t":"2027-01-02 06:15:00.000","n":"523","first":"2027-01-02 06:15:31.452","last":"2027-01-02 06:19:59.997"}
+{"t":"2027-01-02 06:20:00.000","n":"3010","first":"2027-01-02 06:20:00.010","last":"2027-01-02 06:21:18.087"}
+{"t":"2027-01-02 06:25:00.000","n":"1","first":"2027-01-02 06:26:57.134","last":"2027-01-02 06:26:57.134"}
+
+[2027-01-02 17:43:25] $ CloudTrail の PutLoggingConfiguration(時刻は UTC、フィルタの中身)
+2027-01-02T06:18:14Z	PutLoggingConfiguration	{"filters":[{"behavior":"KEEP","requirement":"MEETS_ANY","conditions":[{"actionCondition":{"action":"BLOCK"}}]}],"defaultBehavior":"DROP"}
+2027-01-02T06:05:35Z	PutLoggingConfiguration	{"filters":[{"behavior":"KEEP","requirement":"MEETS_ANY","conditions":[{"actionCondition":{"action":"BLOCK"}},{"actionCondition":{"action":"COUNT"}}]}],"defaultBehavior":"DROP"}
+
+[2027-01-02 17:43:25] $ Logs Insights: 15:27 以降の件数(許可された約 3.6 万件を含む 1 時間の試験を含む)
+"Complete"
+{"action":"BLOCK","terminatingRuleId":"DenyIpSet","n":"820"}
+{"action":"BLOCK","terminatingRuleId":"AWSManagedRulesAnonymousIpList","n":"53"}
+{"action":"BLOCK","terminatingRuleId":"AWSManagedRulesBotControlRuleSet","n":"17"}
+{"action":"BLOCK","terminatingRuleId":"RateBasedByIp","n":"35395"}
+
+[2027-01-02 17:43:29] $ Logs Insights: 伏せ字の確認(全件と、authorization・uri・args が REDACTED でない件数、JWT の件数)
+"Complete"
+{"n":"120832","jwt":"0","uri_raw":"0","args_raw":"0"}
+"Complete"
+
+[2027-01-02 17:43:36] $ ロググループの保持日数と、取り込んだバイト数(15:05 から)
+/aws/lambda/obs-sec-jp-api	7
+/aws/lambda/obs-sec-jp-record-blocked	7
+/aws/lambda/obs-sec-jp-static	7
+/aws/lambda/obs-sec-jp-sync-ipset	7
+aws-waf-logs-obs-sec-jp	7
+2027-01-02T15:05:00+09:00	184093492.0
+負荷のない時間帯 16:45〜17:30
+2027-01-02T16:45:00+09:00	87887.0
+
+## 共通: 適用と削除
+
+[2027-01-02 17:46:10] $ 最初の terraform apply の結果(15:05:22 開始、15:08:51 終了)
+Apply complete! Resources: 105 added, 0 changed, 0 destroyed.
+
+[2027-01-02 17:46:10] $ マージ後の main との差(plan。17:31)
+  # aws_api_gateway_gateway_response.waf_blocked has changed
+  # aws_api_gateway_deployment.this must be replaced
+  # aws_api_gateway_stage.this will be updated in-place
+  # aws_budgets_budget.this["daily"] will be updated in-place
+  # aws_budgets_budget.this["monthly"] will be updated in-place
+  # aws_cloudwatch_log_subscription_filter.waf_blocked will be updated in-place
+  # aws_wafv2_ip_set.allow["IPV4"] will be updated in-place
+Plan: 1 to add, 5 to change, 1 to destroy.
+
+[2027-01-02 17:46:10] $ 差の適用(17:33:31 開始、17:33:38 終了)
+Apply complete! Resources: 1 added, 5 changed, 1 destroyed.
+
+[2027-01-02 17:46:11] $ 適用後の plan(差がないこと。sync-ipset の環境変数も元どおり)
+No changes. Your infrastructure matches the configuration.
+
+[2027-01-02 17:46:22] $ Lambda のパッケージが main のビルドと同じか(CodeSha256)
+api 一致
+static 一致
+record-blocked 一致
+sync-ipset 一致
+

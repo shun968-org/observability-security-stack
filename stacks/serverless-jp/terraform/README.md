@@ -1,7 +1,7 @@
 # terraform: 国内限定のサーバーレス構成を Terraform で作る
 
 [design.md](../docs/design.md) の構成を、1 つのルートモジュールで作る。個人のアカウントに短期間だけ作り、検証が終わったら消す前提である。
-**まだ AWS にはデプロイしていない。** 確かめたのは `terraform validate`、`tflint`、`terraform test`(AWS に接続しないモック)までである。
+2027-01-02 に sandbox のアカウントでデプロイ、検証、削除を 1 回行った。結果は [verification.md](../docs/verification.md) にある。
 
 ## 作るもの
 

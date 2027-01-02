@@ -8,7 +8,7 @@ S3 は非公開にして API Gateway(REST API、東京、リージョナル)と 
 
 ![リージョナル AWS WAF と API Gateway の REST API 経由で非公開 S3 の SPA と Lambda の API を配信し、Aurora DSQL を OpenTelemetry で計測し、X-Ray、AMP、Managed Grafana と GuardDuty で監視する国内完結のサーバーレス構成](docs/images/observability-security-stack-serverless-jp.png)
 
-実装は終わったが、AWS へのデプロイと検証はまだである(検証項目はすべて未検証)。
+2027-01-02 に AWS へデプロイして検証し、同じ日に削除した。結果と、残っている確認は [docs/verification.md](docs/verification.md) にある。
 
 ## 読む順
 

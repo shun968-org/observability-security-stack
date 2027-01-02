@@ -248,8 +248,8 @@ resource "aws_cloudwatch_metric_alarm" "sync_ipset_stopped" {
     FunctionName = local.function_names["sync-ipset"]
   }
 
-  # 5 分 × 3 回で見る。15 分 × 1 回にすると、データがない間も CloudWatch が評価範囲の古いデータを
-  # 使って OK と判定し、30 分たっても鳴らなかった(検証 R17)。
+  # 5 分 × 3 回で見る。欠損データを breaching として扱っても、CloudWatch の評価範囲に
+  # 古いデータが残っている場合はその値で評価されることがあるため、15 分 × 1 回にはしない。
   # https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html
   statistic           = "Sum"
   period              = 300

@@ -17,7 +17,7 @@ ALB の OIDC 認証(Google ログイン)の配下に置き、API は同じホス
 
 ```
 examples/web/
-├── Dockerfile        マルチステージのビルド(node:22-alpine)と配信(nginx:1.27-alpine)
+├── Dockerfile        マルチステージのビルド(node:26-alpine)と配信(nginx:1.31-alpine)
 ├── nginx.conf        8080 番で待ち受け、SPA のフォールバックと /healthz、/api/ と /otlp/ のプロキシ、/logout
 ├── auth-pages/       認証なしで返す画面(ログアウトの確認、ログアウト後)
 ├── index.html

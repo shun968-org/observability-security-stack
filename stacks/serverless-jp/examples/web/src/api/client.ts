@@ -103,7 +103,9 @@ async function readError(response: Response): Promise<ApiError> {
   let code: string | null = null;
   try {
     const body = (await response.json()) as { message?: unknown; code?: unknown };
-    if (typeof body.message === 'string' && body.message) {
+    // この API の message は日本語で、API Gateway が直接返すもの(429 の "Too Many Requests" など)は英語である。
+    // 英語だけの文言は利用者に見せず、ステータスごとの既定のメッセージにする。
+    if (typeof body.message === 'string' && /[^\x20-\x7e]/.test(body.message)) {
       message = body.message;
     }
     if (typeof body.code === 'string') {

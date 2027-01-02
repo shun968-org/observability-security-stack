@@ -62,6 +62,20 @@ describe('api クライアント', () => {
     });
   });
 
+  it.each([
+    [429, 'Too Many Requests', 'アクセスが集中しています。少し待ってから再試行してください'],
+    [502, 'Internal server error', 'サーバーでエラーが発生しました'],
+  ])('API Gateway が直接返した %i の英語の文言は、画面に出さない', async (status, body, want) => {
+    // Arrange
+    server.use(http.get('/api/orders', () => HttpResponse.json({ message: body }, { status })));
+
+    // Act
+    const promise = request('/orders');
+
+    // Assert
+    await expect(promise).rejects.toMatchObject({ status, message: want });
+  });
+
   it('ID トークンを Authorization ヘッダに付ける', async () => {
     // Arrange
     let authorization: string | null = null;

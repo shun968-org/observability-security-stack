@@ -30,6 +30,7 @@ serverless-jp 構成は、CloudFront を外して東京リージョンのエン�
 | 費用の目標 | 固定費を受け入れる | 使わないときは 0 に近づける | 使わないときは 0 に近づける(WAF の固定費 約 $7.30/月はかかる) |
 
 - 対象は、Lambda で動く Go の API と、S3 に置いて Lambda 経由で配信する静的の SPA である。
+- Terraform は [terraform/](../terraform/README.md)、アプリは [examples/](../examples/) にある。実装は終わったが、AWS へのデプロイと検証はまだである。
 - リージョンは東京(`ap-northeast-1`)とする。
 - 検証は個人のアカウントで行い、終わったら `terraform destroy` で消す。
 
@@ -58,6 +59,7 @@ ecs 構成の 4 つのうち、次の 3 つは serverless-jp 構成でも守る�
 | --- | --- | --- |
 | フロントエンドの配信 | Amazon API Gateway(REST API、東京)+ Lambda(静的配信)。S3 は非公開 | 公開バケットをやめ、費用と攻撃面を入口に集約する。フロントエンドと API が同一オリジンになる。[ADR-0006](adr/0006-serve-spa-through-api-gateway-and-lambda.md)、[ADR-0009](adr/0009-use-rest-api-and-regional-waf.md) |
 | API の入口 | Amazon API Gateway(REST API、東京、リージョナル)+ Cognito ユーザープールオーサライザー | 独自ドメインと ACM 東京が使える。静的配信・認証・スロットリングを入口に集約でき、リージョナル AWS WAF を関連付けられる。[ADR-0009](adr/0009-use-rest-api-and-regional-waf.md) |
+| ログイン画面 | SPA に自作し、東京の Cognito を SRP で直接呼ぶ | Cognito のホストされた画面は、独自ドメインが CloudFront を通る。[ADR-0012](adr/0012-build-login-page-in-spa.md) |
 | WAF | 付ける(リージョナル AWS WAF)。レートベース(1 IP あたり 5 分で 200 回)、マネージドルール(CommonRuleSet、Amazon IP reputation、Anonymous IP、Bot Control common)、Allow/Deny の IP セット、動的 IP 拒否リスト、Block のみのログ | HTTP API には付けられず、`429` の課金有無も不明で費用上限を固めないため、REST API に替えて WAF を付ける。IP 拒否とボット対策を要件にできる。[ADR-0009](adr/0009-use-rest-api-and-regional-waf.md)、[ADR-0010](adr/0010-dynamic-ip-deny-list.md) |
 | 費用の上限 | WAF のルールと IP 拒否、ルート単位スロットリング(静的 5 rps・burst 20 / API 5 rps・burst 10)、Lambda の予約同時実行(各 5)、Cognito のサインアップ制限、CloudWatch アラーム 10 本、AWS Budgets(月 $50・日 $5) | 悪用時の費用を抑える。WAF のレートベースで 1 IP からの集中を入口で止め、動的 IP 拒否で継続的な超過を 24 時間止める。データ転送量には完全な上限がないことを明記する。[ADR-0008](adr/0008-abuse-and-cost-guardrails.md)、[ADR-0009](adr/0009-use-rest-api-and-regional-waf.md)、[ADR-0010](adr/0010-dynamic-ip-deny-list.md) |
 | API | AWS Lambda | VPC が要らない。使った分だけ。[ADR-0001](adr/0001-use-lambda-and-dsql.md) |
@@ -83,11 +85,13 @@ VPC を置かない。CloudFront も置かない。
 入口のルートは 2 つに分ける。
 
 - 静的配信(`GET /` と `GET /{proxy+}`、オーサライザーなし): Lambda が非公開の S3(東京)からオブジェクトを `GetObject` で取得して返す。
+  画面は URL のハッシュで切り替え、存在しないパスは 404 にする(ADR-0013)。
 - API(`ANY /api/{proxy+}`、Cognito ユーザープールオーサライザーあり): Lambda(Go)がリクエストを処理し、DSQL の東京のパブリックエンドポイントへ TLS と IAM のトークンで接続する。
 
 S3 は Block Public Access を 4 つとも有効にし、バケットポリシーでも公開しない(ADR-0006)。
 TLS の終端は API Gateway で東京リージョンに行われ、経路と処理の場所は国内で完結する。
 VPC エンドポイントも NAT Gateway もセキュリティグループも、us-east-1 の証明書も要らない。
+利用者は SPA のログイン画面から東京の Cognito に SRP でサインインし、ID トークンを付けて API を呼ぶ(ADR-0012)。
 
 フロントエンドと API は同じ API Gateway のオリジンなので、CORS は要らない(ADR-0006)。
 WAF のレートベースルールと IP 拒否リスト、ルート単位のスロットリング、Lambda の予約同時実行、Cognito のサインアップ制限、CloudWatch アラーム 10 本、AWS Budgets で費用の上限を作る(ADR-0008、ADR-0009、ADR-0010)。
@@ -98,7 +102,7 @@ WAF のレートベースルールと IP 拒否リスト、ルート単位のス
 | --- | --- |
 | [domestic-only.md](domestic-only.md) | 国内限定の根拠(公式ドキュメントの原文表)と、集める・保存する・見るの対応表 |
 | [selection.md](selection.md) | 領域ごとの選定(実行基盤、フロントエンド、入口、データベース、計測と収集、保存先と画面、ログ、脅威検知) |
-| [abuse-and-cost.md](abuse-and-cost.md) | 悪用・大量アクセスへの備えと費用の上限(ルールと設定値、アラームと Budgets、4 ケースの見積もり、WAF を付けた場合の比較、動的 IP 拒否リスト、案 A を採らない理由、ルートごとの攻撃面と対策) |
+| [abuse-and-cost.md](abuse-and-cost.md) | 悪用・大量アクセスへの備えと費用の上限(ルールと設定値、アラームと Budgets、4 ケースの見積もり、短期間の検証の費用、WAF を付けた場合の比較、動的 IP 拒否リスト、案 A を採らない理由、ルートごとの攻撃面と対策) |
 | [comparison.md](comparison.md) | ecs 構成・serverless 構成との比較と、費用の目安 |
 | [verification.md](verification.md) | 検証項目(R1〜R18)、構築の順番、未確認の点 |
 | [adr/](adr/) | 設計判断の記録(ADR) |
@@ -115,7 +119,7 @@ WAF のレートベースルールと IP 拒否リスト、ルート単位のス
 | R3 | Lambda から DSQL に接続できる |
 | R4 | レイヤーから 3 つの保存先へ送れる |
 | R5 | 脅威の検知が届く |
-| R6 | 使わない月の費用が 0 に近い |
+| R6 | 使わない月の費用が 0 に近い(短期間の実績からの見積もり) |
 | R7 | DB の中身がログに残らない |
 | R8 | WAF を API Gateway の REST API に関連付けられる |
 | R9 | 未認証のリクエストが拒否される |
@@ -140,9 +144,9 @@ WAF のレートベースルールと IP 拒否リスト、ルート単位のス
 | 5 | ステージ既定とルート単位のスロットリング(静的 5 rps・burst 20、API 5 rps・burst 10)、Lambda の予約同時実行(各 5)、CloudWatch アラーム 10 本、AWS Budgets(月 $50・日 $5)を設定する | R12、R15 |
 | 6 | 動的 IP 拒否リスト(DynamoDB の TTL、`record-blocked` と `sync-ipset` の Lambda、EventBridge の 5 分ごとのルール、CloudWatch Logs のサブスクリプションフィルタ)を作る | R17 |
 | 7 | OpenTelemetry で計測し、ADOT の Lambda レイヤーから X-Ray へ送る | R4 |
-| 8 | AMP と AMG を作り、メトリクスと画面を足す | R4、R6 |
+| 8 | AMP と AMG を作り、メトリクスと画面を足す | R4 |
 | 9 | GuardDuty の Lambda Protection を有効にし、検知結果を Slack に通知する | R5 |
-| 10 | 何も呼ばない月の費用を測る | R6 |
+| 10 | 負荷をかけない 24 時間を置き、短期間の実績から使わない月の費用を見積もる | R6 |
 
 ## 未確認の点
 

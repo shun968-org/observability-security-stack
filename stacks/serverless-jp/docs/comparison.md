@@ -41,3 +41,4 @@
 固定費の大半は AMG、DSQL のストレージ、WAF である。悪用・大量アクセス時の 4 ケース(正常時・単一 IP・分散 IP・未使用時)と WAF を付けた場合の比較は、[abuse-and-cost.md](abuse-and-cost.md) の「費用の上限」にある。
 serverless 構成との差は、CloudFront(Free プランで $0)が API Gateway(REST API、$4.25)・S3 の GET(約 $0.32)・WAF($7.90)に替わることである。静的配信を Lambda に通す分のリクエストと実行時間は、検証の規模では無料枠に収まる。
 AMG を外して CloudWatch ダッシュボード(3 つまで無料)だけにすると、合計は月 $24〜28 程度に下がる。
+環境を数日だけ作る場合の見込みは、[abuse-and-cost.md](abuse-and-cost.md) の「短期間の検証にかかる費用の見込み」にある。

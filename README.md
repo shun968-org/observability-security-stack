@@ -21,7 +21,7 @@
 | --- | --- |
 | `stacks/ecs/` | ecs 構成(ECS Fargate、RDS、VPC エンドポイント)。Terraform、Go API、React SPA、ドキュメント、ADR |
 | `stacks/serverless/` | serverless 構成(国内限定を外す。S3、CloudFront、Lambda、Aurora DSQL)。Terraform、Go API、React SPA、ドキュメント、ADR |
-| `stacks/serverless-jp/` | serverless-jp 構成(国内限定を守る。REST API、リージョナル WAF、Lambda、Aurora DSQL)。設計書、ADR、構成図 |
+| `stacks/serverless-jp/` | serverless-jp 構成(国内限定を守る。REST API、リージョナル WAF、Lambda、Aurora DSQL)。Terraform、Go API、React SPA、ドキュメント、ADR |
 | `.github/` | CI(構成ごとの検査)、Dependabot、SonarQube Cloud、Dependency Review |
 | `.claude/skills/managing-adrs/` | ADR の書き方(3 つの構成で共通) |
 | `scripts/` | (なし。検査スクリプトは各構成の `scripts/` にある) |
@@ -44,5 +44,5 @@
 ルートで `lefthook install` を 1 回実行すると、コミット前に次の検査が走る(違反があればコミットが止まる)。同じ検査は CI(`.github/workflows/checks.yml`)でも構成ごとに走らせる。
 
 - `stacks/*/scripts/check-adr-format.sh`: ADR の書式(`stacks/*/docs/adr/*.md`)
-- `stacks/ecs/scripts/check-go-layering.sh`、`stacks/serverless/scripts/check-go-layering.sh`: Go のパッケージの依存の向き
-- `stacks/ecs/scripts/check-web-layering.sh`、`stacks/serverless/scripts/check-web-layering.sh`: Web の feature の分け方
+- `stacks/ecs/scripts/check-go-layering.sh`、`stacks/serverless/scripts/check-go-layering.sh`、`stacks/serverless-jp/scripts/check-go-layering.sh`: Go のパッケージの依存の向き
+- `stacks/ecs/scripts/check-web-layering.sh`、`stacks/serverless/scripts/check-web-layering.sh`、`stacks/serverless-jp/scripts/check-web-layering.sh`: Web の feature の分け方

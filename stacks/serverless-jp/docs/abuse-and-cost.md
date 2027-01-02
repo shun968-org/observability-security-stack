@@ -26,7 +26,7 @@
 | --- | --- | --- | --- | --- |
 | 静的配信 `GET /`・`GET /{proxy+}` | なし(未認証) | WAF → API Gateway → 静的配信 Lambda → S3 の `GetObject` → インターネットへの転送 | WAF のリクエスト料、API Gateway のリクエスト料、Lambda、S3 GET、データ転送 | WAF のレートベース(1 IP あたり 5 分で 200 回)、マネージドルール、Bot Control common、Deny IP セット、ルート単位スロットリング(rate 5 rps・burst 20)、予約同時実行 5、配信ファイルのサイズ制限(平均 100 KB 以下、1 ファイル 1 MB 目安。同期の上限は 6 MB)、gzip 圧縮、Count アラーム、Budgets |
 | API `ANY /api/{proxy+}` | Cognito ユーザープールオーサライザー | WAF → API Gateway のオーサライザー(`COGNITO_USER_POOLS`)で無効なトークンは `401`/`403`。有効なトークンだけが Lambda → Aurora DSQL に届く | WAF のリクエスト料、無効なトークン: API Gateway のリクエスト料だけ。有効: Lambda、DSQL の DPU、データ転送 | WAF のレートベース、マネージドルール、Bot Control common、Deny IP セット、ルート単位スロットリング(rate 5 rps・burst 10)、予約同時実行 5(DSQL の接続は 5〜15 本)、オーサライザー、Throttles・ConcurrentExecutions・TotalDPU のアラーム |
-| Cognito(サインアップ・サインイン) | なし(公開の API) | Cognito のユーザープール API とホストされた UI | MAU($0.015/MAU、10,000 MAU まで無料)、確認メールの送信 | セルフサインアップを無効化(管理者作成のみ)。要件があればユーザープールに WAF のレートベースルールと Pre Sign-up トリガー |
+| Cognito(サインアップ・サインイン) | なし(公開の API) | Cognito のユーザープール API(ホストされた UI は作らない。ADR-0012) | MAU($0.015/MAU、10,000 MAU まで無料)、確認メールの送信 | セルフサインアップを無効化(管理者作成のみ)。要件があればユーザープールに WAF のレートベースルールと Pre Sign-up トリガー |
 
 - **静的配信は未認証なので、誰でも叩ける。** 回数は WAF のレートベースとスロットリングで抑えられるが、バイト数は「レスポンスサイズ × 回数」で決まり、完全な上限はない。レスポンスを小さく保つこと(gzip 圧縮、画像・フォントの削減、平均 100 KB 以下)が最も効く。REST API にはキャッシュがないので(使うなら時間課金のキャッシュを別に払う)、キャッシュで費用を下げることはできない。
 - **API は無効な JWT だと Lambda に届かない。** 無効なトークンの連打でかかるのは WAF のリクエスト料($0.60/100 万)と API Gateway のリクエスト料($4.25/100 万)だけで、5 rps に抑えれば最大 12.96M リクエスト/月 = WAF $7.78 + API Gateway $55.08/月である。有効なトークンにはアカウントが要る。セルフサインアップを閉じているので、攻撃者はアカウントを作れない。
@@ -54,7 +54,7 @@
 | AWS WAF のマネージドルール `AWSManagedRulesAmazonIpReputationList` | Block(優先度 4) | Amazon の脅威情報で悪意図の疑いがある IP(ボット、スキャン、DDoS) |
 | AWS WAF のマネージドルール `AWSManagedRulesAnonymousIpList` | Block(優先度 5) | Tor、プロキシ、VPN、ホスティング事業者の IP。VPN を使う正当な利用者がいる場合は `HostingProviderIPList` などを Count に上書きする |
 | AWS WAF の Bot Control(`AWSManagedRulesBotControlRuleSet`、common レベル) | Block(優先度 6)。検証済みのボット(検索エンジンなど)は通す | 自己申告するボット、スクレイピングフレームワーク、自動ブラウザ |
-| AWS WAF のログ | CloudWatch Logs の `aws-waf-logs-` で始まるロググループ(東京)に、Block になったリクエストだけを出力(それ以外は破棄)。`Authorization` ヘッダーと Cookie は伏せる。保持は 7 日 | ログの取り込みと保存の費用を抑え、トークンと Cookie をログに残さない |
+| AWS WAF のログ | CloudWatch Logs の `aws-waf-logs-` で始まるロググループ(東京)に、Block になったリクエストだけを出力(それ以外は破棄)。`Authorization` ヘッダー、Cookie、URI のパス、クエリは伏せる(ユーザ管理の API はパスに email が入る)。保持は 7 日 | ログの取り込みと保存の費用を抑え、トークンと Cookie をログに残さない |
 | API Gateway のステージ既定スロットリング | rate 5 rps、burst 10 | ルート個別の設定を忘れたときの既定値。アカウント既定の 10,000 rps に依存しない |
 | ルート単位スロットリング(静的配信 `GET /`・`GET /{proxy+}`) | rate 5 rps、burst 20 | 1 秒あたりの回数。SPA の初回読み込みは複数ファイルを同時に取るので、burst は 20 に上げた。超えると `429` を返す |
 | ルート単位スロットリング(API `ANY /api/{proxy+}`) | rate 5 rps、burst 10 | 同上。無効な JWT は Lambda に届く前に `401`/`403` になる |
@@ -87,11 +87,12 @@
 | API Lambda の Throttles | `Throttles`(Sum・5 分) | > 0 | 同上 |
 | API Lambda の同時実行 | `ConcurrentExecutions`(Maximum・1 分) | >= 5 | 予約同時実行の上限(DSQL の接続の保護) |
 | DSQL の DPU | `TotalDPU`(Sum・1 時間、`AWS/AuroraDSQL`) | > 1,000 | 通常(月 20 万 DPU ≈ 278/時間)の約 3.6 倍 |
-| Cognito のスロットリング | `ThrottleCount`(Sum・5 分、`UserCreation`・`UserAuthentication` のカテゴリ) | > 0 | サインアップ・サインインの急増(ディメンションは構築時に確認) |
-| WAF のブロック数 | `BlockedRequests`(Sum・5 分、`AWS/WAFV2`、WebACL と `Rule = "ALL"`) | > 100 | レートベース・マネージドルール・Deny IP セットによるブロックの急増 |
+| Cognito のスロットリング | `SignInThrottles` と `SignUpThrottles` の合計(Sum・5 分、`AWS/Cognito`、`UserPool` と `UserPoolClient`) | > 0 | サインイン・サインアップの急増 |
+| WAF のブロック数 | `BlockedRequests`(Sum・5 分、`AWS/WAFV2`、`WebACL`・`Region`・`Rule = "ALL"`) | > 100 | レートベース・マネージドルール・Deny IP セットによるブロックの急増 |
 | 概算料金 | `EstimatedCharges`(Maximum・6 時間、`AWS/Billing`、us-east-1) | > $20 | 月額の早期警告(請求メトリクスで直接見る) |
 
-- `AWS/Billing` のメトリクスは us-east-1 にしかない。このアラームだけは us-east-1 に置く(利用者の通信やテレメトリは通らない)。
+- `AWS/Billing` のメトリクスは us-east-1 にしかない。このアラームだけは us-east-1 に置く(利用者の通信やテレメトリは通らない)。通知先の SNS トピックも us-east-1 に置く。事前に請求アラートの有効化が要る。
+- 概算料金のアラームと Budgets は**アカウント全体**の費用を見る。同じ月にほかの構成を動かした費用でも鳴るので、しきい値を Terraform の変数で調整する。
 - **AWS Budgets**: 月額 $50(50% = $25、80% = $40、100% = $50 の実績と 100% の予測)と、日額 $5(100%)。通知先は既存の SNS トピック(Slack)とメール。予算は最大 3 回/日、前回から 8〜12 時間遅れて更新される("AWS Budgets information is updated up to three times a day. Updates typically occur 8–12 hours after the previous update.")ので、短時間の攻撃は Budgets より CloudWatch アラームで先に気づく。
 - Budgets のアクションで選べるのは、IAM ポリシー・SCP の適用と EC2/RDS インスタンスの停止である。API Gateway や Lambda を直接止めるアクションはない。止めたいときは、アラームから人が判断して、ルートの rate を 0 にするか、Lambda の予約同時実行を 0 にする。
 - AWS Budgets の最初の 2 つ(アクション付き)は無料で、3 つ目からは 1 日 $0.10 である("Your first two action-enabled budgets are free ... Additional action-enabled budgets cost $0.10 daily.")。Budgets は通知とアクションの仕組みで、課金をその場で止める上限ではない。
@@ -216,6 +217,28 @@
 | 分散 IP(25.92M) | $21.00 + $15.55 + $15.92 = $52.47 | 約 $486 |
 | 未使用時 | $21.00 | 約 $39 |
 
+### 短期間の検証にかかる費用の見込み
+
+環境を 3 日(72 時間)だけ作り、検証を終えたら消す場合の見込みである。**見積もりであり、実測ではない。** 単価は上の表、1 か月は 744 時間(1 月)で按分する。
+
+| 項目 | 計算 | 2027-01-31 まで | 2027-02-01 以降 |
+| --- | --- | --- | --- |
+| AWS WAF の固定費 | $21.00 × 72/744、$0.01 × 72 | $2.03 | $0.72 |
+| AWS WAF のリクエスト料 | 負荷試験 約 20 万件 × $0.60/100 万 | $0.12 | $0.12 |
+| API Gateway | WAF を通過した約 5 万件 × $4.25/100 万 | $0.21 | $0.21 |
+| データ転送 | 約 2.5 万件 × 100 KB = 2.5 GB × $0.114 | $0.29 | $0.29 |
+| CloudWatch アラーム | 11 メトリクス × $0.10 × 72/744(Cognito のアラームは 2 つのメトリクスを見る) | $0.11 | $0.11 |
+| CloudWatch Logs、S3、DynamoDB | 少量 | $0.10 未満 | $0.10 未満 |
+| Lambda、Aurora DSQL、Cognito、X-Ray、AMP、Budgets | 無料枠の範囲 | $0 | $0 |
+| GuardDuty | 初めて使うアカウントは 30 日の無料試用。試用が終わっていれば少額 | $0〜1 | $0〜1 |
+| 小計 | | **約 $3〜4** | **約 $2〜3** |
+| AMG(`enable_grafana = true`) | Editor 1 人。日割りにならない前提。無料試用の対象なら $0 | +$0〜9 | +$0〜9 |
+| 合計 | | **約 $3〜13** | **約 $2〜12** |
+
+- 7 日残すと、WAF の固定費が $4.74(2027-02-01 以降は $1.68)になり、小計は 約 $6〜7(同 約 $3〜4)になる。
+- 負荷試験は、1 つの IP から毎秒 200 件を 10 分(12 万件)と、スロットリングの上限を超える毎秒 20 件を 1 時間(7.2 万件)で見込んだ。1 つの IP から 1 日続けると、WAF のリクエスト料だけで $10.37(2027-01-31 までは Bot Control の分を足して $17.65)かかるので、短くした(R12)。
+- 無料枠はアカウント全体で数える。同じ月にほかの構成で使い切っていれば、その分がかかる。Route 53 のホストゾーンとドメインは既存のものを使うので含めない。
+
 ### WAF を付けた場合の比較(採用: REST API + リージョナル WAF)
 
 当初は HTTP API + WAF なしを採用した(ADR-0007)。しかし HTTP API には WAF を付けられず、`429` の課金有無も公式に明記がなく、費用の上限を固められない。WAF の IP 拒否リストとボット対策を要件にできることを含めて、REST API + リージョナル WAF を採用した(ADR-0009)。WAF の料金は 2027-02-01 以降の新料金($0.01/時間/リソース ≈ $7.30/月 + $0.60/100 万リクエスト)で計算する。
@@ -240,10 +263,10 @@
 | --- | --- | --- |
 | WAF ログ(CloudWatch Logs) | ブロックされたリクエストの記録 | `aws-waf-logs-` で始まるロググループ。Block のみ出力、`Authorization` と Cookie は伏せる |
 | CloudWatch Logs のサブスクリプションフィルタ | ログを Lambda に渡す | フィルタで Block のレコードだけを `record-blocked` Lambda に渡す |
-| Lambda `record-blocked` | 送信元 IP ごとにブロック回数を数える | DynamoDB の項目(IP をキー)の `count` を増やし、`lastBlockedAt` を更新する。5 分で 3 回、または 1 時間で 10 回を超えたら `expiresAt` を now + 24 時間にする |
+| Lambda `record-blocked` | 送信元 IP ごとにブロック回数を数える | DynamoDB の項目(IP をキー)に直近のブロックの時刻を残す。5 分で 3 回、または 1 時間で 10 回に達したら `denied` を真、`expiresAt` を now + 24 時間にする。`DenyIpSet` 自身のブロックは数えず、拒否中は期限を延ばさない |
 | DynamoDB テーブル `waf-deny` | 拒否対象の IP と期限を保存 | オンデマンド。TTL 属性に `expiresAt` を指定する。TTL の削除は遅延するので、同期 Lambda は `expiresAt > now` の項目だけを使う |
 | EventBridge のスケジュールルール | 定期同期 | 5 分ごとに `sync-ipset` Lambda を起動する(スケジュールルールは無料) |
-| Lambda `sync-ipset` | WAF の Deny IP セットを更新 | `expiresAt > now` の IP を全部読み、`GetIPSet` の LockToken を使って `UpdateIPSet` で全置換する。期限切れの IP は自然に消える |
+| Lambda `sync-ipset` | WAF の Deny IP セットを更新 | `denied` が真で `expiresAt > now` の IP を全部読み、`GetIPSet` の LockToken を使って `UpdateIPSet` で全置換する。期限切れの IP は自然に消える |
 | WAF の Allow IP セット(`AllowIpSet`) | 許可リスト | WAF のルール優先度 0 で Allow。Allow は終了アクションなので、後続の Deny・レートベース・マネージドルールを評価しない。管理用の IP など最小限だけを入れる |
 | WAF の Deny IP セット(`DenyIpSet`) | 動的拒否リスト | WAF のルール優先度 1 で Block。Allow に一致しない IP だけが評価される |
 

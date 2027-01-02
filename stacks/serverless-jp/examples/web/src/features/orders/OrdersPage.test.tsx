@@ -216,16 +216,17 @@ describe('OrdersPage', () => {
     expect(await screen.findByText('注文はありません')).toBeInTheDocument();
   });
 
-  it('既定では ID の新しい順に並び、古い順に切り替えられる', async () => {
+  it('ID の値に関係なく、既定では新しい順に並び、古い順に切り替えられる', async () => {
     // Arrange
     const user = userEvent.setup();
     server.use(
       http.get('/api/orders', () =>
         HttpResponse.json({
           orders: [
-            { id: 'o-1', item: 'りんご' },
-            { id: 'o-2', item: 'みかん' },
-            { id: 'o-10', item: 'ぶどう' },
+            // API は古い順に返す。ID は UUID なので、大小は作成の順番と関係ない。
+            { id: 'b613', item: 'りんご' },
+            { id: 'f376', item: 'みかん' },
+            { id: '0ac0', item: 'ぶどう' },
           ],
         }),
       ),
@@ -239,8 +240,8 @@ describe('OrdersPage', () => {
     const ascending = bodyRows().map((row) => within(row).getAllByRole('cell')[0].textContent);
 
     // Assert
-    expect(initial).toEqual(['o-10', 'o-2', 'o-1']);
-    expect(ascending).toEqual(['o-1', 'o-2', 'o-10']);
+    expect(initial).toEqual(['0ac0', 'f376', 'b613']);
+    expect(ascending).toEqual(['b613', 'f376', '0ac0']);
   });
 
   it('テーブルに caption と列見出しの scope がある', async () => {

@@ -584,8 +584,8 @@ function RegisterForm({ onRegistered, onStatus }: RegisterFormProps) {
     <section className="register-section" aria-labelledby={headingId}>
       <h3 id={headingId}>ユーザーを登録</h3>
       <p className="register-hint">
-        ここではロールだけを登録します。本人がログインするには、同じメールアドレスのログイン用の
-        アカウントを、別に Cognito に作ってください。招待メールは送信しません。
+        {'ここではロールだけを登録します。本人がログインするには、同じメールアドレスのアカウントを、'}
+        {'別に Cognito に作ってください。招待メールは送信しません。'}
       </p>
       <form className="register-form" onSubmit={handleSubmit} noValidate>
         <div className="form-field">

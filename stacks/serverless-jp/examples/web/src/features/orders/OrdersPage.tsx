@@ -74,7 +74,7 @@ export function OrdersPage({ role }: OrdersPageProps) {
     setSubmitting(true);
     try {
       const created = await createOrder(trimmed);
-      setOrders((prev) => [created, ...(prev ?? [])]);
+      setOrders((prev) => [...(prev ?? []), created]);
       setItem('');
       setStatusMessage(`注文 ${created.id} を作成しました`);
     } catch (e: unknown) {
@@ -85,12 +85,11 @@ export function OrdersPage({ role }: OrdersPageProps) {
   }
 
   const keyword = filter.trim().toLowerCase();
-  const visibleOrders = (orders ?? [])
-    .filter((order) => order.item.toLowerCase().includes(keyword))
-    .sort((a, b) => {
-      const compared = a.id.localeCompare(b.id, undefined, { numeric: true });
-      return sortOrder === 'asc' ? compared : -compared;
-    });
+  const visibleOrders = (orders ?? []).filter((order) =>
+    order.item.toLowerCase().includes(keyword),
+  );
+  // API は古い順に返す。ID は UUID で作成の順番を表さないので、ID では並べ替えない。
+  if (sortOrder === 'desc') visibleOrders.reverse();
   const countLabel =
     orders === null
       ? ''

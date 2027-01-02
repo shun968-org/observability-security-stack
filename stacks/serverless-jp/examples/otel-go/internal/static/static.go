@@ -24,10 +24,15 @@ const (
 	maxBytes = 4 << 20
 	// minGzipBytes より小さいファイルは、圧縮しても減らないのでそのまま返す。
 	minGzipBytes = 1024
+	// maxKeyBytes は S3 のキーの長さの上限。超えるキーを送ると、S3 は 400 を返す。
+	maxKeyBytes = 1024
 )
 
 // ErrNotFound は、ファイルがないことを表す。
 var ErrNotFound = errors.New("ファイルがない")
+
+// errKeyTooLong は、パスが S3 のキーの上限より長いことを表す。
+var errKeyTooLong = errors.New("キーが長すぎる")
 
 // Object は保存先から読んだファイル。
 type Object struct {
@@ -139,6 +144,9 @@ func objectKey(rawPath string) (string, error) {
 	key := strings.TrimPrefix(path.Clean("/"+p), "/")
 	if key == "" {
 		return indexKey, nil
+	}
+	if len(key) > maxKeyBytes {
+		return "", errKeyTooLong
 	}
 	return key, nil
 }

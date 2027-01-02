@@ -138,6 +138,7 @@ func TestHandleErrors(t *testing.T) {
 	}{
 		{"ないファイルは index.html にせず 404", memStore{}, "/orders", http.StatusNotFound},
 		{"壊れたパス", memStore{}, "/%zz", http.StatusNotFound},
+		{"S3 のキーの上限を超えるパスは、S3 に送らず 404", memStore{err: errors.New("KeyTooLong")}, "/" + strings.Repeat("a", 1025), http.StatusNotFound},
 		{"保存先の失敗", memStore{err: errors.New("boom")}, "/", http.StatusInternalServerError},
 		{"大きすぎるファイル", big, "/", http.StatusInternalServerError},
 	}

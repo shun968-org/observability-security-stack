@@ -152,14 +152,19 @@ body {
   font-size: 0.75rem;
 }
 
-.logout-link {
+button.logout-button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--color-accent);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-.logout-link:hover {
+button.logout-button:hover:not(:disabled) {
+  background: none;
   color: var(--color-accent-hover);
 }
 

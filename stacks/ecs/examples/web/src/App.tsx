@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ErrorNotice } from './components/ErrorNotice';
 import { Header } from './components/Header';
+import { LogoutButton } from './components/LogoutButton';
 import { useMe } from './features/auth/useMe';
 import { OrdersPage } from './features/orders/OrdersPage';
 import { UsersPage } from './features/users/UsersPage';
@@ -109,7 +110,7 @@ export function App() {
             >
               再試行
             </button>
-            <a href="/logout">ログアウト</a>
+            <LogoutButton />
           </div>
         </main>
       </>

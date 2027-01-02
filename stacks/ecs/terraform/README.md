@@ -416,7 +416,9 @@ terraform destroy
   aws ecr delete-repository --force --repository-name ecr-public/aws-observability/aws-otel-collector
   ```
 
-- WAF のロググループなど、CloudWatch Logs のロググループも一緒に消える。
+- Terraform が作ったロググループ(ECS、WAF)は一緒に消える。AWS が自動で作る次の 2 つは残るので、手で消す。RDS のほうは保持期限がない。
+  - `/aws/ecs/containerinsights/obs-sec-stack/performance`
+  - `/aws/rds/instance/<RDS の識別子>/postgresql`
 - state の S3 バケットはこのモジュールの外にあるので残る。不要なら、state のオブジェクト(`terraform/terraform.tfstate` と `.tflock`)を消してから、バケットを削除する。
 
 ## コスト

@@ -54,4 +54,5 @@ ALB は認証後のリクエストに `x-amzn-oidc-data`(email などのクレ�
 - 2027-01-01 追記:パッケージ分割により、アプリの検証の実装は `examples/otel-go/oidc_verify.go` から `examples/otel-go/internal/auth/verify.go` に移った(機能は同じ)。
 - 2027-01-01 追記:選択肢の「鍵はローテーションする」は、AWS のドキュメントに記述が見つからない。鍵が替わると同梱した鍵では検証できなくなるため、同梱しない判断は変わらない。
 - 2027-01-02 追記:`t4g.nano` の単価を見直した。東京の Linux オンデマンドは $0.0054/時間(Price List API)で、月約 $3.9 である。追加費用は IPv4 と EBS を合わせて月約 $8.4 になる。
+- 2027-01-02 追記:AWS 上で、本物のヘッダは 200、偽装や `signer` の不一致は 401 になることと、プロキシを止めたときの動き(鍵を覚えたタスクは 200、新しいタスクは 401)が上のとおりであることを確かめた。
 - 参考:[Authenticate users using an Application Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html)

@@ -488,7 +488,7 @@
           "queryMode": "Logs",
           "region": "ap-northeast-1",
           "id": "",
-          "expression": "fields @timestamp, @message\n| filter @logStream like /^api/\n| parse @message /trace_id=(?<tid>[0-9a-f]{32})/\n| parse @message /^\\S+ \\S+ (?<log>\\S+ \\S+)/\n| filter concat(\"1-\", substr(tid, 0, 8), \"-\", substr(tid, 8, 24)) = \"$trace_id\"\n| display @timestamp, log, tid\n| limit 20",
+          "expression": "fields @timestamp, @message\n| filter @logStream like /^api/\n| parse @message /trace_id=(?<tid>[0-9a-f]{32})/\n| parse @message /^\\S+ \\S+ (?<log>\\S+ \\S+)/\n| parse @message /error=\"(?<err>.+)\" trace_id=/\n| filter concat(\"1-\", substr(tid, 0, 8), \"-\", substr(tid, 8, 24)) = \"$trace_id\"\n| display @timestamp, log, err, tid\n| limit 20",
           "statsGroups": [],
           "logGroups": [
             {

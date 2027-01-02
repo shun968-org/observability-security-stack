@@ -169,9 +169,7 @@ Collector の設定例は [collector-stack.yaml](../examples/otel-go/collector-s
 
 - 料金はリージョンと時期で変わる。各サービスの単価は、検証の前に料金ページで確かめ、結果の欄に日付と一緒に書く。
 - CloudWatch エージェントで AMP へ送れる範囲は、まだ確かめていない。V1 では CloudWatch エージェントを導入していないため、比較は未実施である。
-- AMG で X-Ray のトレースから CloudWatch Logs のログへ移れるかは、まだ確かめていない(V5 は一部確認)。
-- ローテーション後もアプリが DB に接続できるかは、V12 で不合格だった。接続のたびにパスワードを読み直すようにコードを直し、手元の PostgreSQL では接続できることを確かめた。AWS では再検証が必要である。Secrets Manager のエンドポイント経由でパスワードを取得できるかは、V12 の結果に記録がない。
-- V11 は一部確認である。`otelpgx` の計装で DB のスパンが取れることと、CloudWatch Logs に RDS のロググループがあることは確かめた。RDS のメトリクスは AMG で No data になり、RDS のログを AMG で見る確認は記録がない。
+- 1 月 1 日にあったリージョンの外への約 40 KB の転送は、出どころを特定できていない(V2)。
 - 踏み台の EC2 から SSM のエンドポイント経由で Session Manager につながり、ポート転送で手元の psql から DB に接続できるか、DB の中身が CloudWatch Logs や S3 に残らないかは、V13 で確かめた(合格)。
 
 ## 参考

@@ -19,7 +19,8 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
   - プライベートサブネット 2 つ(タスク、RDS、VPC エンドポイント、踏み台用)
   - プライベートサブネットのルートテーブルには、インターネットへのルートを追加しない
 - VPC エンドポイント
-  - インターフェース型 10 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SES、SSM 3 種)を 2 AZ に置く
+  - インターフェース型 7 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SES)を 2 AZ に置く
+  - 踏み台を使うとき(`bastion_enabled = true`)だけ、SSM の 3 種(`ssm`、`ssmmessages`、`ec2messages`)を足す
   - S3 のゲートウェイ型 1 つ(プライベートサブネットのルートテーブルに関連付ける)
 - セキュリティグループ 7 つとルール(ALB、タスク、Web、DB、踏み台、VPC エンドポイント、ALB の公開鍵を取るプロキシ)
 - ECR リポジトリ 2 つ(API 用と Web 用。タグはイミュータブル、ライフサイクルポリシー、push 時の基本スキャン)と、public.ecr.aws のプルスルーキャッシュ
@@ -74,7 +75,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - `locals.tf`: 名前の接頭辞、AZ、VPC エンドポイントの一覧、コンテナイメージ、Collector の設定を定義する。
 - `variables.tf`: タスク数、ドメイン名、Slack の ID、踏み台の有無などを定義する。
 - `network.tf`: VPC、サブネット、インターネットゲートウェイ、ルートテーブルを定義する。
-- `endpoints.tf`: インターフェース型 10 種と S3 のゲートウェイ型の VPC エンドポイントを定義する。
+- `endpoints.tf`: インターフェース型 7 種(踏み台を使うときは SSM の 3 種を足して 10 種)と S3 のゲートウェイ型の VPC エンドポイントを定義する。
 - `security.tf`: 7 つのセキュリティグループ(ALB、タスク、Web、DB、踏み台、VPC エンドポイント、ALB の公開鍵を取るプロキシ)と許可のルールを定義する。
 - `ecr.tf`: API 用の ECR リポジトリ、ライフサイクルポリシー、public.ecr.aws のプルスルーキャッシュを定義する。
 - `iam.tf`: ECS のタスク実行ロールとタスクロール、AMG のロール、踏み台のロールを定義する。
@@ -120,7 +121,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
    - DB: インバウンド 5432 をタスクのグループと踏み台のグループから。
    - 踏み台: インバウンドなし。アウトバウンド 5432 を DB のグループへ、443 を VPC エンドポイントのグループへ。
    - VPC エンドポイント: インバウンド 443 をタスクと Web のグループと踏み台のグループから。
-7. VPC コンソールの「エンドポイント」で、インターフェース型を 10 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SES、SSM 3 種)を 2 AZ に、S3 のゲートウェイ型をプライベート用ルートテーブルに関連付けて作る。
+7. VPC コンソールの「エンドポイント」で、インターフェース型を 7 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SES)を 2 AZ に、S3 のゲートウェイ型をプライベート用ルートテーブルに関連付けて作る。SSM の 3 種は、踏み台を使うときだけ足す。
 8. ECR で API 用と Web 用のリポジトリを作り、イメージを push する。ADOT Collector のイメージ用に、`ecr-public` のプルスルーキャッシュのルールを作る。
 9. RDS で DB サブネットグループ(プライベート用サブネット 2 つ)を作り、PostgreSQL のデータベースを作る。
    インスタンスクラスは `db.t4g.micro`、パブリックアクセスは「なし」、セキュリティグループは DB 用、
@@ -230,7 +231,7 @@ terraform apply
 - state のロックは `use_lockfile = true` で S3 の `<key>.tflock` を使う。DynamoDB のテーブルは要らない。
 - Route 53 で登録したドメイン(同じ名前のパブリックホストゾーンがあること)と、Slack のワークスペース・チャンネルの ID が必要である。
 - 証明書は ACM で DNS 検証で発行し、検証用の CNAME と ALB へのエイリアス A レコードも Terraform が作る。
-- `apply` のあとに API と Web のイメージを ECR へ push する。push するまでは、ECS のタスクはイメージを取れずに止まる。
+- `apply` のあとに API と Web のイメージを ECR へ push し、ADOT Collector のイメージを手元から 1 回 pull する。済むまでは、ECS のタスクはイメージを取れずに止まる。
 
 ```bash
 aws ecr get-login-password --region ap-northeast-1 | docker login --username AWS --password-stdin "$(terraform output -raw api_image | cut -d/ -f1)"
@@ -239,7 +240,15 @@ docker push "$(terraform output -raw api_image)"
 
 docker build -t "$(terraform output -raw web_image)" ../examples/web
 docker push "$(terraform output -raw web_image)"
+
+# ADOT Collector のイメージをプルスルーキャッシュに取り込む(環境を作り直すたびに 1 回)
+docker pull "$(terraform output -raw collector_image)"
 ```
+
+- プルスルーキャッシュの最初の pull には、インターネットへの経路が要る。このスタックのタスクは VPC エンドポイントしか通れないので、最初の 1 回だけ手元から pull する。2 回目からは、タスクが ECR のエンドポイントを通して取れる。
+  - 原文: "if you've configured Amazon ECR to use an interface VPC endpoint using AWS PrivateLink then you need to ensure the first pull has a route to the internet."([Pull through cache](https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache.html))
+  - 取り込んでいないと、タスクは `CannotPullContainerError` の `not found` で止まる(2027-01-02 に確認)。
+  - 取り込みで作られるリポジトリ(`ecr-public/aws-observability/aws-otel-collector`)は Terraform の state に入らない。`destroy` のあとに手で消す。
 
 - API の Dockerfile は `examples/otel-go/Dockerfile` にある(マルチステージで、実行用は distroless)。
 - ECR のタグはイミュータブルなので、`v0.1.0` を push したあとに同じタグでは push できない。
@@ -290,7 +299,7 @@ terraform apply -var multi_az=false
 踏み台はプライベートサブネットにあり、パブリック IP もインバウンドのルールもない。
 接続は SSM Session Manager のポート転送だけで行う。
 
-1. 踏み台を立ち上げる(`bastion_enabled = true` でインスタンスが 1 台作られる)。
+1. 踏み台を立ち上げる(`bastion_enabled = true` で、インスタンス 1 台と SSM の VPC エンドポイント 3 種が作られる)。
 
    ```bash
    terraform plan -var bastion_enabled=true
@@ -332,6 +341,7 @@ terraform apply -var multi_az=false
 
 - インスタンスを停止(`aws ec2 stop-instances`)しただけでは、ルートボリュームの EBS の料金が残る。
   `bastion_enabled = false` で消せば料金は 0 になる(セキュリティグループと IAM ロールは無料)。
+  踏み台だけが使う SSM の VPC エンドポイント 3 種も一緒に消える。
 - 変数の渡し方は `-var` のほか、環境変数 `TF_VAR_bastion_enabled=true` や、`-var-file=bastion.tfvars` でもよい。
   どの方法でも、`plan` と `apply` に同じ値を渡す。値を渡さずに `apply` すると、既定の false で踏み台は消える。
 - インスタンスを消すと、踏み台の `bastion_instance_id` と `ssm_port_forward_command` の output は表示されなくなる。
@@ -394,6 +404,12 @@ terraform destroy
 ```
 
 - RDS は最終スナップショットを取らずに削除する(検証用の設定)。
+- プルスルーキャッシュが作った ECR のリポジトリは残るので、手で消す。
+
+  ```bash
+  aws ecr delete-repository --force --repository-name ecr-public/aws-observability/aws-otel-collector
+  ```
+
 - WAF のロググループなど、CloudWatch Logs のロググループも一緒に消える。
 - state の S3 バケットはこのモジュールの外にあるので残る。不要なら、state のオブジェクト(`terraform/terraform.tfstate` と `.tflock`)を消してから、バケットを削除する。
 
@@ -406,7 +422,7 @@ terraform destroy
 
 | 項目 | 単価 | 月額の見込み |
 | --- | --- | --- |
-| インターフェース型 VPC エンドポイント 10 種 × 2 AZ | $0.014/エンドポイント・AZ・時間 | $204.40 |
+| インターフェース型 VPC エンドポイント 7 種 × 2 AZ | $0.014/エンドポイント・AZ・時間 | $143.08 |
 | ECS Fargate(API: 0.5 vCPU・1 GB × 2 タスク) | vCPU $0.05056/時間、メモリ $0.00553/GB・時間 | $44.98 |
 | ECS Fargate(Web: 0.25 vCPU・0.5 GB × 2 タスク、Collector 込み) | vCPU $0.05056/時間、メモリ $0.00553/GB・時間 | $22.49(1 タスク $11.25) |
 | RDS for PostgreSQL(`db.t4g.micro`、20 GB、シングル AZ) | インスタンス $0.025/時間、gp3 ストレージ $0.138/GB・月 | $21.01(インスタンス $18.25 + ストレージ $2.76) |
@@ -415,7 +431,7 @@ terraform destroy
 | WAF(WebACL $5、ルール 1 つ $1) | $5/WebACL、$1/ルール | $6.00(リクエストは別) |
 | GuardDuty のランタイム監視(API 0.5 vCPU × 2 タスク + Web 0.25 vCPU × 2 タスク = 1.5 vCPU) | $2/vCPU・月(最初の 500 vCPU まで) | $3.00 |
 | ALB の公開鍵を取るプロキシ(`t4g.nano`、パブリック IPv4、EBS 8 GB) | インスタンス $0.0042/時間、パブリック IPv4 $0.005/時間、gp3 $0.096/GB・月 | $7.49(インスタンス $3.07 + IPv4 $3.65 + EBS $0.77) |
-| 小計 | | **約 $336.1** |
+| 小計 | | **約 $274.8** |
 
 ### 従量分(検証の規模での見込み)
 
@@ -436,11 +452,11 @@ terraform destroy
 
 | 条件 | 月額の見込み |
 | --- | --- |
-| 既定(シングル AZ、踏み台なし) | **約 $341**(1 日あたり約 $11.4、1 時間あたり約 $0.47) |
-| `multi_az = true`(RDS が Multi-AZ) | 約 $363(RDS が約 $21.0 → 約 $42.0) |
-| `bastion_enabled = true`(踏み台を出している間だけ) | 約 $5 増(1 日あたり約 $0.16) |
+| 既定(シングル AZ、踏み台なし) | **約 $280**(1 日あたり約 $9.3、1 時間あたり約 $0.38) |
+| `multi_az = true`(RDS が Multi-AZ) | 約 $301(RDS が約 $21.0 → 約 $42.0) |
+| `bastion_enabled = true`(踏み台を出している間だけ) | 約 $66 増(1 日あたり約 $2.2)。SSM のエンドポイント 3 種 × 2 AZ が $61.32、踏み台が約 $5 |
 
-VPC エンドポイント($204.4)と常時起動のタスク(API $44.98、Web $22.49)の固定費が大半を占める。ALB の公開鍵を取るプロキシは 1 台だけで、月 $7.49 である(ADR-0013)。
+VPC エンドポイント($143.08)と常時起動のタスク(API $44.98、Web $22.49)の固定費が大半を占める。ALB の公開鍵を取るプロキシは 1 台だけで、月 $7.49 である(ADR-0013)。
 検証が終わったら `terraform destroy` で消す。踏み台は使い終わったら `bastion_enabled = false` で消す。
 
 コスト配分タグ(`Project`、`Exercise`)はまだ Activate していない。コストをタグで分けて見るために、後で設定する。

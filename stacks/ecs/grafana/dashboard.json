@@ -1,0 +1,549 @@
+{
+  "uid": "obs-sec-stack",
+  "title": "observability-security-stack",
+  "tags": [
+    "obs-sec-stack"
+  ],
+  "timezone": "Asia/Tokyo",
+  "schemaVersion": 39,
+  "refresh": "",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "rds_log",
+        "label": "RDS のロググループ",
+        "type": "query",
+        "datasource": {
+          "type": "cloudwatch",
+          "uid": "obs-cloudwatch"
+        },
+        "refresh": 2,
+        "query": {
+          "queryType": "logGroups",
+          "region": "ap-northeast-1",
+          "logGroupPrefix": "/aws/rds/instance/obs-sec-stack",
+          "refId": "v"
+        }
+      },
+      {
+        "name": "trace_id",
+        "label": "トレース ID",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "リクエスト数(毎秒)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "obs-amp"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "obs-amp"
+          },
+          "expr": "sum(rate(http_server_request_duration_seconds_count{job=\"orders-api\"}[1m]))",
+          "legendFormat": "orders-api",
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "5xx エラー率(API)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "obs-amp"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "obs-amp"
+          },
+          "expr": "(sum(rate(http_server_request_duration_seconds_count{job=\"orders-api\",http_response_status_code=~\"5..\"}[1m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{job=\"orders-api\"}[1m]))",
+          "legendFormat": "5xx の割合",
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "links": [
+            {
+              "title": "この時間帯のエラーのトレースを見る",
+              "url": "/d/obs-sec-stack/observability-security-stack?viewPanel=9&from=${__from}&to=${__to}"
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "レイテンシ p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "obs-amp"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "obs-amp"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"orders-api\"}[5m])))",
+          "legendFormat": "p95",
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "DB クエリ数(毎秒)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "obs-amp"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "obs-amp"
+          },
+          "expr": "sum(rate(db_client_operation_duration_seconds_count[1m]))",
+          "legendFormat": "クエリ",
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "title": "RDS CPU",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "obs-cloudwatch"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "obs-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "region": "ap-northeast-1",
+          "namespace": "AWS/RDS",
+          "metricName": "CPUUtilization",
+          "dimensions": {
+            "DBInstanceIdentifier": [
+              "*"
+            ]
+          },
+          "statistic": "Average",
+          "period": "60",
+          "matchExact": true,
+          "label": "RDS",
+          "id": "",
+          "expression": ""
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "title": "ECS CPU",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "obs-cloudwatch"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "obs-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "region": "ap-northeast-1",
+          "namespace": "AWS/ECS",
+          "metricName": "CPUUtilization",
+          "dimensions": {
+            "ClusterName": "obs-sec-stack",
+            "ServiceName": "orders-api"
+          },
+          "statistic": "Average",
+          "period": "60",
+          "matchExact": true,
+          "label": "API",
+          "id": "",
+          "expression": ""
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "obs-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "region": "ap-northeast-1",
+          "namespace": "AWS/ECS",
+          "metricName": "CPUUtilization",
+          "dimensions": {
+            "ClusterName": "obs-sec-stack",
+            "ServiceName": "obs-sec-stack-web"
+          },
+          "statistic": "Average",
+          "period": "60",
+          "matchExact": true,
+          "label": "Web",
+          "id": "",
+          "expression": ""
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 16,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "title": "ALB 5xx(1 分ごとの件数)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "obs-cloudwatch"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "obs-cloudwatch"
+          },
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "region": "ap-northeast-1",
+          "namespace": "AWS/ApplicationELB",
+          "metricName": "HTTPCode_ELB_5XX_Count",
+          "dimensions": {
+            "LoadBalancer": [
+              "*"
+            ]
+          },
+          "statistic": "Sum",
+          "period": "60",
+          "matchExact": true,
+          "label": "ALB 5xx",
+          "id": "",
+          "expression": ""
+        }
+      ],
+      "gridPos": {
+        "x": 16,
+        "y": 16,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "title": "注文件数(5 分)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "obs-amp"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "obs-amp"
+          },
+          "expr": "sum(increase(orders_created_total[5m]))",
+          "legendFormat": "注文",
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "title": "エラーになったトレース(X-Ray)",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-x-ray-datasource",
+        "uid": "obs-xray"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-x-ray-datasource",
+            "uid": "obs-xray"
+          },
+          "queryType": "getTraceSummaries",
+          "query": "service(\"orders-api\") { fault = true }",
+          "region": "ap-northeast-1",
+          "group": {
+            "FilterExpression": "",
+            "GroupName": "Default",
+            "GroupARN": "default"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Id"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "このトレースとログを見る",
+                    "url": "/d/obs-sec-stack/observability-security-stack?from=${__from}&to=${__to}&var-trace_id=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "title": "トレース $trace_id",
+      "type": "traces",
+      "datasource": {
+        "type": "grafana-x-ray-datasource",
+        "uid": "obs-xray"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-x-ray-datasource",
+            "uid": "obs-xray"
+          },
+          "queryType": "getTrace",
+          "query": "$trace_id",
+          "region": "ap-northeast-1"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 11
+      }
+    },
+    {
+      "id": 11,
+      "title": "アプリのログ(trace_id が一致するもの)",
+      "type": "table",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "obs-cloudwatch"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "obs-cloudwatch"
+          },
+          "queryMode": "Logs",
+          "region": "ap-northeast-1",
+          "id": "",
+          "expression": "fields @timestamp, @message\n| filter @logStream like /^api/\n| parse @message /trace_id=(?<tid>[0-9a-f]{32})/\n| parse @message /^\\S+ \\S+ (?<log>\\S+ \\S+)/\n| filter concat(\"1-\", substr(tid, 0, 8), \"-\", substr(tid, 8, 24)) = \"$trace_id\"\n| display @timestamp, log, tid\n| limit 20",
+          "statsGroups": [],
+          "logGroups": [
+            {
+              "name": "/ecs/obs-sec-stack",
+              "arn": "/ecs/obs-sec-stack"
+            }
+          ]
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 24,
+        "h": 7
+      }
+    },
+    {
+      "id": 12,
+      "title": "RDS のログ(PostgreSQL)",
+      "type": "logs",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "obs-cloudwatch"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "obs-cloudwatch"
+          },
+          "queryMode": "Logs",
+          "region": "ap-northeast-1",
+          "id": "",
+          "expression": "fields @timestamp, @message | sort @timestamp desc | limit 50",
+          "statsGroups": [],
+          "logGroups": [
+            {
+              "name": "$rds_log",
+              "arn": "$rds_log"
+            }
+          ]
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "w": 24,
+        "h": 9
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      }
+    }
+  ]
+}

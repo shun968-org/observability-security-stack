@@ -52,7 +52,7 @@
 | AWS WAF のレートベースルール | 送信元 IP ごとに 300 秒で 200 リクエストを超えたら Block(優先度 2) | 1 つの IP からの集中アクセス(HTTP flood)。超えた分は API Gateway に届く前に `403` になる |
 | AWS WAF のマネージドルール `AWSManagedRulesCommonRuleSet` | Block(優先度 3) | 既知の脆弱性を突くパターン(XSS、LFI、RFI、EC2 メタデータ SSRF、サイズ超過など)。リクエストボディは 8 KB を超えると `SizeRestrictions_BODY` でブロックされるので、大きいボディの API があればこのルールを Count に上書きする |
 | AWS WAF のマネージドルール `AWSManagedRulesAmazonIpReputationList` | Block(優先度 4) | Amazon の脅威情報で悪意図の疑いがある IP(ボット、スキャン、DDoS) |
-| AWS WAF のマネージドルール `AWSManagedRulesAnonymousIpList` | Block(優先度 5) | Tor、プロキシ、VPN、ホスティング事業者の IP。VPN を使う正当な利用者がいる場合は `HostingProviderIPList` などを Count に上書きする |
+| AWS WAF のマネージドルール `AWSManagedRulesAnonymousIpList` | Block(優先度 5) | Tor、プロキシ、VPN、ホスティング事業者の IP(AWS の IP は含まない)。VPN を使う正当な利用者がいる場合は `HostingProviderIPList` などを Count に上書きする |
 | AWS WAF の Bot Control(`AWSManagedRulesBotControlRuleSet`、common レベル) | Block(優先度 6)。検証済みのボット(検索エンジンなど)は通す | 自己申告するボット、スクレイピングフレームワーク、自動ブラウザ |
 | AWS WAF のログ | CloudWatch Logs の `aws-waf-logs-` で始まるロググループ(東京)に、Block になったリクエストだけを出力(それ以外は破棄)。`Authorization` ヘッダー、Cookie、URI のパス、クエリは伏せる(ユーザ管理の API はパスに email が入る)。保持は 7 日 | ログの取り込みと保存の費用を抑え、トークンと Cookie をログに残さない |
 | API Gateway のステージ既定スロットリング | rate 5 rps、burst 10 | ルート個別の設定を忘れたときの既定値。アカウント既定の 10,000 rps に依存しない |
@@ -80,8 +80,8 @@
 
 | アラーム | メトリクス(統計・期間) | しきい値 | 目的 |
 | --- | --- | --- | --- |
-| API Gateway のリクエスト数 | `Count`(Sum・5 分) | > 1,200(5 rps × 300 秒 = 1,500 の 80%) | スロットリングの上限に近づいた |
-| API Gateway の 4XX | `4XXError`(Sum・5 分) | > 100 | `429`(スロットリング)と `401`/`403` の急増 |
+| API Gateway のリクエスト数 | `Count`(Sum・5 分) | > 1,200(5 rps × 300 秒 = 1,500 の 80%) | スロットリングの上限に近づいた。WAF が止めた分も数えるので、単一 IP の攻撃でも鳴る(R16 で実測) |
+| API Gateway の 4XX | `4XXError`(Sum・5 分) | > 100 | `429`(スロットリング)と `401`/`403` の急増。WAF が止めた分も数える(R16 で実測) |
 | API Gateway の 5XX | `5XXError`(Sum・5 分) | > 5 | Lambda のスロットリングや障害 |
 | 静的配信 Lambda の Throttles | `Throttles`(Sum・5 分) | > 0 | 予約同時実行 5 に達した |
 | API Lambda の Throttles | `Throttles`(Sum・5 分) | > 0 | 同上 |
@@ -90,7 +90,7 @@
 | Cognito のスロットリング | `SignInThrottles` と `SignUpThrottles` の合計(Sum・5 分、`AWS/Cognito`、`UserPool` と `UserPoolClient`) | > 0 | サインイン・サインアップの急増 |
 | WAF のブロック数 | `BlockedRequests`(Sum・5 分、`AWS/WAFV2`、`WebACL`・`Region`・`Rule = "ALL"`) | > 100 | レートベース・マネージドルール・Deny IP セットによるブロックの急増 |
 | 拒否リストの Lambda の失敗(2 本: `record-blocked`、`sync-ipset`) | `Errors`(Sum・5 分、`AWS/Lambda`) | > 0 | 例外とタイムアウト。利用者のリクエストでは動かないので、`5XXError` には出ない |
-| 拒否リストの同期の停止(`sync-ipset`) | `Invocations`(Sum・15 分、`AWS/Lambda`) | < 1(データなしも異常とみなす) | 起動しなければ `Errors` も出ない。止まると、期限の切れた IP が拒否されたままになる |
+| 拒否リストの同期の停止(`sync-ipset`) | `Invocations`(Sum・5 分 × 3 回、`AWS/Lambda`) | < 1(データなしも異常とみなす) | 起動しなければ `Errors` も出ない。止まると、期限の切れた IP が拒否されたままになる |
 | 概算料金 | `EstimatedCharges`(Maximum・6 時間、`AWS/Billing`、us-east-1) | > $20 | 月額の早期警告(請求メトリクスで直接見る) |
 
 - `Errors` にはタイムアウトも入る("Function errors include exceptions that your code throws and exceptions that the Lambda runtime throws. The runtime returns errors for issues such as timeouts and configuration errors." [公式ドキュメント](https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html))。スロットルされた呼び出しは `Invocations` にも `Errors` にも数えない。`record-blocked` はブロックがなければ動かないので、止まっていることまでは分からない。

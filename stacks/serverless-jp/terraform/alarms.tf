@@ -1,6 +1,7 @@
 # CloudWatch アラーム 13 本。値と目的は docs/abuse-and-cost.md の表と同じである(ADR-0008)。
 
 # 1. リクエスト数。既定の 1,200 は、rate 5 rps × 300 秒の 80% に当たる。
+# Count には WAF が止めた分も入る(検証 R16)ので、WAF が攻撃を止めている間も鳴る。
 resource "aws_cloudwatch_metric_alarm" "api_requests" {
   alarm_name        = "${local.name}-api-requests"
   alarm_description = "API Gateway のリクエスト数がスロットリングの上限に近づいた"
@@ -24,7 +25,7 @@ resource "aws_cloudwatch_metric_alarm" "api_requests" {
   depends_on    = [aws_sns_topic_policy.alarms]
 }
 
-# 2. 4XX。429 や WAF のブロックが含まれるかは公式ドキュメントに記載がないので、R12 と R16 で確かめる。
+# 2. 4XX。429 と WAF のブロックも含まれる(検証 R12、R16 の実測。公式ドキュメントには記載がない)。
 resource "aws_cloudwatch_metric_alarm" "api_4xx" {
   alarm_name        = "${local.name}-api-4xx"
   alarm_description = "API Gateway の 4XX(認証エラーやスロットリング)が増えた"

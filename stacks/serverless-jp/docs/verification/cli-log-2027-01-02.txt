@@ -1023,6 +1023,9 @@ obs-sec-jp-sync-ipset-errors	ALARM	2027-01-02T17:42:04.289000+09:00	Threshold Cr
 [2027-01-02 17:42:13] $ aws lambda update-function-configuration --function-name obs-sec-jp-sync-ipset(DENY_TABLE を元に戻す)
 obs-sec-jp-waf-deny
 
+[2027-01-02 17:47:06] $ aws cloudwatch describe-alarms --alarm-names obs-sec-jp-sync-ipset-errors(戻したあと)
+obs-sec-jp-sync-ipset-errors	OK	2027-01-02T17:47:04.289000+09:00	Threshold Crossed: 1 datapoint [0.0 (02/01/27 08:42:00)] was not greater than the threshold (0.0).
+
 ## R18: WAF のログ
 
 # [2027-01-02 15:33:55] Block にしたあとの WAF ログ(15:18:30 以降)の件数と 1 件の大きさ、伏せ字の件数

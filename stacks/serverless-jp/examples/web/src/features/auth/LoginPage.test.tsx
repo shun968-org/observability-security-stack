@@ -43,6 +43,31 @@ describe('LoginPage', () => {
     expect(onSignedIn).toHaveBeenCalledOnce();
   });
 
+  it('新しいパスワードの設定中にセッションが切れても、ログインの入力に戻れる', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const session = fakeSession();
+    session.signIn.mockResolvedValue('new-password');
+    session.setNewPassword.mockRejectedValue(new SignInError('最初からサインインし直してください'));
+    render(<LoginPage session={session} onSignedIn={() => {}} />);
+    await user.type(screen.getByLabelText('メールアドレス'), 'viewer@example.com');
+    await user.type(screen.getByLabelText('パスワード'), 'temporary');
+    await user.click(screen.getByRole('button', { name: 'ログイン' }));
+    await user.type(await screen.findByLabelText('新しいパスワード'), 'next-password');
+    await user.type(screen.getByLabelText('新しいパスワード(確認)'), 'next-password');
+    await user.click(screen.getByRole('button', { name: 'パスワードを設定してログイン' }));
+    await screen.findByRole('alert');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'ログインに戻る' }));
+
+    // Assert
+    expect(screen.getByRole('heading', { name: 'ログイン' })).toHaveFocus();
+    expect(screen.getByLabelText('メールアドレス')).toHaveValue('viewer@example.com');
+    expect(screen.getByLabelText('パスワード')).toHaveValue('');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('失敗したら理由を入力欄に結び付けて出し、やり直せる', async () => {
     // Arrange
     const user = userEvent.setup();

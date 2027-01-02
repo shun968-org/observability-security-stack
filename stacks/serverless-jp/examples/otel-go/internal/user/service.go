@@ -3,7 +3,6 @@ package user
 import (
 	"context"
 	"errors"
-	"log/slog"
 )
 
 // Actor は操作する人。ユーザ管理のルールは、この人のロールと所属グループで決める。
@@ -37,20 +36,17 @@ var (
 	ErrLastAdmin = errors.New("最後の admin は削除できない")
 	// ErrNotMember は、所属していないグループから除籍しようとしたことを表す。
 	ErrNotMember = errors.New("グループに所属していない")
-	// ErrMailFailed は、招待メールを送れなかったことを表す。
-	ErrMailFailed = errors.New("招待メールを送信できなかった")
 )
 
 // Service は、ユーザとグループの操作のルールを持つ。
-// 保存先(UserStore)と招待メール(InviteMailer)は差し替えられ、テストではメモリとフェイクを使う。
+// 保存先(UserStore)は差し替えられ、テストではメモリを使う。
 type Service struct {
-	store  UserStore
-	mailer InviteMailer
+	store UserStore
 }
 
-// NewService は、保存先と招待メールの送り方から Service を作る。
-func NewService(store UserStore, mailer InviteMailer) *Service {
-	return &Service{store: store, mailer: mailer}
+// NewService は、保存先から Service を作る。
+func NewService(store UserStore) *Service {
+	return &Service{store: store}
 }
 
 // sharesGroup は、2 人のグループが 1 つでも重なるかを返す。
@@ -82,12 +78,11 @@ func (s *Service) ListVisible(ctx context.Context, actor Actor) ([]User, error) 
 	return out, nil
 }
 
-// UpsertResult は、Upsert の結果。InviteSent は新規登録のときだけ入る。
+// UpsertResult は、Upsert の結果。OldRole は新規登録のとき空になる。
 type UpsertResult struct {
-	User       User
-	OldRole    Role
-	Created    bool
-	InviteSent *bool
+	User    User
+	OldRole Role
+	Created bool
 }
 
 // Upsert はユーザの登録・ロール変更をする。
@@ -138,37 +133,7 @@ func (s *Service) Upsert(ctx context.Context, actor Actor, email string, role Ro
 	if err := s.store.Upsert(ctx, email, role); err != nil {
 		return UpsertResult{}, err
 	}
-
-	// 新しく登録したときだけ招待メールを送る。ロール変更では送らない。
-	// メールが送れなくても登録はできているので、エラーにはせず、成否を InviteSent で返す。
-	if !found {
-		sent := false
-		if s.mailer != nil {
-			if err := s.mailer.SendInvite(ctx, email, role); err != nil {
-				slog.ErrorContext(ctx, "招待メールの送信に失敗した", "error", err)
-			} else {
-				sent = true
-				slog.InfoContext(ctx, "招待メールを送信した", "role", string(role))
-			}
-		}
-		res.InviteSent = &sent
-	}
 	return res, nil
-}
-
-// ResendInvite は、登録済みのユーザに招待メールを送り直す。呼べるのは admin だけ(ルートの権限表で決める)。
-func (s *Service) ResendInvite(ctx context.Context, email string) (User, error) {
-	u, err := s.store.Get(ctx, email)
-	if err != nil {
-		return User{}, err
-	}
-	if s.mailer == nil {
-		return User{}, ErrMailFailed
-	}
-	if err := s.mailer.SendInvite(ctx, u.Email, u.Role); err != nil {
-		return User{}, errors.Join(ErrMailFailed, err)
-	}
-	return u, nil
 }
 
 // AddToGroup はユーザをグループに追加する。呼べるのは admin だけ(ルートの権限表で決める)。

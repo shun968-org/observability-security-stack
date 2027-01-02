@@ -57,13 +57,15 @@ func (p Policy) Apply(prev Entry, blocks []time.Time, now time.Time) (next Entry
 	if prev.active(now) {
 		next.Recent = slices.Clone(prev.Recent)
 	}
+	saved := len(next.Recent)
 	for _, t := range blocks {
-		// 遅れて届いた古い記録は数えない。
-		if now.Sub(t) <= p.LongWindow {
+		// 遅れて届いた古い記録は数えない。Lambda の再試行では同じログがもう一度届くので、
+		// 保存済みの時刻も数えない。
+		if now.Sub(t) <= p.LongWindow && !slices.ContainsFunc(next.Recent[:saved], t.Equal) {
 			next.Recent = append(next.Recent, t)
 		}
 	}
-	if len(next.Recent) == 0 {
+	if len(next.Recent) == saved {
 		return prev, false
 	}
 	slices.SortFunc(next.Recent, time.Time.Compare)

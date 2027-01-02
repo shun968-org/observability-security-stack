@@ -54,7 +54,7 @@ func newTestCounter(t *testing.T) metric.Int64Counter {
 // newTestHandler は、指定したユーザとグループ所属を入れたメモリ実装でハンドラを作る。
 func newTestHandler(t *testing.T, users map[string]user.Role, groups map[string][]string) http.Handler {
 	t.Helper()
-	return NewHandler(newTestStore(t, users, groups), order.NewMemoryStore(), newTestCounter(t), user.NoopInviteMailer{})
+	return NewHandler(newTestStore(t, users, groups), order.NewMemoryStore(), newTestCounter(t))
 }
 
 // withEmail は、API Gateway のオーサライザーが検証した ID トークンのクレームを付ける。
@@ -267,7 +267,7 @@ func newFailingHandler(t *testing.T, configure func(s *failingUserStore)) (http.
 	if err != nil {
 		t.Fatalf("メトリクスを作れない: %v", err)
 	}
-	return NewHandler(store, order.NewMemoryStore(), counter, user.NoopInviteMailer{}), store
+	return NewHandler(store, order.NewMemoryStore(), counter), store
 }
 
 func TestStoreErrorsReturn500(t *testing.T) {
@@ -420,7 +420,6 @@ func TestAuditLogHasNoPersonalData(t *testing.T) {
 	// Act
 	do(t, h, http.MethodPut, "/api/users/new@example.com", "admin@example.com", `{"role":"viewer"}`)
 	do(t, h, http.MethodPut, "/api/users/new@example.com/groups/secret-team", "admin@example.com", "")
-	do(t, h, http.MethodPost, "/api/users/new@example.com/invite", "admin@example.com", "")
 	do(t, h, http.MethodDelete, "/api/users/new@example.com/groups/secret-team", "admin@example.com", "")
 	do(t, h, http.MethodDelete, "/api/users/new@example.com", "admin@example.com", "")
 	do(t, h, http.MethodPost, "/api/orders", "admin@example.com", `{"item":"secret-item"}`)

@@ -24,7 +24,6 @@ var permissions = []permission{
 	{http.MethodPost, "/api/orders", user.RoleOperator},
 	{http.MethodGet, "/api/users", user.RoleManager},
 	{http.MethodPut, "/api/users/{email}", user.RoleManager},
-	{http.MethodPost, "/api/users/{email}/invite", user.RoleAdmin},
 	{http.MethodPut, "/api/users/{email}/groups/{group}", user.RoleAdmin},
 	{http.MethodDelete, "/api/users/{email}/groups/{group}", user.RoleManager},
 	{http.MethodDelete, "/api/users/{email}", user.RoleAdmin},

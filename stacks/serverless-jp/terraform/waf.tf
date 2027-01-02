@@ -300,16 +300,20 @@ resource "aws_wafv2_web_acl_logging_configuration" "this" {
   log_destination_configs = [aws_cloudwatch_log_group.waf.arn]
 
   # ブロックしたリクエストだけを残し、ログの量を抑える。
+  # count のあいだは、どのルールがどのリクエストに当たったかを追えるように COUNT も残す。
   logging_filter {
     default_behavior = "DROP"
 
     filter {
       behavior    = "KEEP"
-      requirement = "MEETS_ALL"
+      requirement = "MEETS_ANY"
 
-      condition {
-        action_condition {
-          action = "BLOCK"
+      dynamic "condition" {
+        for_each = var.waf_managed_rules_mode == "count" ? ["BLOCK", "COUNT"] : ["BLOCK"]
+        content {
+          action_condition {
+            action = condition.value
+          }
         }
       }
     }

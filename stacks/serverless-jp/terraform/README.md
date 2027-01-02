@@ -41,7 +41,7 @@
 
 2. **Route 53 のパブリックホストゾーン**と、使うサブドメインに既存のレコードがないこと。
 3. **state を置く S3 バケット。** ほかの構成のバケットを使ってよい。
-4. **Lambda の同時実行の上限が 110 以上。** 2 つの関数に 5 ずつ予約する。公式ドキュメントに "You can reserve up to the **Unreserved account concurrency** value minus 100."([Configuring reserved concurrency](https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html))とある。新しいアカウントは上限が小さいので、足りなければ Service Quotas で引き上げを申請する。
+4. **Lambda の同時実行の上限が 110 以上。** 2 つの関数に 5 ずつ予約する。公式ドキュメントに "You can reserve up to the **Unreserved account concurrency** value minus 100."([Configuring reserved concurrency](https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html))とある。新しいアカウントは上限が小さいので、足りなければ Service Quotas で引き上げを申請するか、`enable_lambda_reserved_concurrency = false` で予約を外す(費用と DSQL への接続数を抑えるのはスロットリングだけになる)。
 
    ```sh
    aws lambda get-account-settings --region ap-northeast-1 --query AccountLimit

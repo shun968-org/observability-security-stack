@@ -69,7 +69,7 @@ func newApp(ctx context.Context) (*app, error) {
 	}
 
 	handler := httpapi.Instrument(
-		httpapi.NewHandler(userStore, orderStore, ordersCreated, user.NoopInviteMailer{}))
+		httpapi.NewHandler(userStore, orderStore, ordersCreated))
 	return &app{handler: handler, flush: telemetry.Flush}, nil
 }
 
@@ -142,6 +142,7 @@ func (a *app) handle(ctx context.Context, event events.APIGatewayProxyRequest) (
 }
 
 func main() {
+	slog.SetDefault(slog.New(platform.NewLogHandler(os.Stdout)))
 	a, err := newApp(context.Background())
 	if err != nil {
 		slog.Error("初期化に失敗した", "error", err)

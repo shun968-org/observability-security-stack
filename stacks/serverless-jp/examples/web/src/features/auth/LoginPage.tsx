@@ -23,10 +23,20 @@ export function LoginPage({ session, onSignedIn, notice }: LoginPageProps) {
   const errorId = useId();
   const policyId = useId();
 
-  // 段階が変わったことが読み上げでも分かるよう、見出しへフォーカスを移す。
+  // 段階が変わったことが読み上げでも分かるよう、見出しへフォーカスを移す。最初の表示では移さない。
+  const shownStep = useRef(step);
   useEffect(() => {
-    if (step === 'new-password') headingRef.current?.focus();
+    if (shownStep.current !== step) headingRef.current?.focus();
+    shownStep.current = step;
   }, [step]);
+
+  // 仮パスワードで入ったセッションは短時間で切れる。切れたら最初からやり直す。
+  function backToCredentials() {
+    setNewPassword('');
+    setConfirmation('');
+    setError('');
+    setStep('credentials');
+  }
 
   async function submit(action: () => ReturnType<Session['signIn']>) {
     setSubmitting(true);
@@ -175,6 +185,14 @@ export function LoginPage({ session, onSignedIn, notice }: LoginPageProps) {
               aria-busy={submitting || undefined}
             >
               {submitting ? '設定中...' : 'パスワードを設定してログイン'}
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={submitting}
+              onClick={backToCredentials}
+            >
+              ログインに戻る
             </button>
           </form>
         )}

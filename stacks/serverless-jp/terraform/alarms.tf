@@ -100,7 +100,7 @@ resource "aws_cloudwatch_metric_alarm" "lambda_throttles" {
 # 6. API の Lambda の同時実行。上限は DSQL への接続数の保護にもなっている。
 resource "aws_cloudwatch_metric_alarm" "api_concurrency" {
   alarm_name        = "${local.name}-api-concurrency"
-  alarm_description = "API の Lambda の同時実行が予約の上限に達した"
+  alarm_description = "API の Lambda の同時実行が上限の目安(予約同時実行数)に達した"
 
   namespace   = "AWS/Lambda"
   metric_name = "ConcurrentExecutions"

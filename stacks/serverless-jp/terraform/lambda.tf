@@ -1,11 +1,14 @@
 # Lambda 関数 4 つ。パッケージは scripts/build-lambda.sh で作る。
 # どれも VPC の外で動かし、東京のエンドポイントにだけ接続する(ADR-0001)。
 locals {
+  # -1 は予約なし。
+  user_facing_concurrency = var.enable_lambda_reserved_concurrency ? var.lambda_reserved_concurrency : -1
+
   functions = {
     api = {
       memory_mb   = var.api_memory_mb
       timeout     = var.api_timeout_seconds
-      concurrency = var.lambda_reserved_concurrency
+      concurrency = local.user_facing_concurrency
       # ADOT の Lambda レイヤー(Collector の拡張機能)。X-Ray と AMP への送信を担う。
       layers = [var.adot_collector_layer_arn]
       environment = {
@@ -23,7 +26,7 @@ locals {
     static = {
       memory_mb   = 256
       timeout     = 10
-      concurrency = var.lambda_reserved_concurrency
+      concurrency = local.user_facing_concurrency
       layers      = []
       environment = { FRONTEND_BUCKET = aws_s3_bucket.this["frontend"].id }
     }

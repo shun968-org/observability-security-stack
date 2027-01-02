@@ -125,8 +125,13 @@ run "cost_guardrails" {
   }
 
   assert {
-    condition     = length(aws_grafana_workspace.this) == 1
-    error_message = "Grafana は既定で作る。"
+    condition     = toset(flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.this.logging_filter).filter).condition : c.action_condition[*].action])) == toset(["BLOCK"])
+    error_message = "WAF のログは、既定ではブロックしたリクエストだけを残す。"
+  }
+
+  assert {
+    condition     = length(aws_grafana_workspace.this) == 1 && jsondecode(aws_grafana_workspace.this[0].configuration).plugins.pluginAdminEnabled
+    error_message = "Grafana は既定で作り、X-Ray のプラグインを入れられるようにする。"
   }
 }
 
@@ -170,6 +175,18 @@ run "options" {
     enable_grafana             = false
     waf_managed_rules_mode     = "count"
     budget_notification_emails = ["admin@example.com"]
+
+    enable_lambda_reserved_concurrency = false
+  }
+
+  assert {
+    condition     = alltrue([for f in aws_lambda_function.this : f.reserved_concurrent_executions == -1])
+    error_message = "enable_lambda_reserved_concurrency = false なら同時実行を予約しない。"
+  }
+
+  assert {
+    condition     = toset(flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.this.logging_filter).filter).condition : c.action_condition[*].action])) == toset(["BLOCK", "COUNT"])
+    error_message = "count のあいだは、誤検知を追えるように COUNT もログに残す。"
   }
 
   assert {

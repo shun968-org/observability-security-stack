@@ -1,5 +1,6 @@
 // Cognito のユーザープールへのサインインとトークンの管理(ADR-0012)。
-// パスワードは SRP で検証するので、Cognito にも自分たちの API にも送らない。
+// 通常のサインインは SRP なので、パスワードを送らない。初回に決める新しいパスワードだけは、
+// Cognito に TLS で送る。どちらも自分たちの API には送らない。
 import { CognitoAuth, CognitoAuthError, sessionStorageAdapter } from 'amazon-cognito-identity-js';
 
 // サインインの次の段階。new-password は、管理者が決めた仮パスワードの変更が要ることを表す。

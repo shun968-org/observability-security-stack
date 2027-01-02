@@ -14,6 +14,9 @@ slack_channel_id = "C0000000000"
 # 最初は count で適用し、誤検知がないことを確かめてから block に変える(R16)。
 waf_managed_rules_mode = "count"
 
+# Lambda の同時実行の上限が 110 に足りないアカウントでは、予約を外す。
+# enable_lambda_reserved_concurrency = false
+
 # IAM Identity Center がないとき、Grafana の費用をかけないときは false にする。
 # enable_grafana = false
 

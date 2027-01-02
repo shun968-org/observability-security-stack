@@ -38,8 +38,7 @@ serverless-jp 構成の Go のアプリです。すべて VPC の外の Lambda(�
 | GET | `/api/orders` | viewer 以上 | 200 `{"orders":[{"id","item"}]}` |
 | POST | `/api/orders` | operator 以上 | body `{"item":"..."}`。item が空なら 400。201 `{"id","item"}` |
 | GET | `/api/users` | manager 以上 | 200 `{"users":[{"email","role","groups"}]}`(manager は共有グループのユーザのみ) |
-| PUT | `/api/users/{email}` | manager 以上 | body `{"role":"..."}`。200 `{"email","role","groups","invite_sent"}` |
-| POST | `/api/users/{email}/invite` | admin | 招待メールの再送。この構成では送らないので 502 |
+| PUT | `/api/users/{email}` | manager 以上 | body `{"role":"..."}`。200 `{"email","role","groups"}` |
 | PUT | `/api/users/{email}/groups/{group}` | admin | 204 |
 | DELETE | `/api/users/{email}/groups/{group}` | manager 以上 | 204 |
 | DELETE | `/api/users/{email}` | admin | 204(最後の admin は不可) |

@@ -46,6 +46,8 @@ func TestPolicyApply(t *testing.T) {
 		{"5 分で 3 回なら 24 時間拒否", Entry{}, ago(0, time.Minute, 5*time.Minute), true, true, now.Add(24 * time.Hour)},
 		{"前の記録と合わせて 3 回",
 			Entry{Recent: ago(2*time.Minute, time.Minute), ExpiresAt: now.Add(time.Minute), Version: 1}, ago(0), true, true, now.Add(24 * time.Hour)},
+		{"再試行で同じログが届いても 2 度は数えない",
+			Entry{Recent: ago(time.Minute, 0), ExpiresAt: now.Add(time.Hour), Version: 1}, ago(time.Minute, 0), false, false, now.Add(time.Hour)},
 		{"5 分を超えて散らばれば拒否しない", Entry{}, sixMinutesApart(9), true, false, now.Add(time.Hour)},
 		{"1 時間で 10 回なら拒否", Entry{}, sixMinutesApart(10), true, true, now.Add(24 * time.Hour)},
 		{"拒否中は期限を延ばさない", Entry{Denied: true, ExpiresAt: now.Add(time.Minute)}, ago(0, 0, 0), false, true, now.Add(time.Minute)},

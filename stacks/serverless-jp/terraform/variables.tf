@@ -104,6 +104,12 @@ variable "enable_grafana" {
   default     = true
 }
 
+variable "enable_lambda_reserved_concurrency" {
+  description = "API と静的配信の Lambda に同時実行を予約するか。同時実行の上限が足りないアカウントでは false にする。false にすると、費用と DSQL への接続数を抑えるのはスロットリングだけになる"
+  type        = bool
+  default     = true
+}
+
 variable "estimated_charges_alarm_usd" {
   description = "当月の概算料金(USD、アカウント全体)がこの値を超えたらアラームにする。同じ月にほかの構成の費用があれば上げる"
   type        = number

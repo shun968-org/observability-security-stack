@@ -26,9 +26,9 @@ type api struct {
 
 // NewHandler はルートを登録し、認証・認可のミドルウェアで包んだハンドラを返す。
 // ユーザは auth.WithClaims で context に入れたクレームから決まる。
-func NewHandler(store user.UserStore, orderStore order.Store, ordersCreated metric.Int64Counter, mailer user.InviteMailer) http.Handler {
+func NewHandler(store user.UserStore, orderStore order.Store, ordersCreated metric.Int64Counter) http.Handler {
 	a := &api{
-		svc:    user.NewService(store, mailer),
+		svc:    user.NewService(store),
 		orders: order.NewService(orderStore, ordersCreated),
 	}
 
@@ -38,7 +38,6 @@ func NewHandler(store user.UserStore, orderStore order.Store, ordersCreated metr
 	mux.HandleFunc("POST /api/orders", a.handleCreateOrder)
 	mux.HandleFunc("GET /api/users", a.handleListUsers)
 	mux.HandleFunc("PUT /api/users/{email}", a.handleUpsertUser)
-	mux.HandleFunc("POST /api/users/{email}/invite", a.handleResendInvite)
 	mux.HandleFunc("PUT /api/users/{email}/groups/{group}", a.handleAddToGroup)
 	mux.HandleFunc("DELETE /api/users/{email}/groups/{group}", a.handleRemoveFromGroup)
 	mux.HandleFunc("DELETE /api/users/{email}", a.handleDeleteUser)
@@ -71,8 +70,6 @@ func writeUserError(ctx context.Context, w http.ResponseWriter, err error) bool 
 		http.Error(w, err.Error(), http.StatusNotFound)
 	case errors.Is(err, user.ErrSelfRoleChange), errors.Is(err, user.ErrSelfRemoveFromGroup), errors.Is(err, user.ErrLastAdmin):
 		http.Error(w, err.Error(), http.StatusBadRequest)
-	case errors.Is(err, user.ErrMailFailed):
-		http.Error(w, err.Error(), http.StatusBadGateway)
 	default:
 		slog.ErrorContext(ctx, "ユーザの操作に失敗した", "error", err)
 		http.Error(w, "サーバーエラー", http.StatusInternalServerError)
@@ -135,36 +132,6 @@ type userResponse struct {
 	Groups []string  `json:"groups"`
 }
 
-// upsertUserResponse はユーザ登録(PUT /api/users/{email})の応答。
-// invite_sent は招待メールを送れたか。新規登録のときだけ入り、既存ユーザの更新では省略する。
-type upsertUserResponse struct {
-	Email      string    `json:"email"`
-	Role       user.Role `json:"role"`
-	Groups     []string  `json:"groups"`
-	InviteSent *bool     `json:"invite_sent,omitempty"`
-}
-
-// handleResendInvite は、登録済みのユーザに招待メールを送り直す。admin のみ。
-func (a *api) handleResendInvite(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	email := user.NormalizeEmail(r.PathValue("email"))
-	if email == "" {
-		http.Error(w, "email が空", http.StatusBadRequest)
-		return
-	}
-	u, err := a.svc.ResendInvite(ctx, email)
-	if err != nil {
-		if errors.Is(err, user.ErrMailFailed) {
-			slog.ErrorContext(ctx, "招待メールの送信に失敗した", "error", err)
-		}
-		writeUserError(ctx, w, err)
-		return
-	}
-	caller := actor(ctx)
-	slog.InfoContext(ctx, "招待メールを送信した", "actor_sub", caller.Subject, "role", string(u.Role))
-	writeJSON(w, http.StatusOK, map[string]any{"email": email, "invite_sent": true})
-}
-
 // handleListUsers は users の一覧を返す。
 // admin は全ユーザ、manager は自分とグループを共有するユーザだけを返す。
 func (a *api) handleListUsers(w http.ResponseWriter, r *http.Request) {
@@ -216,7 +183,7 @@ func (a *api) handleUpsertUser(w http.ResponseWriter, r *http.Request) {
 		"old_role", string(res.OldRole),
 		"new_role", string(body.Role),
 	)
-	writeJSON(w, http.StatusOK, upsertUserResponse{Email: email, Role: body.Role, Groups: res.User.Groups, InviteSent: res.InviteSent})
+	writeJSON(w, http.StatusOK, userResponse{Email: email, Role: body.Role, Groups: res.User.Groups})
 }
 
 // handleAddToGroup はユーザをグループに追加する。admin のみ。

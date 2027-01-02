@@ -21,16 +21,3 @@ func TestNewMemoryStoreFromEnvSeedsInitialAdmin(t *testing.T) {
 		t.Fatalf("初期 admin はグループなしのはず: %+v", u.Groups)
 	}
 }
-
-func TestNoopInviteMailerReturnsError(t *testing.T) {
-	// Arrange
-	m := NoopInviteMailer{}
-
-	// Act
-	err := m.SendInvite(context.Background(), "viewer@example.com", RoleViewer)
-
-	// Assert
-	if err == nil {
-		t.Fatal("招待メールを送れないことをエラーで返すはず")
-	}
-}

@@ -1,4 +1,4 @@
-// Package user は、ユーザとグループ、ロール、招待メールという業務のまとまりを持つ。
+// Package user は、ユーザとグループ、ロールという業務のまとまりを持つ。
 package user
 
 import (

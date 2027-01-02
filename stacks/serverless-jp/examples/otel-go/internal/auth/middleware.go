@@ -13,8 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 
-	"go.opentelemetry.io/otel/trace"
-
 	"example.com/orders-api/internal/user"
 )
 
@@ -166,10 +164,6 @@ func logAuthz(ctx context.Context, subject string, role user.Role, r *http.Reque
 	}
 	if reason != "" {
 		attrs = append(attrs, "reason", reason)
-	}
-	// トレースがあれば trace_id も付けて、ログとトレースを突き合わせられるようにする。
-	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
-		attrs = append(attrs, "trace_id", sc.TraceID().String())
 	}
 	slog.DebugContext(ctx, "認可の結果", attrs...)
 }

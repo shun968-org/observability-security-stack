@@ -52,4 +52,11 @@ resource "aws_grafana_workspace" "this" {
   permission_type          = "SERVICE_MANAGED"
   role_arn                 = aws_iam_role.grafana[0].arn
   data_sources             = ["CLOUDWATCH", "PROMETHEUS", "XRAY"]
+
+  # X-Ray のデータソースはプラグインで、最初は入っていない。
+  # 管理者が Grafana の画面からプラグインを入れられるようにする。
+  configuration = jsonencode({
+    plugins         = { pluginAdminEnabled = true }
+    unifiedAlerting = { enabled = false }
+  })
 }

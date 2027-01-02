@@ -22,7 +22,7 @@ variable "api_image_tag" {
 }
 
 variable "bastion_enabled" {
-  description = "DB の中身を調べる踏み台(SSM のポート転送)を作るかどうか。調べるときだけ true にし、終わったら false に戻す"
+  description = "DB の中身を調べる踏み台(SSM のポート転送)と、踏み台だけが使う SSM の VPC エンドポイント 3 種を作るかどうか。調べるときだけ true にし、終わったら false に戻す"
   type        = bool
   default     = false
 }

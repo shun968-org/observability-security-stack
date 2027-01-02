@@ -7,6 +7,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
@@ -17,18 +18,26 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 )
 
-// SetupOTel は、トレースとメトリクスの Provider を作り、グローバルに登録する。
-// 戻り値の shutdown は、終了時にバッファに残ったデータを送り切るために呼ぶ。
-func SetupOTel(ctx context.Context) (shutdown func(context.Context) error, err error) {
-	// どのサービスのデータかを表す属性。service.name は必ず付ける。
-	res, err := resource.Merge(
+// newResource は、どのサービスのどのタスクのデータかを表す属性を作る。
+//
+// service.instance.id は AMP で instance ラベルになる。付けないと、複数のタスクが同じ系列に
+// 別々のカウンタの値を交互に書き込み、rate や increase がそれをリセットとみなして大きすぎる値になる。
+func newResource() (*resource.Resource, error) {
+	return resource.Merge(
 		resource.Default(),
 		resource.NewWithAttributes(
 			semconv.SchemaURL,
 			semconv.ServiceName("orders-api"),
 			semconv.ServiceVersion("0.1.0"),
+			semconv.ServiceInstanceID(uuid.NewString()),
 		),
 	)
+}
+
+// SetupOTel は、トレースとメトリクスの Provider を作り、グローバルに登録する。
+// 戻り値の shutdown は、終了時にバッファに残ったデータを送り切るために呼ぶ。
+func SetupOTel(ctx context.Context) (shutdown func(context.Context) error, err error) {
+	res, err := newResource()
 	if err != nil {
 		return nil, err
 	}

@@ -22,7 +22,7 @@
 | イメージの本体の取得 | S3 | ゲートウェイ型(無料) |
 | DB のパスワードの取得 | Secrets Manager(`secretsmanager`) | インターフェース型 |
 | 招待メールの送信 | SES(`email`) | インターフェース型 |
-| 踏み台への接続(SSM) | SSM(`ssm`、`ssmmessages`、`ec2messages`) | インターフェース型 |
+| 踏み台への接続(SSM) | SSM(`ssm`、`ssmmessages`、`ec2messages`)。踏み台を使うとき(`bastion_enabled = true`)だけ作る | インターフェース型 |
 
 - ECR、S3、CloudWatch Logs のエンドポイントをタスクの起動のたびに使う理由、ADOT Collector のイメージをプルスルーキャッシュで取り込む方法、固定費と損益分岐は、[ADR-0004](adr/0004-keep-containers-private-and-use-vpc-endpoints.md) の「結果」にある。
 - RDS for PostgreSQL は同じ VPC のプライベートサブネットに置くので、DB 自体へのエンドポイントは要らない(ADR-0008)。DB のセキュリティグループは、タスクと踏み台からの 5432 だけを許可する。

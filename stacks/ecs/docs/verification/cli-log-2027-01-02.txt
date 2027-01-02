@@ -1,0 +1,452 @@
+# observability-security-stack (ecs) 再検証 CLI ログ(2027-01-02)
+# 時刻は日本時間。[時刻] $ コマンド の下に出力を置く。
+# アカウント ID、ドメイン、メールアドレス、IP アドレス、ワークスペース ID、公開鍵の ID はマスクした。
+# 「browser」は、検証用のブラウザの中で JavaScript を実行した結果や、そのブラウザの Cookie の名前と属性である(値は記録していない)。
+
+## 9: bastion_enabled=false の状態
+[2027-01-02 13:02:36] $ aws ec2 describe-vpc-endpoints --query 'sort(VpcEndpoints[].[join(`:`,[ServiceName,State])][])' --output table
+-----------------------------------------------------------
+|                  DescribeVpcEndpoints                   |
++---------------------------------------------------------+
+|  com.amazonaws.ap-northeast-1.aps-workspaces:available  |
+|  com.amazonaws.ap-northeast-1.ecr.api:available         |
+|  com.amazonaws.ap-northeast-1.ecr.dkr:available         |
+|  com.amazonaws.ap-northeast-1.email:available           |
+|  com.amazonaws.ap-northeast-1.logs:available            |
+|  com.amazonaws.ap-northeast-1.s3:available              |
+|  com.amazonaws.ap-northeast-1.secretsmanager:available  |
+|  com.amazonaws.ap-northeast-1.xray:available            |
++---------------------------------------------------------+
+[2027-01-02 13:02:37] $ aws ecs describe-services --cluster obs-sec-stack --services orders-api obs-sec-stack-web --query 'services[].[serviceName,desiredCount,runningCount,deployments[0].rolloutState]' --output text
+orders-api	2	3	IN_PROGRESS
+obs-sec-stack-web	2	2	IN_PROGRESS
+[2027-01-02 13:02:38] $ aws ecs describe-tasks --cluster obs-sec-stack --tasks $(aws ecs list-tasks --cluster obs-sec-stack --service-name orders-api --query 'taskArns' --output text) --query 'tasks[].[taskArn,lastStatus,startedAt]' --output text
+arn:aws:ecs:ap-northeast-1:<ACCOUNT_ID>:task/obs-sec-stack/e8ff327b…	RUNNING	2027-01-02T13:02:22.397000+09:00
+arn:aws:ecs:ap-northeast-1:<ACCOUNT_ID>:task/obs-sec-stack/ff279b3f…	RUNNING	2027-01-02T13:02:14.911000+09:00
+arn:aws:ecs:ap-northeast-1:<ACCOUNT_ID>:task/obs-sec-stack/8f261a9b…	RUNNING	2027-01-02T13:02:03.145000+09:00
+## 6: ローテーション
+[2027-01-02 13:02:41] $ aws secretsmanager rotate-secret --secret-id <RDSのシークレット>
+## 4: V8 ランタイム監視 有効
+[2027-01-02 13:02:45] v8 enabled: 8 タスクを起動
+[2027-01-02 13:02:49] 一時的なルール /verify-5xx と空のターゲットグループを作成
+2027-01-02T12:45:47.274000+09:00	True
+## 2: ALB 5xx(認証を通さない一時的なルール、ターゲットなし)
+[2027-01-02 13:02:59] $ aws cloudwatch describe-alarms --alarm-names obs-sec-stack-alb-5xx --query 'MetricAlarms[].[AlarmName,StateValue,StateUpdatedTimestamp]' --output text
+obs-sec-stack-alb-5xx	OK	2027-01-02T12:46:56.120000+09:00
+[2027-01-02 13:03:01] $ for i in $(seq 20); do curl -s -o /dev/null -w '%{http_code}\n' https://<DOMAIN>/verify-5xx; sleep 1; done | sort | uniq -c
+     20 503
+[2027-01-02 13:03:23] $ aws secretsmanager describe-secret --secret-id 'arn:aws:secretsmanager:ap-northeast-1:<ACCOUNT_ID>:secret:<RDS のシークレット>' --query '[LastRotatedDate,NextRotationDate]' --output text
+2027-01-02T12:45:47.274000+09:00	2027-01-10T08:59:59+09:00
+[2027-01-02 13:03:24] $ aws ecs describe-tasks --cluster obs-sec-stack --tasks $(aws ecs list-tasks --cluster obs-sec-stack --service-name orders-api --query 'taskArns' --output text) --query 'tasks[].[taskArn,lastStatus,startedAt]' --output text
+arn:aws:ecs:ap-northeast-1:<ACCOUNT_ID>:task/obs-sec-stack/e8ff327b…	RUNNING	2027-01-02T13:02:22.397000+09:00
+arn:aws:ecs:ap-northeast-1:<ACCOUNT_ID>:task/obs-sec-stack/ff279b3f…	RUNNING	2027-01-02T13:02:14.911000+09:00
+[2027-01-02 13:04:22] $ aws cloudwatch describe-alarm-history --alarm-name obs-sec-stack-alb-5xx --history-item-type StateUpdate --query 'AlarmHistoryItems[].[Timestamp,HistorySummary]' --output text
+2027-01-02T12:46:56.120000+09:00	Alarm updated from INSUFFICIENT_DATA to OK
+2027-01-01T18:25:54.758000+09:00	Alarm updated from INSUFFICIENT_DATA to OK
+[2027-01-02 13:04:22] $ aws cloudwatch describe-alarm-history --alarm-name obs-sec-stack-alb-5xx --history-item-type Action --query 'AlarmHistoryItems[].[Timestamp,HistorySummary]' --output text
+2027-01-02T12:46:56.170000+09:00	Successfully executed action arn:aws:sns:ap-northeast-1:<ACCOUNT_ID>:obs-sec-stack-alarms
+2027-01-01T18:25:54.810000+09:00	Successfully executed action arn:aws:sns:ap-northeast-1:<ACCOUNT_ID>:obs-sec-stack-alarms
+[2027-01-02 13:04:24] $ aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --metric-name HTTPCode_ELB_5XX_Count --dimensions Name=LoadBalancer,Value=app/tf-lb-<ALB_ID> --start-time 2027-01-02T12:50:00+09:00 --end-time $(date -Iseconds) --period 60 --statistics Sum --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,Sum]' --output text
+2027-01-02T13:03:00+09:00	20.0
+[2027-01-02 13:04:24] $ aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --metric-name HTTPCode_ELB_503_Count --dimensions Name=LoadBalancer,Value=app/tf-lb-<ALB_ID> --start-time 2027-01-02T12:50:00+09:00 --end-time $(date -Iseconds) --period 60 --statistics Sum --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,Sum]' --output text
+2027-01-02T13:03:00+09:00	20.0
+[2027-01-02 13:05:46] $ aws cloudwatch describe-alarm-history --alarm-name obs-sec-stack-alb-5xx --start-date 2027-01-02T12:50:00+09:00 --query 'AlarmHistoryItems[].[Timestamp,HistoryItemType,HistorySummary]' --output text
+[2027-01-02 13:06:14] $ aws cloudwatch describe-alarm-history --alarm-name obs-sec-stack-alb-5xx --max-items 6 --query 'AlarmHistoryItems[].[Timestamp,HistoryItemType,HistorySummary]' --output text
+2027-01-02T12:46:56.170000+09:00	Action	Successfully executed action arn:aws:sns:ap-northeast-1:<ACCOUNT_ID>:obs-sec-stack-alarms
+2027-01-02T12:46:56.120000+09:00	StateUpdate	Alarm updated from INSUFFICIENT_DATA to OK
+2027-01-02T12:45:20.425000+09:00	ConfigurationUpdate	Alarm "obs-sec-stack-alb-5xx" created
+2027-01-01T20:49:33.556000+09:00	ConfigurationUpdate	Alarm "obs-sec-stack-alb-5xx" deleted
+2027-01-01T18:25:54.810000+09:00	Action	Successfully executed action arn:aws:sns:ap-northeast-1:<ACCOUNT_ID>:obs-sec-stack-alarms
+2027-01-01T18:25:54.758000+09:00	StateUpdate	Alarm updated from INSUFFICIENT_DATA to OK
+## 7a: 正常なログイン(ブラウザで Google にログインした後。bastion_enabled=false の状態)
+[2027-01-02 13:06:16] $ browser eval "const r=await fetch('/api/me');const j=await r.json();return r.status+' role='+j.role"
+200 role=admin
+[2027-01-02 13:06:16] $ browser eval "const o=[];for(let i=0;i<5;i++){o.push((await fetch('/api/users')).status)}return o.join(' ')"
+200 200 200 200 200
+## 8: /logout 修正前(Web v0.3.0 = main)
+[2027-01-02 13:06:19] $ browser cookies
+[
+ {
+  "name": "AWSALBAuthNonce",
+  "domain": "<DOMAIN>",
+  "path": "/",
+  "secure": true,
+  "httpOnly": true,
+  "sameSite": "None",
+  "expires": "2027-01-02T04:20:46.172Z",
+  "size": 31
+ },
+ {
+  "name": "AWSELB_obs_sec_stack-0",
+  "domain": "<DOMAIN>",
+  "path": "/",
+  "secure": true,
+  "httpOnly": true,
+  "sameSite": "None",
+  "expires": "2027-01-09T04:05:47.263Z",
+  "size": 1290
+ }
+]
+[2027-01-02 13:06:19] $ curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://<DOMAIN>/logout | sed 's/?.*//'
+302 https://accounts.google.com/o/oauth2/v2/auth
+[2027-01-02 13:06:25] $ browser cookies | grep name
+  "name": "AWSALBAuthNonce",
+  "name": "AWSELB_obs_sec_stack-0",
+[2027-01-02 13:06:25] $ browser eval "return 'ログアウト画面を開いた後の /api/me: '+(await fetch('/api/me')).status"
+ログアウト画面を開いた後の /api/me: 200
+## 3: 2回目の5xx(4分間、5秒に1件)
+[2027-01-02 13:06:36] 送信開始
+  0e3c0176 起動  18.5秒(うちイメージ取得 3.8秒) メモリ平均 50.3MB(3点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  3fb80206 起動  18.8秒(うちイメージ取得 4.1秒) メモリ平均 50.0MB(3点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  4bb53c8a 起動  18.6秒(うちイメージ取得 4.1秒) メモリ平均 50.7MB(3点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  78bda4cc 起動  18.8秒(うちイメージ取得 4.0秒) メモリ平均 51.0MB(3点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  9e2db0ee 起動  19.7秒(うちイメージ取得 6.0秒) メモリ平均 50.0MB(3点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  b3be214b 起動  19.9秒(うちイメージ取得 6.0秒) メモリ平均 49.3MB(3点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  d81b935c 起動  18.2秒(うちイメージ取得 5.0秒) メモリ平均 50.3MB(3点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  e0558d0c 起動  19.1秒(うちイメージ取得 5.2秒) メモリ平均 49.7MB(3点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  起動秒: n=8 中央値 18.8 平均 18.9 最小 18.2 最大 19.9
+  メモリMB: n=8 中央値 50.2 平均 50.2 最小 49.3 最大 51.0
+  コンテナ別の平均MB: {'web': 2.9, 'aws-guardduty-agent-PBTZry': 26.1, 'adot-collector': 23.7}
+[2027-01-02 13:07:10] $ aws cloudwatch describe-alarm-history --alarm-name obs-sec-stack-alb-5xx --max-items 3 --query 'AlarmHistoryItems[].[Timestamp,HistoryItemType,HistorySummary]' --output text
+2027-01-02T13:06:56.167000+09:00	Action	Successfully executed action arn:aws:sns:ap-northeast-1:<ACCOUNT_ID>:obs-sec-stack-alarms
+2027-01-02T13:06:56.120000+09:00	StateUpdate	Alarm updated from OK to ALARM
+2027-01-02T12:46:56.170000+09:00	Action	Successfully executed action arn:aws:sns:ap-northeast-1:<ACCOUNT_ID>:obs-sec-stack-alarms
+{"queryDate":"2027-01-02T04:06:56.119+0000","recentDatapoints":[20.0],"evaluatedDatapoints":[{"timestamp":"2027-01-02T04:03:00.000+0000","sampleCount":20.0,"value":20.0}]}
+[2027-01-02 13:07:11] PR #60(3aab872)を取り込んだ検証用ブランチを apply(Web v0.4.0)
+[2027-01-02 13:07:12] $ aws ecs list-tasks --cluster obs-sec-stack --service-name orders-api --query 'taskArns' --output text
+arn:aws:ecs:ap-northeast-1:<ACCOUNT_ID>:task/obs-sec-stack/e8ff327b…	arn:aws:ecs:ap-northeast-1:<ACCOUNT_ID>:task/obs-sec-stack/ff279b3f…
+[2027-01-02 13:07:29] $ aws ecs describe-tasks --cluster obs-sec-stack --tasks $(aws ecs list-tasks --cluster obs-sec-stack --service-name obs-sec-stack-web --query 'taskArns' --output text) --query 'tasks[].[lastStatus,startedAt]' --output text
+RUNNING	2027-01-02T13:02:07.768000+09:00
+RUNNING	2027-01-02T13:02:39.074000+09:00
+## 1a: No data の切り分け(Grafana の /api/ds/query、直近1時間)
+RDS 正しい設定: HTTP 200 点数=23 最新=4.71
+RDS 前回の識別子(作り直す前): HTTP 200 点数=0
+RDS 識別子に接頭辞だけ: HTTP 200 点数=0
+RDS us-east-1: HTTP 200 点数=0
+RDS default リージョン: HTTP 200 点数=23 最新=4.71
+ECS 正しい設定: HTTP 200 点数=6 最新=1.26
+ECS us-east-1: HTTP 200 点数=0
+ECS ServiceName=obs-sec-stack-api(タスク定義の名前): HTTP 200 点数=0
+ECS ServiceName だけ(matchExact): HTTP 200 点数=0
+RDS 既定リージョンなしのデータソース+default: HTTP 200 点数=23 最新=4.71
+ECS 既定リージョンなしのデータソース+default: HTTP 200 点数=7 最新=1.18
+ECS 既定リージョンなしのデータソース+東京を明示: HTTP 200 点数=7 最新=1.18
+[2027-01-02 13:10:40] 送信終了      48 503
+## 4: V8 有効(10分間)
+  0e3c0176 起動  18.5秒(うちイメージ取得 3.8秒) メモリ平均 56.3MB(10点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  3fb80206 起動  18.8秒(うちイメージ取得 4.1秒) メモリ平均 55.6MB(10点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  4bb53c8a 起動  18.6秒(うちイメージ取得 4.1秒) メモリ平均 55.8MB(10点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  78bda4cc 起動  18.8秒(うちイメージ取得 4.0秒) メモリ平均 56.4MB(9点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  9e2db0ee 起動  19.7秒(うちイメージ取得 6.0秒) メモリ平均 55.7MB(10点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  b3be214b 起動  19.9秒(うちイメージ取得 6.0秒) メモリ平均 55.5MB(10点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  d81b935c 起動  18.2秒(うちイメージ取得 5.0秒) メモリ平均 56.3MB(10点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  e0558d0c 起動  19.1秒(うちイメージ取得 5.2秒) メモリ平均 55.6MB(10点) コンテナ adot-collector+aws-guardduty-agent-PBTZry+web
+  起動秒: n=8 中央値 18.8 平均 18.9 最小 18.2 最大 19.9
+  メモリMB: n=8 中央値 55.8 平均 55.9 最小 55.5 最大 56.4
+  コンテナ別の平均MB: {'web': 3.0, 'aws-guardduty-agent-PBTZry': 29.8, 'adot-collector': 23.9}
+[2027-01-02 13:13:31] PR #60(3aab872)を取り込んだ検証用ブランチを apply(Web v0.4.0)
+[2027-01-02 13:13:45] $ aws cloudwatch describe-alarm-history --alarm-name obs-sec-stack-alb-5xx --max-items 8 --query 'AlarmHistoryItems[?Timestamp>=`2027-01-02`].[Timestamp,HistoryItemType,HistorySummary]' --output text
+2027-01-02T13:06:56.167000+09:00	Action	Successfully executed action arn:aws:sns:ap-northeast-1:<ACCOUNT_ID>:obs-sec-stack-alarms
+2027-01-02T13:06:56.120000+09:00	StateUpdate	Alarm updated from OK to ALARM
+2027-01-02T12:46:56.170000+09:00	Action	Successfully executed action arn:aws:sns:ap-northeast-1:<ACCOUNT_ID>:obs-sec-stack-alarms
+2027-01-02T12:46:56.120000+09:00	StateUpdate	Alarm updated from INSUFFICIENT_DATA to OK
+2027-01-02T12:45:20.425000+09:00	ConfigurationUpdate	Alarm "obs-sec-stack-alb-5xx" created
+[2027-01-02 13:14:30] Chatbotのログを INFO に変更(調査のため)
+[2027-01-02 13:14:53] ランタイム監視を無効化
+[["DISABLED",[["EKS_ADDON_MANAGEMENT","DISABLED"],["ECS_FARGATE_AGENT_MANAGEMENT","DISABLED"],["EC2_AGENT_MANAGEMENT","DISABLED"]]]]
+## 4: V8 ランタイム監視 無効
+[2027-01-02 13:15:21] v8 disabled: 8 タスクを起動
+[2027-01-02 13:17:17] $ aws cloudwatch list-metrics --namespace AWS/ApplicationELB --metric-name ActiveConnectionCount --query 'Metrics[].Dimensions[?Name==`LoadBalancer`].Value' --output text
+app/tf-lb-<ALB_ID>
+app/tf-lb-<ALB_ID>
+app/tf-lb-<ALB_ID>
+app/tf-lb-<ALB_ID>
+app/tf-lb-<ALB_ID>
+app/tf-lb-<ALB_ID>
+[2027-01-02 13:17:17] $ aws cloudwatch list-metrics --namespace AWS/RDS --metric-name CPUUtilization --query 'Metrics[].Dimensions[?Name==`DBInstanceIdentifier`].Value' --output text
+obs-sec-stack-<RDS_ID>
+obs-sec-stack-<RDS_ID>
+obs-sec-stack-<RDS_ID>
+## 8: /logout 修正後(Web v0.4.0 = PR #60、3aab872)
+[2027-01-02 13:17:30] $ aws ecs describe-services --cluster obs-sec-stack --services obs-sec-stack-web --query 'services[0].deployments[].[rolloutState,runningCount]' --output text
+COMPLETED	2
+[2027-01-02 13:17:38] $ browser cookies | grep -A6 AWSELB
+  "name": "AWSELB_obs_sec_stack-0",
+  "domain": "<DOMAIN>",
+  "path": "/",
+  "secure": true,
+  "httpOnly": true,
+  "sameSite": "None",
+  "expires": "2027-01-09T04:05:47.263Z",
+[2027-01-02 13:17:47] 画面の「ログアウト」を押す(通信の記録)
+ログアウト後に残った Cookie(名前):
+  "name": "AWSELB_obs_sec_stack-0",
+  "name": "AWSALBAuthNonce",
+[2027-01-02 13:17:55] 同じブラウザで /api/me を開く(最初の応答を見る)
+200 Document https://<DOMAIN>/api/me
+[2027-01-02 13:18:00] $ curl -s -o /dev/null -D - https://<DOMAIN>/api/me | grep -iE '^HTTP|^location' | sed 's/?.*//'
+HTTP/2 302
+location: https://accounts.google.com/o/oauth2/v2/auth
+[2027-01-02 13:18:00] $ curl -s -o /dev/null -D - -X POST -H 'Origin: https://<DOMAIN>' https://<DOMAIN>/logout | grep -iE '^HTTP|^location|^set-cookie|^cache'
+HTTP/2 303
+location: /signed-out
+cache-control: no-store
+set-cookie: AWSELB_obs_sec_stack=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly
+set-cookie: AWSELB_obs_sec_stack-0=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly
+set-cookie: AWSELB_obs_sec_stack-1=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly
+set-cookie: AWSELB_obs_sec_stack-2=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly
+set-cookie: AWSELB_obs_sec_stack-3=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly
+[2027-01-02 13:18:00] $ curl -s -o /dev/null -D - -X POST -H 'Origin: https://evil.example.net' https://<DOMAIN>/logout | grep -iE '^HTTP|^location|^set-cookie'
+HTTP/2 403
+[2027-01-02 13:18:00] $ for p in / /api/orders /signed-out; do curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" https://<DOMAIN>$p; done | sed 's/?.*//'
+/ 302 https://accounts.google.com/o/oauth2/v2/auth
+/api/orders 302 https://accounts.google.com/o/oauth2/v2/auth
+/signed-out 200
+(上の13:17:47の1回目は、ブラウザに残った修正前の index.html が表示されており、ボタンがなく無効。サーバーから取り直してやり直す)
+押す前:   "name": "AWSALBAuthNonce",
+押す前:   "name": "AWSELB_obs_sec_stack-0",
+[2027-01-02 13:18:24] 画面の「ログアウト」を押す(通信の記録)
+    303 cache-control: no-store
+    303 location: /signed-out
+    303 set-cookie: AWSELB_obs_sec_stack=; Path=/; Expires=<VALUE>; Max-Age=0; Secure; HttpOnly
+      AWSELB_obs_sec_stack-0=; Path=/; Expires=<VALUE>; Max-Age=0; Secure; HttpOnly
+      AWSELB_obs_sec_stack-1=; Path=/; Expires=<VALUE>; Max-Age=0; Secure; HttpOnly
+      AWSELB_obs_sec_stack-2=; Path=/; Expires=<VALUE>; Max-Age=0; Secure; HttpOnly
+      AWSELB_obs_sec_stack-3=; Path=/; Expires=<VALUE>; Max-Age=0; Secure; HttpOnly
+303 https://<DOMAIN>/logout -> https://<DOMAIN>/signed-out
+    200 cache-control: no-store
+200 Document https://<DOMAIN>/signed-out
+ログアウト後の Cookie:  "name": "AWSALBAuthNonce",
+[2027-01-02 13:18:31] 同じブラウザで /api/me を開く(最初の応答を見る)
+302 https://<DOMAIN>/api/me -> https://accounts.google.com/o/oauth2/v2/auth
+302 https://accounts.google.com/o/oauth2/v2/auth -> https://<DOMAIN>/oauth2/idpresponse
+302 https://<DOMAIN>/oauth2/idpresponse -> https://<DOMAIN>/api/me
+200 Document https://<DOMAIN>/api/me
+## 9: bastion_enabled=true
+[2027-01-02 13:19:34] terraform apply -var bastion_enabled=true 開始
+[2027-01-02 13:21:11] apply 完了
+[2027-01-02 13:21:11] $ aws ec2 describe-vpc-endpoints --query 'sort(VpcEndpoints[?contains(ServiceName,`ssm`)||contains(ServiceName,`ec2messages`)].[join(`:`,[ServiceName,State])][])' --output text
+com.amazonaws.ap-northeast-1.ec2messages:available	com.amazonaws.ap-northeast-1.ssm:available	com.amazonaws.ap-northeast-1.ssmmessages:available
+[2027-01-02 13:21:37] 踏み台の SSM: Online
+[2027-01-02 13:21:53] 踏み台のポート転送 + psql で接続
+ users
+-------
+     1
+(1 row)
+
+  backend_start_jst  | count | state
+---------------------+-------+-------
+ 2027-01-02 13:01:59 |     1 | idle
+ 2027-01-02 13:02:14 |     1 | idle
+(2 rows)
+
+[2027-01-02 13:22:28] 一時的な許可を追加: 踏み台→タスク8080、踏み台→プロキシ3128、ALB→踏み台8080(各2ルール、計6)
+[2027-01-02 13:24:19] V4: 踏み台から 100%=1000件 10%=3000件 1%=6000件 を毎秒20件ずつ送信開始(GET /api/me、ヘッダなしなので応答は401)
+[2027-01-02 13:24:37] 7b: 踏み台を API のターゲットグループに一時登録
+[2027-01-02 13:25:53] 7b: ブラウザから偽の x-amzn-oidc-data を付けて /api/MARK を呼び、踏み台に届いた値を見る
+x
+  偽ヘッダ付きで /api/me(正規のタスクに届いた応答のコード)
+"TypeError: Failed to fetch"
+  13cead4e 起動  14.6秒(うちイメージ取得 3.9秒) メモリ平均 24.3MB(11点) コンテナ adot-collector+web
+  1f71ed69 起動  15.0秒(うちイメージ取得 3.8秒) メモリ平均 23.9MB(11点) コンテナ adot-collector+web
+  1f743991 起動  20.1秒(うちイメージ取得 8.9秒) メモリ平均 24.5MB(11点) コンテナ adot-collector+web
+  6acae10b 起動  15.5秒(うちイメージ取得 3.8秒) メモリ平均 24.6MB(11点) コンテナ adot-collector+web
+  72dd41cd 起動  15.8秒(うちイメージ取得 3.1秒) メモリ平均 24.5MB(11点) コンテナ adot-collector+web
+  b6c78128 起動  15.8秒(うちイメージ取得 3.0秒) メモリ平均 25.1MB(10点) コンテナ adot-collector+web
+  bf8eafba 起動  15.7秒(うちイメージ取得 3.2秒) メモリ平均 25.5MB(11点) コンテナ adot-collector+web
+  d84b7731 起動  15.6秒(うちイメージ取得 3.1秒) メモリ平均 24.6MB(11点) コンテナ adot-collector+web
+  起動秒: n=8 中央値 15.6 平均 16.0 最小 14.6 最大 20.1
+  メモリMB: n=8 中央値 24.6 平均 24.6 最小 23.9 最大 25.5
+  コンテナ別の平均MB: {'web': 3.0, 'adot-collector': 22.0}
+[2027-01-02 13:27:29] 7b 結果(13:24:49頃に受信、踏み台から直接送信):
+   cached 応答 200 期待 200 本物のヘッダ
+   cached 応答 401 期待 401 ヘッダなし
+   cached 応答 401 期待 401 署名なし(alg=none)
+   cached 応答 401 期待 401 署名の部分だけ削除
+   cached 応答 401 期待 401 クレームを改変(署名は本物のまま)
+   cached 応答 401 期待 401 別の鍵で署名(kid と signer は本物)
+   signer 応答 401 期待 401 本物のヘッダを ALB_ARN だけが違うタスクへ(signer の不一致)
+   cached 応答 401 期待 401 本物のヘッダを有効期限の後に送る(exp まで 122 秒待った)
+  ブラウザが偽の x-amzn-oidc-data を付けて送り、ALB を通って踏み台に届いた値:
+{"同名ヘッダの数":1,"偽の値のまま届いたか":false}
+[2027-01-02 13:27:30] 7c: 踏み台からプロキシの許可・拒否を確認
+プロキシ経由 公開鍵 => connect=200 http=200 exit=0
+-----BEGIN PUBLIC KEY-----
+プロキシ経由 example.com:443 => connect=403 http=000 exit=7
+プロキシ経由 別リージョンの公開鍵 => connect=403 http=000 exit=7
+プロキシ経由 公開鍵のホストに http:80 => connect=000 http=403 exit=0
+プロキシ経由 公開鍵のホストの8443番 => connect=403 http=000 exit=7
+プロキシなし 公開鍵 => connect=000 http=000 exit=28
+
+[2027-01-02 13:27:48] $ aws ec2 stop-instances --instance-ids <INSTANCE_ID> --query 'StoppingInstances[0].CurrentState.Name' --output text
+stopping
+[2027-01-02 13:28:36] プロキシ stopped
+[2027-01-02 13:28:47] プロキシ停止中: {"at": "2027-01-02 04:28:45", "results": [["鍵を覚えたタスク", "cached", 200, 200], ["鍵を覚えていないタスク", "fresh", 401, null]]}
+[2027-01-02 13:29:00] $ aws ec2 start-instances --instance-ids <INSTANCE_ID> --query 'StartingInstances[0].CurrentState.Name' --output text
+pending
+[2027-01-02 13:29:18] プロキシ running
+[2027-01-02 13:29:39] プロキシ起動後: {"at": "2027-01-02 04:29:37", "results": [["鍵を覚えたタスク", "cached", 200, 200], ["鍵を覚えていないタスク", "fresh", 200, null]]}
+Success	04:24:15-04:25:05 UTC 送信 1000 件 応答 {401: 1000}
+04:24:15-04:26:45 UTC 送信 3000 件 応答 {401: 3000}
+04:24:15-04:29:15 UTC 送信 6000 件 応答 {401: 6000}
+
+[2027-01-02 13:30:08] 一時変更を戻した: ターゲットの登録解除、単独タスク5つの停止、一時ルール6つの削除。残り(Description=verify-temp): 0
+  X-Ray サンプリング率 100% : トレース 1001 件
+  X-Ray サンプリング率 10% : トレース 305 件
+  X-Ray サンプリング率 1% : トレース 60 件
+[2027-01-02 13:33:28] 7c: プロキシ停止中の API のログ(鍵の取得の失敗)
+[2027-01-02 13:33:30] 一時ルール /verify-5xx と空のターゲットグループを削除
+[2027-01-02 13:33:48] 7c: プロキシ停止中の API のログ
+2027/01/02 04:28:45 ERROR x-amzn-oidc-data の公開鍵を取得できない kid=<KID> error="Get \"https://public-keys.auth.elb.ap-northeast-1.amazonaws.com/<KID>\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+[2027-01-02 13:33:49] 6: 途中の確認(28P01 の検索)
+0
+[2027-01-02 13:34:52] AMP の生の値(API 2 タスク)
+- orders_created_total の系列とラベル
+[{"metric":{"__name__":"orders_created_total","channel":"web","job":"orders-api","otel_scope_name":"example.com/orders-api"},"value":[1798864493,"6"]}]
+
+- 直近 2 分の生サンプル
+[{"metric":{"__name__":"orders_created_total","channel":"web","job":"orders-api","otel_scope_name":"example.com/orders-api"},"values":[[1798864378.723,"3"],[1798864393.872,"2"],[1798864408.719,"3"],[1798864423.872,"2"],[1798864438.721,"3"],[1798864453.872,"6"],[1798864468.719,"7"],[1798864483.876,"6"]]}]
+[2027-01-02 13:37:49] 修正前に実際に作れた注文の数(API のログの「注文を作成した」)
+      2 13:17 注文を保存する order_id=A-001
+      2 13:17 注文を保存する order_id=A-002
+      1 13:17 注文を保存する order_id=A-003
+      1 13:34 注文を保存する order_id=A-003
+      2 13:34 注文を保存する order_id=A-004
+      2 13:34 注文を保存する order_id=A-005
+      2 13:34 注文を保存する order_id=A-006
+      1 13:34 注文を保存する order_id=A-007
+## 6: V12 ローテーションから 1 時間後(ローテーション完了 13:03:50。2027-01-02T13:03:50.033000+09:00 )
+[2027-01-02 14:04:37] /api/users を 30 回(ALB 経由、DB を読む)
+{"200":30}
+API のタスク(再起動していないこと)
+arn:aws:ecs:ap-northeast-1:<ACCOUNT_ID>:task/obs-sec-stack/e8ff327b…	RUNNING	2027-01-02T13:02:22.397000+09:00
+arn:aws:ecs:ap-northeast-1:<ACCOUNT_ID>:task/obs-sec-stack/ff279b3f…	RUNNING	2027-01-02T13:02:14.911000+09:00
+DB の接続(pg_stat_activity)
+  backend_start_jst  | count | state
+---------------------+-------+-------
+ 2027-01-02 14:04:23 |     1 | idle
+ 2027-01-02 14:04:27 |     1 | idle
+(2 rows)
+
+28P01 / password authentication の検索(13:03 以降、API のログ / RDS のログ)
+API "28P01": 0
+API "password authentication failed": 0
+RDS "password authentication failed": 0
+[2027-01-02 14:04:58] API v0.4.0(service.instance.id を付けた版)を apply
+[2027-01-02 14:07:20] 修正後: 系列を作るための注文 4 件
+[2027-01-02 14:07:26] 1b: users テーブルの名前を一時的に変える
+{"500":45}
+ALTER TABLE
+[2027-01-02 14:08:18] 1b: users テーブルの名前を元に戻した
+戻した後の /api/me: 200
+修正後の注文: 201 201 201 201 201 201 201 201 201 201
+[2027-01-02 14:13:15] 1b(2回目。旧版のタスクが止まった後): users の名前を変える
+{"500":40}
+[2027-01-02 14:14:02] 1b(2回目): 名前を戻した
+戻した後 {"200":20}
+[2027-01-02 14:17:45] 修正後: 注文を 10 件作る
+201 201 201 201 201 201 201 201 201 201
+AMP increase[1m]=[[1798867123,"0"]]
+[2027-01-02 14:19:16] terraform destroy 開始(bastion_enabled=true のまま)
+[2027-01-02 14:28:07] terraform destroy 終了 rc=0 Destroy complete! Resources: 121 destroyed.
+[2027-01-02 14:29:14] state のバケットを削除(全バージョン)
+[2027-01-02 14:29:15] google-oauth のシークレットを削除(復元できる期間 7 日)
+## 削除(destroy の直後。state のバケットを消す前)
+[2027-01-02 14:28:17] 削除の確認
+terraform state: 0 件
+ECS クラスター: 0件
+RDS インスタンス: 0件
+RDS スナップショット: rds:obs-sec-stack-<RDS_ID>-2027-01-02-03-50
+RDS 自動バックアップ: 0件
+VPC エンドポイント: 0件
+ALB: 0件
+ターゲットグループ: 0件
+EC2(終了済みを除く): 0件
+EBS ボリューム: 0件
+Elastic IP: 0件
+ENI: 0件
+VPC(既定を除く): 0件
+AMG: 0件
+AMP: 0件
+GuardDuty: 0件
+WAF: 0件
+ロググループ: (別の用途のロググループ) (別の用途のロググループ) (別の用途のロググループ) /aws/ecs/containerinsights/obs-sec-stack/performance /aws/rds/instance/obs-sec-stack-<RDS_ID>/postgresql
+シークレット(削除予定を含む): obs-sec-stack/google-oauth None
+ECR: ecr-public/aws-observability/aws-otel-collector
+アラーム: 0件
+SNS: 0件
+S3 バケット: obs-sec-stack-tfstate-<ACCOUNT_ID>
+ホストゾーン: <DOMAIN>.
+IAM ロール(obs-sec): 0件
+ACM: 0件
+SES: 0件
+## 削除(バケットと google-oauth を消した後)
+[2027-01-02 14:29:15] 削除の確認
+ECS クラスター: 0件
+RDS インスタンス: 0件
+RDS スナップショット: 0件
+RDS 自動バックアップ: 0件
+VPC エンドポイント: 0件
+ALB: 0件
+ターゲットグループ: 0件
+EC2(終了済みを除く): 0件
+EBS ボリューム: 0件
+Elastic IP: 0件
+ENI: 0件
+VPC(既定を除く): 0件
+AMG: 0件
+AMP: 0件
+GuardDuty: 0件
+WAF: 0件
+ロググループ: /aws/ecs/containerinsights/obs-sec-stack/performance /aws/rds/instance/obs-sec-stack-<RDS_ID>/postgresql
+シークレット(削除予定を含む): obs-sec-stack/google-oauth 2027-01-02T14:29:14.955000+09:00
+ECR: ecr-public/aws-observability/aws-otel-collector
+アラーム: 0件
+SNS: 0件
+S3 バケット: 0件
+ホストゾーン: <DOMAIN>.
+IAM ロール(obs-sec): 0件
+ACM: 0件
+SES: 0件
+## RDS(PostgreSQL)のログの抜粋(ロググループを消す前に保存。時刻は UTC)
+[2027-01-02 14:31:44] 期間 2027-01-02 03:46:09 〜 2027-01-02 05:22:49、全 234 行
+- V12: 認証の失敗(password authentication failed / 28P01 / FATAL)
+0
+- V12: ローテーション(04:03:50)の前後と、新しい接続(05:04:23、05:04:27)の前後の行
+2027-01-02 04:02:49 UTC::@:[1361]:LOG:  checkpoint starting: time
+2027-01-02 04:02:56 UTC::@:[1361]:LOG:  checkpoint complete: wrote 74 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=7.040 s, sync=0.002 s, total=7.048 s; sync files=61, longest=0.002 s, average=0.001 s; distance=65633 kB, estimate=65633 kB; lsn=0/14000838, redo lsn=0/10018FD8
+2027-01-02 05:02:49 UTC::@:[1361]:LOG:  checkpoint starting: time
+2027-01-02 05:02:49 UTC::@:[1361]:LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.203 s, sync=0.002 s, total=0.210 s; sync files=3, longest=0.001 s, average=0.001 s; distance=131071 kB, estimate=131071 kB; lsn=0/44000488, redo lsn=0/44000430
+- V5: users の照会の失敗の件数(500 を 45 件と 40 件起こした)
+85
+- V5: たどったトレース(14:13:48)と同じ時刻の行
+2027-01-02 05:13:48 UTC:<PRIVATE_IP>(37406):<EMAIL>:[5039]:ERROR:  relation "users" does not exist at character 49
+2027-01-02 05:13:48 UTC:<PRIVATE_IP>(37406):<EMAIL>:[5039]:STATEMENT:  SELECT email, role, created_at, updated_at FROM users WHERE email = $1
+## AWS が自動で作った 3 つ(ロググループ 2 つ、ECR のリポジトリ 1 つ)を削除
+[2027-01-02 14:31:51] 削除の確認
+ECS クラスター: 0件
+RDS インスタンス: 0件
+RDS スナップショット: 0件
+RDS 自動バックアップ: 0件
+VPC エンドポイント: 0件
+ALB: 0件
+ターゲットグループ: 0件
+EC2(終了済みを除く): 0件
+EBS ボリューム: 0件
+Elastic IP: 0件
+ENI: 0件
+VPC(既定を除く): 0件
+AMG: 0件
+AMP: 0件
+GuardDuty: 0件
+WAF: 0件
+ロググループ: (別の用途のロググループ 3 つ)
+シークレット(削除予定を含む): obs-sec-stack/google-oauth 2027-01-02T14:29:14.955000+09:00
+ECR: 0件
+アラーム: 0件
+SNS: 0件
+S3 バケット: 0件
+ホストゾーン: <DOMAIN>.
+IAM ロール(obs-sec): 0件
+ACM: 0件
+SES: 0件

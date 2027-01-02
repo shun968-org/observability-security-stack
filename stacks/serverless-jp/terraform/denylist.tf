@@ -20,9 +20,10 @@ resource "aws_dynamodb_table" "waf_deny" {
 }
 
 resource "aws_cloudwatch_log_subscription_filter" "waf_blocked" {
-  name            = "${local.name}-record-blocked"
-  log_group_name  = aws_cloudwatch_log_group.waf.name
-  filter_pattern  = "{ $.action = \"BLOCK\" }"
+  name           = "${local.name}-record-blocked"
+  log_group_name = aws_cloudwatch_log_group.waf.name
+  # 拒否リストで止めた分は数えないので、関数にも渡さない。渡すと、攻撃のあいだ起動し続ける。
+  filter_pattern  = "{ $.action = \"BLOCK\" && $.terminatingRuleId != \"${local.deny_rule_name}\" }"
   destination_arn = aws_lambda_function.this["record-blocked"].arn
 
   depends_on = [aws_lambda_permission.waf_logs]

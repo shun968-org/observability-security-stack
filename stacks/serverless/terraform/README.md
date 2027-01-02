@@ -132,7 +132,7 @@ CloudFront の定額プラン(Pro)は、provider v6.75.0 の `aws_cloudfront_dis
 | 合計 | | 2027-01-31 までは月 $45 程度、2027-02-01 以降は月 $35 程度 |
 
 固定費の大半は CloudFront の Pro 定額、AMG、DSQL のストレージである。Free プランのままなら、2027-02-01 以降は月 $20〜25 程度になる。
-VPC エンドポイント($184.0)と常時起動のタスク($44.98〜)がない。
+VPC エンドポイント($204.4)と常時起動のタスク($67.47)がない。
 
 参考:[Amazon Aurora DSQL の料金](https://aws.amazon.com/rds/aurora/dsql/pricing/)、[CloudFront の料金](https://aws.amazon.com/cloudfront/pricing/)、[AWS Lambda の料金](https://aws.amazon.com/lambda/pricing/)、[AWS WAF の料金](https://aws.amazon.com/waf/pricing/)、[Amazon Managed Grafana](https://aws.amazon.com/grafana/)、[GuardDuty の料金](https://aws.amazon.com/guardduty/pricing/)、[AWS Budgets の料金](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/)
 
@@ -247,7 +247,7 @@ Amazon Q Developer in chat applications の Slack ワークスペースは、コ
 AWS の認証情報を設定したうえで、このディレクトリで実行する。
 
 ```bash
-# Lambda のパッケージを作る(リポジトリのルートで)
+# Lambda のパッケージを作る
 ../scripts/build-lambda.sh
 
 export TF_VAR_domain_name="example.link"

@@ -21,6 +21,7 @@
 | コンテナイメージの取得 | ECR(`ecr.api`、`ecr.dkr`) | インターフェース型 |
 | イメージの本体の取得 | S3 | ゲートウェイ型(無料) |
 | DB のパスワードの取得 | Secrets Manager(`secretsmanager`) | インターフェース型 |
+| 招待メールの送信 | SES(`email`) | インターフェース型 |
 | 踏み台への接続(SSM) | SSM(`ssm`、`ssmmessages`、`ec2messages`) | インターフェース型 |
 
 - ECR、S3、CloudWatch Logs のエンドポイントをタスクの起動のたびに使う理由、ADOT Collector のイメージをプルスルーキャッシュで取り込む方法、固定費と損益分岐は、[ADR-0004](adr/0004-keep-containers-private-and-use-vpc-endpoints.md) の「結果」にある。
@@ -33,10 +34,10 @@
 プライベートサブネットに置けば、セキュリティグループを誤っても、インターネットからは届かない。
 置き場所とセキュリティグループの組み合わせで、インターネットから届くかが決まる。
 
-![セキュリティグループの付け方と通信の許可。赤い枠が 1 つのセキュリティグループで、ALB、タスク、DB、VPC エンドポイント、踏み台、ローテーションの Lambda に付く](images/security-groups.png)
+![セキュリティグループの付け方と通信の許可。赤い枠が 1 つのセキュリティグループで、ALB、タスク、Web、DB、VPC エンドポイント、踏み台、プロキシ、ローテーションの Lambda に付く](images/security-groups.png)
 
 図の元は [security-groups.drawio](images/security-groups.drawio) である。
-赤い枠が 1 つのセキュリティグループで、ENI に付く(タスク、RDS、VPC エンドポイント、踏み台、ローテーションの Lambda、ALB)。
+赤い枠が 1 つのセキュリティグループで、ENI に付く(タスク、Web、RDS、VPC エンドポイント、踏み台、ローテーションの Lambda、ALB、プロキシ)。
 インバウンドとアウトバウンドで向きを分けて許可する通信を決め、送信元・送信先は IP ではなく相手のセキュリティグループで指定する。
 許可した通信の返りは、ステートフルなので逆向きのルールがなくても通る。
 
@@ -52,7 +53,7 @@
 送り元は IP アドレスではなく、相手のセキュリティグループで指定する。
 タスクが受けるのは ALB からのアプリのポートだけで、外へ出るのは VPC エンドポイントと S3 への HTTPS だけである。
 ALB は、OIDC 認証(Google)のために Google のエンドポイントへ HTTPS(443)で出る(ADR-0010)。
-Web タスク用のセキュリティグループ(`aws_security_group.web`)も置き、ALB からの 8080 だけを受けて、外へは VPC エンドポイントへの HTTPS だけを出す(ADR-0011)。
+Web タスク用のセキュリティグループ(`aws_security_group.web`)も置き、ALB からの 8080 だけを受けて、外へは VPC エンドポイントと S3 への HTTPS だけを出す(ADR-0011)。S3 への経路は、ECR のイメージのレイヤーを取るために要る。
 タスクは、ALB の公開鍵を取るプロキシ(`aws_security_group.oidc_proxy`)への 3128 番だけを追加で許可する(ADR-0013)。プロキシはタスクからの接続だけを受け、公開鍵の配布先(CloudFront)へ HTTPS で出る。
 
 ```hcl
@@ -193,13 +194,22 @@ resource "aws_vpc_security_group_ingress_rule" "web_from_alb" {
   to_port                      = 8080
 }
 
-# Web タスクから外へは、VPC エンドポイントへの HTTPS だけ。
+# Web タスクから外へは、VPC エンドポイントと S3 への HTTPS だけ。
 resource "aws_vpc_security_group_egress_rule" "web_to_endpoints" {
   security_group_id            = aws_security_group.web.id
   referenced_security_group_id = aws_security_group.endpoints.id
   ip_protocol                  = "tcp"
   from_port                    = 443
   to_port                      = 443
+}
+
+# ECR のイメージのレイヤーは S3 にあるため、Web のタスクからも S3 のプレフィックスリストへ許可する。
+resource "aws_vpc_security_group_egress_rule" "web_to_s3" {
+  security_group_id = aws_security_group.web.id
+  prefix_list_id    = var.s3_prefix_list_id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
 }
 
 # Web のタスクの GuardDuty のエージェントも、同じ VPC エンドポイント(guardduty-data)へ送る。
@@ -301,7 +311,7 @@ resource "aws_db_instance" "orders" {
   multi_az                        = false # 本番は true。検証は費用を抑えて Single-AZ
 }
 
-# VPC エンドポイント:タスク、ローテーションの Lambda、踏み台からの HTTPS だけを受ける。
+# VPC エンドポイント:タスク、Web、ローテーションの Lambda、踏み台からの HTTPS だけを受ける。
 resource "aws_security_group" "endpoints" {
   name   = "orders-api-endpoints"
   vpc_id = var.vpc_id
@@ -310,6 +320,14 @@ resource "aws_security_group" "endpoints" {
 resource "aws_vpc_security_group_ingress_rule" "endpoints_from_task" {
   security_group_id            = aws_security_group.endpoints.id
   referenced_security_group_id = aws_security_group.task.id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+}
+
+resource "aws_vpc_security_group_ingress_rule" "endpoints_from_web" {
+  security_group_id            = aws_security_group.endpoints.id
+  referenced_security_group_id = aws_security_group.web.id
   ip_protocol                  = "tcp"
   from_port                    = 443
   to_port                      = 443

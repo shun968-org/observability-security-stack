@@ -143,7 +143,7 @@ ecs 構成で得た技能は、Datadog を使う案件でもそのまま使え�
 - ECS のタスクロールに、AMP への書き込み(`aps:RemoteWrite`)と、X-Ray への送信の権限を付ける。
   Collector の `sigv4auth` は起動時に認証情報を取りにいき、取れないと Collector が起動しない。
 - AMG のログインに使う IAM Identity Center を用意する。
-- タスクはプライベートサブネットに置き、外への通信は VPC エンドポイントだけにする。経路は [network.md](network.md) に書いた。
+- タスクはプライベートサブネットに置き、外への通信は VPC エンドポイントだけにする(例外は ALB の公開鍵を取るプロキシ 1 台。ADR-0013)。経路は [network.md](network.md) に書いた。
 
 ## ECS の料金とサービスの分け方
 

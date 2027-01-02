@@ -2,7 +2,7 @@
 
 | 観点 | ecs | serverless | serverless-jp |
 | --- | --- | --- | --- |
-| VPC | プライベートサブネットと VPC エンドポイント(9 種、月 $184.0) | なし | なし |
+| VPC | プライベートサブネットと VPC エンドポイント(10 種、月 $204.4) | なし | なし |
 | 実行基盤 | ECS Fargate(最低月 $11.25/タスク) | Lambda | Lambda |
 | 入口 | ALB(月 $17.74) | CloudFront + Function URL | API Gateway の REST API(SPA と API の共通の入口)+ リージョナル AWS WAF |
 | フロントエンド | ECS の Web サービス | S3 + CloudFront | 非公開 S3 を API Gateway + Lambda で配信 |
@@ -11,8 +11,8 @@
 | DB の認証 | Secrets Manager のパスワード | IAM のトークン | IAM のトークン |
 | フロントエンドと API のオリジン | 同じ(ALB) | 同じ(CloudFront) | 同じ(API Gateway)。CORS は要らない |
 | サイドカー | ADOT Collector と GuardDuty のエージェント | なし(レイヤーと Lambda Protection) | なし(レイヤーと Lambda Protection) |
-| 常時かかる費用 | 月 $240 を超える | 月 $25〜30 程度 | 月 $33〜37 程度(下の表) |
-| 悪用時の費用の上限 | 固定費として把握できる | CloudFront の従量 | WAF のレートベースと IP 拒否、スロットリングで約 $456/月(データ転送 100 KB・1 DPU/req 前提。完全な上限ではない) |
+| 常時かかる費用 | 月 $341 程度 | 月 $35〜45 程度 | 月 $33〜37 程度(下の表) |
+| 悪用時の費用の上限 | 固定費として把握できる | CloudFront と WAF は Pro の定額、Lambda は予約同時実行 5 で約 $188/月(2027-01-31 までは約 $317/月)。完全な上限ではない | WAF のレートベースと IP 拒否、スロットリングで約 $456/月(データ転送 100 KB・1 DPU/req 前提。完全な上限ではない) |
 | 国内限定 | 満たす | 満たさない | 満たす |
 | 独自ドメインの HTTPS | 持てる(ACM 東京) | 持てる(ACM us-east-1) | 持てる(ACM 東京。API Gateway のリージョナルカスタムドメインで両方に使える) |
 
@@ -39,5 +39,5 @@
 | 合計 | | 月 $33〜37 程度(GuardDuty の数ドルを含む) | |
 
 固定費の大半は AMG、DSQL のストレージ、WAF である。悪用・大量アクセス時の 4 ケース(正常時・単一 IP・分散 IP・未使用時)と WAF を付けた場合の比較は、[abuse-and-cost.md](abuse-and-cost.md) の「費用の上限」にある。
-serverless 構成との差は、CloudFront(Free プランで $0)が API Gateway(REST API、$4.25)・S3 の GET(約 $0.32)・WAF($7.90)に替わることである。静的配信を Lambda に通す分のリクエストと実行時間は、検証の規模では無料枠に収まる。
+serverless 構成との差は、CloudFront(Pro 定額 $15。WAF の料金を含む)が API Gateway(REST API、$4.25)・S3 の GET(約 $0.32)・WAF($7.90)に替わることである。静的配信を Lambda に通す分のリクエストと実行時間は、検証の規模では無料枠に収まる。
 AMG を外して CloudWatch ダッシュボード(3 つまで無料)だけにすると、合計は月 $24〜28 程度に下がる。

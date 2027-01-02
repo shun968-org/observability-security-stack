@@ -29,6 +29,19 @@ jobs:
         working-directory: stacks/ecs
         run: scripts/check-web-layering.sh
 
+  ecs-web-logout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Web のイメージと疑似 ALB を起動し、/logout の Set-Cookie と遷移先を確かめる。
+      - name: Check Web logout
+        working-directory: stacks/ecs
+        run: scripts/check-web-logout.sh
+
   serverless:
     runs-on: ubuntu-latest
 

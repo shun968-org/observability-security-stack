@@ -60,6 +60,7 @@ locals {
 # リスナー: HTTPS(443)だけを受ける。証明書は ACM(東京リージョン)のものを使う。
 # まず ALB が Google の OIDC 認証を行い、認証済みのリクエストだけをタスクへ転送する。
 # パスが /api/* のときは API へ、それ以外(/ を含む)は Web へ振り分ける。
+# ログアウトの 2 つのパスだけは認証を通さない(下の logout のルール)。
 resource "aws_lb_listener" "https" {
   load_balancer_arn = aws_lb.this.arn
   port              = 443
@@ -131,6 +132,25 @@ resource "aws_lb_listener_rule" "api" {
   condition {
     path_pattern {
       values = ["/api/*"]
+    }
+  }
+}
+
+# ログアウトの処理と、ログアウト後の画面は、認証を通さずに Web へ振り分ける(ADR-0016)。
+# 認証を通すと、ログアウト後の画面を開いた時点で Google へリダイレクトされ、再ログインしてしまう。
+# 利用者の情報を返さないこの 2 つのパスだけに限り、ワイルドカードは使わない。
+resource "aws_lb_listener_rule" "logout" {
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 2
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.web.arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/logout", "/signed-out"]
     }
   }
 }

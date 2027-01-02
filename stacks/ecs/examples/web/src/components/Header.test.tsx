@@ -44,7 +44,7 @@ describe('Header', () => {
     expect(screen.queryByRole('list', { name: '所属グループ' })).not.toBeInTheDocument();
   });
 
-  it('ログアウトのリンクは /logout を指す', () => {
+  it('ログアウトのボタンは /logout へ POST する', () => {
     // Arrange
     const me = { email: 'viewer@example.com', role: 'viewer' as const, groups: [] };
 
@@ -52,6 +52,8 @@ describe('Header', () => {
     render(<Header me={me} />);
 
     // Assert
-    expect(screen.getByRole('link', { name: 'ログアウト' })).toHaveAttribute('href', '/logout');
+    const logout = screen.getByRole('button', { name: 'ログアウト' });
+    expect(logout.closest('form')).toHaveAttribute('action', '/logout');
+    expect(logout.closest('form')).toHaveAttribute('method', 'post');
   });
 });

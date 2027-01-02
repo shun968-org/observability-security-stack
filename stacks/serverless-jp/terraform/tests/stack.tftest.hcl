@@ -150,6 +150,16 @@ run "denylist_is_watched" {
   }
 
   assert {
+    condition     = strcontains(aws_cloudwatch_log_subscription_filter.waf_blocked.filter_pattern, "$.terminatingRuleId != \"DenyIpSet\"")
+    error_message = "拒否リストで止めた分は record-blocked に渡さない。攻撃のあいだ関数を起動し続けてしまう。"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.sync_ipset_stopped.period == 300 && aws_cloudwatch_metric_alarm.sync_ipset_stopped.evaluation_periods == 3
+    error_message = "15 分の停止は、5 分 × 3 回で見る。15 分 × 1 回にすると、評価範囲に残る古いデータで OK と判定され続ける。"
+  }
+
+  assert {
     condition     = aws_cloudwatch_metric_alarm.sync_ipset_stopped.treat_missing_data == "breaching"
     error_message = "sync-ipset が起動しないとメトリクスが出ないので、データなしを異常とみなす。"
   }

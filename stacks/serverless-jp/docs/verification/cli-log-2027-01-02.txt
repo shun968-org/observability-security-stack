@@ -1292,3 +1292,75 @@ static 一致
 record-blocked 一致
 sync-ipset 一致
 
+# [2027-01-02 19:02:47] 削除の開始。検証用の SES の構成(別の state、19 件)と、検証用の Lambda(obs-sec-jp-verify-probe)を先に消し、次に本体を消す
+
+[2027-01-02 19:02:47] $ aws lambda delete-function --function-name obs-sec-jp-verify-probe
+204
+削除した
+
+[2027-01-02 19:02:47] $ terraform apply(検証用の SES の構成の destroy の計画)
+Apply complete! Resources: 0 added, 0 changed, 19 destroyed.
+state に残った数: 0
+
+[2027-01-02 19:03:30] $ terraform apply(destroy の計画。105 件)
+開始 19:03:30
+aws_cloudwatch_metric_alarm.denylist_errors["record-blocked"]: Destroying... [id=obs-sec-jp-record-blocked-errors]
+aws_cloudwatch_metric_alarm.denylist_errors["record-blocked"]: Destruction complete after 1s
+aws_cloudwatch_metric_alarm.denylist_errors["sync-ipset"]: Destroying... [id=obs-sec-jp-sync-ipset-errors]
+aws_cloudwatch_metric_alarm.denylist_errors["sync-ipset"]: Destruction complete after 0s
+Apply complete! Resources: 0 added, 0 changed, 105 destroyed.
+終了 19:06:45
+
+[2027-01-02 19:07:17] $ terraform state list | wc -l
+0
+
+[2027-01-02 19:07:18] $ 削除のあとの残りの一覧(AWS CLI の list / describe。リージョンの指定がないものは東京)
+ACM: なし
+AMP: なし
+Budgets: なし
+Chatbot: なし
+CloudFormation: なし
+Cognito: なし
+DSQL: なし
+DynamoDB: なし
+EventBridge: なし
+Grafana: なし
+GuardDuty: なし
+IAMポリシー: なし
+IAMロール: なし
+IPセット: なし
+KMS別名: なし
+Lambda: なし
+REST_API: なし
+S3: obs-sec-jp-tfstate-<ACCOUNT_ID>
+SES: なし
+SES受信ルール: なし
+SES設定セット: なし
+SNS: なし
+SNS_us-east-1: なし
+SNS購読: なし
+Scheduler: なし
+Secrets: なし
+WAF: なし
+XRayグループ: Default
+XRayリソースポリシー: なし
+アラーム: なし
+アラーム_us-east-1: なし
+タグ_ap-southeast-1: なし
+タグ_us-east-1: なし
+タグ_us-east-2: なし
+ホストゾーンのレコード: <DOMAIN>. NS <DOMAIN>. SOA
+ログのリソースポリシー: なし
+ロググループ: なし
+ロググループ_ap-southeast-1: なし
+ロググループ_us-east-1: なし
+ロググループ_us-east-2: なし
+残すロググループ: /aws/bedrock-agentcore/runtimes/file_checker-KGH5PbByFn-DEFAULT /aws/bedrock-agentcore/runtimes/file_checker-SqGzjN2dS2-DEFAULT /aws/bedrock-agentcore/runtimes/file_checker-qPJWeCBVTc-DEFAULT
+独自ドメイン: なし
+
+[2027-01-02 19:07:38] $ aws s3api delete-bucket(state のバケット。state が空なのを確かめ、全バージョンを消してから)
+削除した
+aws: [ERROR]: An error occurred (404) when calling the HeadBucket operation: Not Found
+
+# [2027-01-02 19:07:40] 残したもの: ホストゾーン(NS と SOA だけ)と、/aws/bedrock-agentcore/* のロググループ 3 つ。どちらもこの検証より前からある
+

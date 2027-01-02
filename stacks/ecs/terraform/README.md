@@ -30,6 +30,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - ALB とターゲットグループ(API 用と Web 用)、HTTPS(443)のリスナー
   - リスナーの既定のアクションで ALB の OIDC 認証(Google に直接)を行い、認証済みのリクエストだけを Web へ転送する
   - パスが `/api/*` のときは同じ OIDC 認証を通してから API へ、それ以外(`/`)は Web へ振り分ける
+  - `/logout` と `/signed-out` だけは、認証を通さずに Web へ振り分ける(ADR-0016)
   - OAuth クライアントの ID とシークレットは Secrets Manager のシークレット(`obs-sec-stack/google-oauth`)から読み、このモジュールでは作らない(手作業で作る)
 - ACM の証明書(ドメイン名、DNS 検証)、検証用の CNAME、ドメインを ALB に向けるエイリアス A レコード
 - AWS WAF の Web ACL(マネージドルール 1 つ)と ALB への関連付け、ログの CloudWatch Logs への出力
@@ -79,7 +80,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
 - `ecr.tf`: API 用の ECR リポジトリ、ライフサイクルポリシー、public.ecr.aws のプルスルーキャッシュを定義する。
 - `iam.tf`: ECS のタスク実行ロールとタスクロール、AMG のロール、踏み台のロールを定義する。
 - `database.tf`: DB サブネットグループ、パラメータグループ(タイムゾーンを UTC)、RDS for PostgreSQL を定義する。
-- `alb.tf`: ALB、API のターゲットグループ、HTTPS のリスナー(OIDC 認証。既定は Web へ、`/api/*` は API へ振り分ける)、Google OAuth のシークレットの参照を定義する。
+- `alb.tf`: ALB、API のターゲットグループ、HTTPS のリスナー(OIDC 認証。既定は Web へ、`/api/*` は API へ振り分ける。`/logout` と `/signed-out` は認証なしで Web へ)、Google OAuth のシークレットの参照を定義する。
 - `certificate.tf`: ACM の証明書、DNS 検証用の CNAME と検証を定義する。
 - `dns.tf`: ホストゾーンの参照と、ドメインを ALB に向けるエイリアス A レコードを定義する。
 - `email.tf`: 招待メールを送る Amazon SES のドメイン検証(TXT)と DKIM(CNAME)のレコードを定義する。
@@ -138,7 +139,7 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
     - Web(0.25 vCPU・0.5 GB): コンテナは Web(ポート 8080)と ADOT Collector の 2 つ。
     Collector の設定は環境変数 `AOT_CONFIG_CONTENT` で渡す。
 12. ALB を作り、ターゲットグループ 2 つ(API 用と Web 用。HTTP 8080、`target_type = ip`)と HTTPS 443 のリスナー(手順 2 の証明書)を付ける。
-    リスナーの既定のアクションは OIDC 認証のあと Web へ転送し、`/api/*` のルールは OIDC 認証のあと API へ転送する。Route 53 でドメインのエイリアス A レコードを ALB に向ける。
+    リスナーの既定のアクションは OIDC 認証のあと Web へ転送し、`/api/*` のルールは OIDC 認証のあと API へ転送する。`/logout` と `/signed-out` のルールは、認証なしで Web へ転送する。Route 53 でドメインのエイリアス A レコードを ALB に向ける。
     その後、ECS のサービスを 2 つ(API と Web)作り、どちらもプライベートサブネット 2 つ、それぞれのセキュリティグループ、パブリック IP なしで動かす。
 13. WAF で Web ACL を作り、ALB に関連付ける。ログは `aws-waf-logs-` で始まる名前のロググループへ出力する。
 14. AMP と AMG のワークスペースを作る。AMG のログインには IAM Identity Center を使う。
@@ -360,7 +361,7 @@ terraform apply -var multi_az=false
 - 除籍はグループのメンバーシップを消すだけで、ユーザ自体は消さない。
 - `users` に登録のないメールアドレスでログインすると 403 になる。
 - 最初の `admin` ユーザは、`users` テーブルが空のときだけ `TF_VAR_initial_admin_email` の値で投入される(グループなし)。
-- ログアウトは `/logout` を開く。
+- ログアウトは画面の「ログアウト」を押す。Web の nginx が ALB の認証セッション Cookie を消し、認証なしの `/signed-out` へ移す(ADR-0016)。`/logout` を直接開くと確認の画面が出る。Google アカウントからはログアウトしない。
 
 ユーザとロールを扱う API のパスは `/api/users` である。詳細は ADR-0010 を参照する。
 

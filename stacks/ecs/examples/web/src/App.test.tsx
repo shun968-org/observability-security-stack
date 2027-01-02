@@ -297,7 +297,7 @@ describe('App', () => {
     expect(await screen.findByText('admin@example.com')).toBeInTheDocument();
   });
 
-  it('/api/me が 401 のときはセッション切れと再ログインのリンク、ログアウトのリンクを出す', async () => {
+  it('/api/me が 401 のときはセッション切れと再ログインのリンク、ログアウトのボタンを出す', async () => {
     // Arrange
     server.use(
       http.get('/api/me', () =>
@@ -315,7 +315,9 @@ describe('App', () => {
       'href',
       window.location.href,
     );
-    expect(screen.getByRole('link', { name: 'ログアウト' })).toHaveAttribute('href', '/logout');
+    const logout = screen.getByRole('button', { name: 'ログアウト' });
+    expect(logout.closest('form')).toHaveAttribute('action', '/logout');
+    expect(logout.closest('form')).toHaveAttribute('method', 'post');
     expect(screen.getByRole('link', { name: '本文へスキップ' })).toHaveAttribute('href', '#main');
   });
 
@@ -375,7 +377,7 @@ describe('App', () => {
     expect(screen.queryByRole('tab', { name: '注文' })).not.toBeInTheDocument();
   });
 
-  it('/api/me が 403 のときは未登録である旨とログアウトのリンクを表示する', async () => {
+  it('/api/me が 403 のときは未登録である旨とログアウトのボタンを表示する', async () => {
     // Arrange
     server.use(
       http.get('/api/me', () =>
@@ -390,6 +392,8 @@ describe('App', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'このアカウントはまだ登録されていません。管理者に登録を依頼してください',
     );
-    expect(screen.getByRole('link', { name: 'ログアウト' })).toHaveAttribute('href', '/logout');
+    const logout = screen.getByRole('button', { name: 'ログアウト' });
+    expect(logout.closest('form')).toHaveAttribute('action', '/logout');
+    expect(logout.closest('form')).toHaveAttribute('method', 'post');
   });
 });

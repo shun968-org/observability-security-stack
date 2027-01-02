@@ -102,6 +102,14 @@ resource "aws_ecs_task_definition" "web" {
         },
       ]
 
+      # ログアウトで消す Cookie の名前。リスナーの設定と同じ値を渡し、食い違わないようにする。
+      environment = [
+        {
+          name  = "AUTH_SESSION_COOKIE_NAME"
+          value = local.oidc_authenticate.session_cookie_name
+        },
+      ]
+
       dependsOn = [
         {
           containerName = "adot-collector"

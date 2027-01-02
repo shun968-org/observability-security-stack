@@ -31,3 +31,11 @@ pre-commit:
     - name: serverless-jp-adr-format
       glob: "stacks/serverless-jp/docs/adr/*.md"
       run: stacks/serverless-jp/scripts/check-adr-format.sh {staged_files}
+
+    - name: serverless-jp-go-layering
+      glob: "stacks/serverless-jp/examples/otel-go/**/*.go"
+      run: stacks/serverless-jp/scripts/check-go-layering.sh
+
+    - name: serverless-jp-web-layering
+      glob: "stacks/serverless-jp/examples/web/src/**/*.{ts,tsx}"
+      run: stacks/serverless-jp/scripts/check-web-layering.sh

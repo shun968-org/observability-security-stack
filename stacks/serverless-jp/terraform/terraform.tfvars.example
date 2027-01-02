@@ -1,0 +1,26 @@
+# terraform.tfvars にコピーして値を入れる。terraform.tfvars はコミットしない。
+
+# 画面と API は https://<subdomain>.<hosted_zone_name> で開く。
+hosted_zone_name = "example.link"
+subdomain        = "jp"
+
+# 通知先の Slack のワークスペースとチャンネル。
+slack_team_id    = "T0000000000"
+slack_channel_id = "C0000000000"
+
+# 予算の通知をメールでも受け取るときに入れる。
+# budget_notification_emails = ["admin@example.com"]
+
+# 最初は count で適用し、誤検知がないことを確かめてから block に変える(R16)。
+waf_managed_rules_mode = "count"
+
+# Lambda の同時実行の上限が 110 に足りないアカウントでは、予約を外す。
+# enable_lambda_reserved_concurrency = false
+
+# IAM Identity Center がないとき、Grafana の費用をかけないときは false にする。
+# enable_grafana = false
+
+# 同じ月にほかの構成の費用があるときは、実績に合わせて上げる。
+# estimated_charges_alarm_usd = 20
+# monthly_budget_usd          = 50
+# daily_budget_usd            = 5

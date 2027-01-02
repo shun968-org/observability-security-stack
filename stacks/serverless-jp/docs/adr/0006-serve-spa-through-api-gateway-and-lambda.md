@@ -79,3 +79,4 @@ ADR-0002 では、CloudFront を外して国内限定を守るために、S3 の
 
 - 2027-01-01 追記: 悪用・大量アクセス対策を見直した([ADR-0008](0008-abuse-and-cost-guardrails.md))。静的配信の burst を 10 から 20 に上げ、ステージ既定のスロットリング(5 rps・burst 10)、Cognito のセルフサインアップ無効化、CloudWatch アラーム 9 本、AWS Budgets の月額 $50 と日額 $5 を加えた。最悪月額の概算は、DSQL の DPU の計算誤り(12.96M DPU は $128.60)を直すと約 $228/月ではなく約 $357/月(静的 100 KB・1 DPU/req 前提)になる。`429` の課金有無は未確認である。
 - 2027-01-01 追記: 入口を API Gateway の REST API(東京、リージョナル)+ リージョナル AWS WAF に替えた([ADR-0009](0009-use-rest-api-and-regional-waf.md))。S3 を非公開にして API Gateway + Lambda で配信する決定と、静的配信を Lambda のプロキシ統合にする点は変わらない。REST API では静的配信のルートを `GET /`・`GET /{proxy+}`、API のルートを `ANY /api/{proxy+}`(`COGNITO_USER_POOLS` オーサライザー)にする。スロットリングは REST API のステージ既定とメソッド単位で設定する。最悪月額の概算は約 $456/月(WAF 込み、新料金)になる。
+- 2027-01-02 追記: 見つからないパスの扱いは、ハッシュルーティングと 404 に決めた([ADR-0013](0013-route-spa-by-hash.md))。ログイン画面も SPA に置く([ADR-0012](0012-build-login-page-in-spa.md))。

@@ -1,2 +1,16 @@
+# ローカル開発用の環境変数(.env)
 .env
-.DS_Store
+
+# Node の依存とビルド成果物
+node_modules/
+examples/web/dist/
+examples/web/coverage/
+
+# Lambda のパッケージ(scripts/build-lambda.sh で作る)
+examples/otel-go/dist/
+
+# TypeScript の差分ビルドの記録
+*.tsbuildinfo
+
+# Terraform の plan(アカウント ID などを含む)
+terraform/tfplan*

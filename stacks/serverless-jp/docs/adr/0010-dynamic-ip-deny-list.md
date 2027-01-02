@@ -50,4 +50,6 @@ WAF が使えるようになったので、繰り返しブロックされた IP 
 - 期限付きの拒否と Allow リストによる上書きで、誤検知の影響を抑えつつ、繰り返す超過を止められる。
 - 追加する部品は、DynamoDB テーブル 1 つ、Lambda 2 関数、EventBridge のスケジュールルール 1 つ、CloudWatch Logs のサブスクリプションフィルタ 1 つ、WAF の IP セット 2 つである。費用は月 $1 未満。
 - 検証は R17(登録と解除、Allow の優先、`UpdateIPSet` のレート)で確かめる。
+- 2027-01-02 追記: 実装で次のことを決めた。(1) 拒否リスト自身のルール(`DenyIpSet`)によるブロックは数えず、拒否中は期限を延ばさない。数えると、送り続ける限り拒否が無期限になる。(2) まだ拒否していない記録も、最後のブロックから 1 時間で消す。(3) 同時に届いたログで回数を失わないよう、DynamoDB には条件付きで書き、競合したら読み直す。(4) IP セットは Allow と Deny を IPv4 と IPv6 に分けるので、合計 4 つになる。(5) 10,000 件を超えたら、期限が遠い(最近拒否した)ものを残す。
 - 参考:[IP set match rule statement](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-ipset-match.html)、[Using rule actions in AWS WAF](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-action.html)、[AWS WAF quotas](https://docs.aws.amazon.com/waf/latest/developerguide/limits.html)、[UpdateIPSet](https://docs.aws.amazon.com/waf/latest/APIReference/API_waf_UpdateIPSet.html)、[Sending web ACL traffic logs to a CloudWatch Logs log group](https://docs.aws.amazon.com/waf/latest/developerguide/logging-cw-logs.html)、[Amazon DynamoDB の料金](https://aws.amazon.com/dynamodb/pricing/)、[AWS WAF の料金](https://aws.amazon.com/waf/pricing/)
+- 2027-01-02 追記: 2 つの Lambda の `Errors` と、`sync-ipset` が 15 分間動いていないことをアラームで知らせる。同期が止まると、新しい IP が拒否されないだけでなく、期限の切れた IP も拒否されたままになるためである。

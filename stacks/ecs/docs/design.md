@@ -68,7 +68,7 @@ API サーバーのコードに監視サービス専用の SDK が入り込み�
 | 可視化 | Amazon Managed Grafana(AMG) | X-Ray、AMP、CloudWatch を 1 つの画面で見られる。マネージド |
 | アラート | CloudWatch アラーム、SNS、Slack | `practice-terraform` の演習 12 の仕組みを使い回す |
 | 脅威検知 | Amazon GuardDuty | エージェントの管理が要らない。Fargate のランタイムも見られる |
-| データベース | Amazon RDS for PostgreSQL(プライベートサブネット) | 本番で一般的。パスワードは Secrets Manager で管理し、ローテーションする。メトリクスは CloudWatch、DB のスパンは OpenTelemetry、ログは CloudWatch Logs。[ADR-0008](adr/0008-use-rds-for-postgresql-in-private-subnets.md) |
+| データベース | Amazon RDS for PostgreSQL(プライベートサブネット) | 本番で一般的。マスターパスワードは RDS が Secrets Manager で管理し、7 日ごとにローテーションする(Lambda は使わない)。メトリクスは CloudWatch、DB のスパンは OpenTelemetry、ログは CloudWatch Logs。[ADR-0008](adr/0008-use-rds-for-postgresql-in-private-subnets.md) |
 
 自分で運用する監視の部品はない。Collector だけは、アプリと同じタスクのサイドカーとして動かす。
 
@@ -94,7 +94,7 @@ API サーバーのコードに監視サービス専用の SDK が入り込み�
 | --- | --- | --- | --- |
 | トレース | アプリの OpenTelemetry SDK から ADOT Collector へ | AWS X-Ray | Grafana |
 | アプリのメトリクス | アプリの OpenTelemetry SDK から ADOT Collector へ | AMP | Grafana |
-| DB のスパン | アプリの OpenTelemetry SDK(`database/sql` の計装)から ADOT Collector へ | AWS X-Ray | Grafana |
+| DB のスパン | アプリの OpenTelemetry SDK(`pgx` の計装 `otelpgx`。[ADR-0015](adr/0015-instrument-pgx-with-otelpgx.md))から ADOT Collector へ | AWS X-Ray | Grafana |
 | ログ | アプリが標準出力に書き、ECS のログ出力(awslogs)が送る | CloudWatch Logs | Grafana |
 | DB のログ | RDS のログを CloudWatch Logs にエクスポートする | CloudWatch Logs | Grafana |
 | AWS のサービスのメトリクス(ALB、ECS、RDS) | AWS が自動で出す | CloudWatch | Grafana |
@@ -168,11 +168,11 @@ Collector の設定例は [collector-stack.yaml](../examples/otel-go/collector-s
 ## 未確認の点
 
 - 料金はリージョンと時期で変わる。各サービスの単価は、検証の前に料金ページで確かめ、結果の欄に日付と一緒に書く。
-- CloudWatch エージェントで AMP へ送れる範囲は、V1 で確かめる。
-- AMG で X-Ray のトレースから CloudWatch Logs のログへ移れるかは、V5 で確かめる。
-- Secrets Manager のエンドポイント経由でパスワードを取得できるか、ローテーションの Lambda をプライベートサブネットで動かせるか、ローテーション後もアプリが接続できるかは、V12 で確かめる。
-- `database/sql` の計装(`otelsql`)で DB のスパンが取れるか、RDS のログを CloudWatch Logs にエクスポートできるか、RDS のメトリクスを AMG で見られるかは、V11 で確かめる。
-- 踏み台の EC2 から SSM のエンドポイント経由で Session Manager につながり、ポート転送で手元の psql から DB に接続できるか、DB の中身が CloudWatch Logs や S3 に残らないかは、V13 で確かめる。
+- CloudWatch エージェントで AMP へ送れる範囲は、まだ確かめていない。V1 では CloudWatch エージェントを導入していないため、比較は未実施である。
+- AMG で X-Ray のトレースから CloudWatch Logs のログへ移れるかは、まだ確かめていない(V5 は一部確認)。
+- ローテーション後もアプリが DB に接続できるかは、V12 で不合格だった。接続のたびにパスワードを読み直すようにコードを直し、手元の PostgreSQL では接続できることを確かめた。AWS では再検証が必要である。Secrets Manager のエンドポイント経由でパスワードを取得できるかは、V12 の結果に記録がない。
+- V11 は一部確認である。`otelpgx` の計装で DB のスパンが取れることと、CloudWatch Logs に RDS のロググループがあることは確かめた。RDS のメトリクスは AMG で No data になり、RDS のログを AMG で見る確認は記録がない。
+- 踏み台の EC2 から SSM のエンドポイント経由で Session Manager につながり、ポート転送で手元の psql から DB に接続できるか、DB の中身が CloudWatch Logs や S3 に残らないかは、V13 で確かめた(合格)。
 
 ## 参考
 
@@ -193,12 +193,12 @@ Collector の設定例は [collector-stack.yaml](../examples/otel-go/collector-s
 - [Aurora DSQL の SQL の互換性](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/working-with-postgresql-compatibility.html)
 - [AWS Secrets Manager の料金](https://aws.amazon.com/secrets-manager/pricing/)
 - [Secrets Manager のローテーション](https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets.html)
-- [ローテーションのテンプレート](https://docs.aws.amazon.com/secretsmanager/latest/userguide/reference_available-rotation-templates.html)
+- [マネージドローテーション(Lambda を使わない)](https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_managed.html)
 - [RDS のマスターユーザーのパスワードを Secrets Manager で管理する](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-secrets-manager.html)
 - [RDS の IAM 認証(今回の構成では使わない)](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAMDBAuth.html)
 - [PostgreSQL のログを CloudWatch Logs に出力する](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_LogAccess.Concepts.PostgreSQL.html)
 - [RDS の Multi-AZ](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html)
-- [otelsql(database/sql の OpenTelemetry 計装)](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/database/sql/otelsql)
+- [otelpgx(pgx の OpenTelemetry 計装)](https://github.com/exaring/otelpgx)
 - [Systems Manager Session Manager(ポート転送)](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions.html)
 - [Session Manager の VPC エンドポイント](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-private-link.html)
 - [Amazon ECS Exec](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-exec.html)

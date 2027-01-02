@@ -36,13 +36,13 @@ ECS Fargate で動く Go の API を対象に、監視(トレース、メトリ�
 | `examples/otel-go/` | Go と OpenTelemetry のサンプル、Collector の設定例 |
 | `examples/web/` | React + Vite の SPA(本番は nginx のコンテナで配る) |
 | `scripts/` | スクリプト(ADR の書式、Go と Web のパッケージの依存の検査) |
-| `lefthook.yml` | コミット前の検査(ADR の書式、パッケージの依存の向き)の設定 |
-| `.github/` | Dependabot、SonarQube Cloud、検査のワークフロー |
+| `lefthook.yml`(モノレポのルート) | コミット前の検査(ADR の書式、パッケージの依存の向き)の設定 |
+| `.github/`(モノレポのルート) | Dependabot、SonarQube Cloud、検査のワークフロー |
 | `.claude/skills/managing-adrs/`(モノレポのルート) | ADR の書き方 |
 
 ## ローカルで動かす(フロントエンドとバックエンド)
 
-Docker と Docker Compose があれば、リポジトリのルートで次を実行して、バックエンド(Go の API)、フロントエンド(React の Web)、DB(Postgres)をまとめて起動できる。
+Docker と Docker Compose があれば、`stacks/ecs/` で次を実行して、バックエンド(Go の API)、フロントエンド(React の Web)、DB(Postgres)をまとめて起動できる。
 
 ローカルでも本番と同じく、Google のログイン画面で認証する。そのために、自分の Google Cloud プロジェクトで OAuth クライアントを作り、認証情報を `.env` に書いておく(`.env` は git にコミットしない)。手順は [docs/local-development.md](docs/local-development.md) にある。
 

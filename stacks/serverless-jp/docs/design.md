@@ -1,7 +1,7 @@
 # 国内限定を VPC なしで守る構成(API Gateway REST API + リージョナル AWS WAF、Lambda、非公開 S3、Aurora DSQL)
 
 国内限定を守りつつ、VPC も常時費用も置かない構成を決める。
-ecs 構成(stacks/ecs)は国内限定のために VPC と 9 種の VPC エンドポイント(月 $184.0)を置き、
+ecs 構成(stacks/ecs)は国内限定のために VPC と 10 種の VPC エンドポイント(月 $204.4)を置き、
 serverless 構成は費用を 0 に近づけるために国内限定を外して CloudFront を使った。
 serverless-jp 構成は、CloudFront を外して東京リージョンのエンドポイントだけで配信・処理することで、両方を同時に狙う。
 
@@ -17,12 +17,12 @@ serverless-jp 構成は、CloudFront を外して東京リージョンのエン�
 | --- | --- | --- | --- |
 | 通信の経路と処理の場所の国内限定 | ある | **ない。** CloudFront を使う | **ある。** CloudFront を使わない |
 | 実行環境の置き場所 | VPC のプライベートサブネット | VPC の外 | VPC の外 |
-| VPC | あり(エンドポイント 9 種、月 $184.0) | なし | なし |
+| VPC | あり(エンドポイント 10 種、月 $204.4) | なし | なし |
 | 実行基盤 | ECS Fargate(月 $11.25/タスク〜) | Lambda | Lambda |
 | 入口 | ALB(月 $17.74) | CloudFront + Function URL | API Gateway の REST API(東京、リージョナルエンドポイント。SPA と API の共通の入口)+ リージョナル AWS WAF |
 | フロントエンド | ECS の Web サービス | S3 + CloudFront | **非公開の S3 を API Gateway + Lambda で配信** |
 | WAF | ALB に関連付け | CloudFront に関連付け(マネージドルール、レートベース、IP reputation、Bot Control) | **API Gateway の REST API に関連付け(マネージドルール、レートベース、IP reputation、Anonymous IP、Bot Control common、IP セット、動的 IP 拒否)** |
-| 費用の上限 | 固定費として把握できる | CloudFront の Free プランと従量 | WAF のレートベースと IP 拒否、スロットリング、予約同時実行、サインアップ制限、予算で上限を作る(データ転送は完全な上限なし) |
+| 費用の上限 | 固定費として把握できる | CloudFront の Pro 定額、Lambda の予約同時実行、予算で上限を作る(完全な上限ではない) | WAF のレートベースと IP 拒否、スロットリング、予約同時実行、サインアップ制限、予算で上限を作る(データ転送は完全な上限なし) |
 | DB | RDS for PostgreSQL | Aurora DSQL | Aurora DSQL |
 | 証明書 | ACM 東京 | ACM us-east-1(CloudFront 用) | ACM 東京。us-east-1 には証明書を置かない(請求メトリクスのアラームだけ例外) |
 | DB の中身をログに残さない | 守る | 守る | 守る |

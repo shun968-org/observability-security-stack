@@ -57,11 +57,11 @@ GuardDuty は、これらのログを自分で集めなくても分析し、検�
 
 ## 確かめた結果
 
-まだ確かめていない。
+見本の検知結果が Slack に届くことは、検証 V6 で確かめた(合格。[verification.md](../verification.md))。検知の作成から 1 分以内に届いた。
 
 - 単価は AWS Price List(2026-12-16 公開、東京)で確かめた。
 - ランタイム監視の対象(EKS、ECS on Fargate、EC2 で、Lambda は対象外)と、Lambda Protection が VPC の外の Lambda も対象であることは、ドキュメントで確かめた。
-- 実際に検知結果が Slack に届くかは、検証 V6 で確かめる。
+- 見本ではない、実際の脅威の検知は確かめていない。
 
 ## はまりどころ
 

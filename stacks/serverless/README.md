@@ -35,8 +35,8 @@ Lambda の予約同時実行、CloudWatch アラーム、AWS Budgets、CloudFron
 | `examples/otel-go/` | Lambda で動く Go の API、Aurora DSQL の接続とマイグレーション、Collector の設定例 |
 | `examples/web/` | React + Vite の SPA(本番は S3 に置き、CloudFront から配る) |
 | `scripts/` | スクリプト(ADR の書式、Go と Web の依存の向き、Lambda のパッケージ作成) |
-| `lefthook.yml` | コミット前の検査(ADR の書式、パッケージの依存の向き)の設定 |
-| `.github/` | Dependabot、検査のワークフロー |
+| `lefthook.yml`(モノレポのルート) | コミット前の検査(ADR の書式、パッケージの依存の向き)の設定 |
+| `.github/`(モノレポのルート) | Dependabot、検査のワークフロー |
 | `.claude/skills/managing-adrs/`(モノレポのルート) | ADR の書き方 |
 
 ## ローカルで動かす(テストとビルド)

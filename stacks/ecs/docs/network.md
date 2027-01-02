@@ -21,10 +21,12 @@
 | コンテナイメージの取得 | ECR(`ecr.api`、`ecr.dkr`) | インターフェース型 |
 | イメージの本体の取得 | S3 | ゲートウェイ型(無料) |
 | DB のパスワードの取得 | Secrets Manager(`secretsmanager`) | インターフェース型 |
+| 招待メールの送信 | SES(`email`) | インターフェース型 |
 | 踏み台への接続(SSM) | SSM(`ssm`、`ssmmessages`、`ec2messages`) | インターフェース型 |
 
 - ECR、S3、CloudWatch Logs のエンドポイントをタスクの起動のたびに使う理由、ADOT Collector のイメージをプルスルーキャッシュで取り込む方法、固定費と損益分岐は、[ADR-0004](adr/0004-keep-containers-private-and-use-vpc-endpoints.md) の「結果」にある。
-- RDS for PostgreSQL は同じ VPC のプライベートサブネットに置くので、DB 自体へのエンドポイントは要らない(ADR-0008)。タスクからは、DB のセキュリティグループで 5432 だけを許可する。
+- RDS for PostgreSQL は同じ VPC のプライベートサブネットに置くので、DB 自体へのエンドポイントは要らない(ADR-0008)。DB のセキュリティグループは、タスクと踏み台からの 5432 だけを許可する。
+- DB のマスターパスワードは RDS に管理させる(`manage_master_user_password = true`)。ローテーション用の Lambda は置かないので、そのためのセキュリティグループも通信の許可も要らない。公式ドキュメント([Managed rotation for AWS Secrets Manager secrets](https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_managed.html))の原文: "With managed rotation, you don't use an AWS Lambda function to update the secret and the credentials in the database."
 - Secrets Manager と SSM のエンドポイントを足した理由と費用は、ADR-0004、[ADR-0008](adr/0008-use-rds-for-postgresql-in-private-subnets.md)、[ADR-0009](adr/0009-investigate-database-via-ssm-port-forwarding.md) の「結果」にある。
 
 ## セキュリティグループの設定
@@ -33,10 +35,10 @@
 プライベートサブネットに置けば、セキュリティグループを誤っても、インターネットからは届かない。
 置き場所とセキュリティグループの組み合わせで、インターネットから届くかが決まる。
 
-![セキュリティグループの付け方と通信の許可。赤い枠が 1 つのセキュリティグループで、ALB、タスク、DB、VPC エンドポイント、踏み台、ローテーションの Lambda に付く](images/security-groups.png)
+![セキュリティグループの付け方と通信の許可。赤い枠が 1 つのセキュリティグループで、ALB、タスク、Web、DB、VPC エンドポイント、踏み台、プロキシに付く](images/security-groups.png)
 
 図の元は [security-groups.drawio](images/security-groups.drawio) である。
-赤い枠が 1 つのセキュリティグループで、ENI に付く(タスク、RDS、VPC エンドポイント、踏み台、ローテーションの Lambda、ALB)。
+赤い枠が 1 つのセキュリティグループで、ENI に付く(タスク、Web、RDS、VPC エンドポイント、踏み台、ALB、プロキシ)。
 インバウンドとアウトバウンドで向きを分けて許可する通信を決め、送信元・送信先は IP ではなく相手のセキュリティグループで指定する。
 許可した通信の返りは、ステートフルなので逆向きのルールがなくても通る。
 
@@ -52,7 +54,7 @@
 送り元は IP アドレスではなく、相手のセキュリティグループで指定する。
 タスクが受けるのは ALB からのアプリのポートだけで、外へ出るのは VPC エンドポイントと S3 への HTTPS だけである。
 ALB は、OIDC 認証(Google)のために Google のエンドポイントへ HTTPS(443)で出る(ADR-0010)。
-Web タスク用のセキュリティグループ(`aws_security_group.web`)も置き、ALB からの 8080 だけを受けて、外へは VPC エンドポイントへの HTTPS だけを出す(ADR-0011)。
+Web タスク用のセキュリティグループ(`aws_security_group.web`)も置き、ALB からの 8080 だけを受けて、外へは VPC エンドポイントと S3 への HTTPS だけを出す(ADR-0011)。S3 への経路は、ECR のイメージのレイヤーを取るために要る。
 タスクは、ALB の公開鍵を取るプロキシ(`aws_security_group.oidc_proxy`)への 3128 番だけを追加で許可する(ADR-0013)。プロキシはタスクからの接続だけを受け、公開鍵の配布先(CloudFront)へ HTTPS で出る。
 
 ```hcl
@@ -193,13 +195,22 @@ resource "aws_vpc_security_group_ingress_rule" "web_from_alb" {
   to_port                      = 8080
 }
 
-# Web タスクから外へは、VPC エンドポイントへの HTTPS だけ。
+# Web タスクから外へは、VPC エンドポイントと S3 への HTTPS だけ。
 resource "aws_vpc_security_group_egress_rule" "web_to_endpoints" {
   security_group_id            = aws_security_group.web.id
   referenced_security_group_id = aws_security_group.endpoints.id
   ip_protocol                  = "tcp"
   from_port                    = 443
   to_port                      = 443
+}
+
+# ECR のイメージのレイヤーは S3 にあるため、Web のタスクからも S3 のプレフィックスリストへ許可する。
+resource "aws_vpc_security_group_egress_rule" "web_to_s3" {
+  security_group_id = aws_security_group.web.id
+  prefix_list_id    = var.s3_prefix_list_id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
 }
 
 # Web のタスクの GuardDuty のエージェントも、同じ VPC エンドポイント(guardduty-data)へ送る。
@@ -211,7 +222,7 @@ resource "aws_vpc_security_group_egress_rule" "web_to_guardduty" {
   to_port           = 443
 }
 
-# DB:RDS for PostgreSQL。プライベートサブネットに置き、タスクからの 5432 だけを受ける。
+# DB:RDS for PostgreSQL。プライベートサブネットに置き、タスクと踏み台からの 5432 だけを受ける。
 resource "aws_security_group" "db" {
   name   = "orders-db"
   vpc_id = var.vpc_id
@@ -223,36 +234,6 @@ resource "aws_vpc_security_group_ingress_rule" "db_from_task" {
   ip_protocol                  = "tcp"
   from_port                    = 5432
   to_port                      = 5432
-}
-
-# パスワードを入れ替える Secrets Manager のローテーションの Lambda からも 5432 を許可する。
-resource "aws_security_group" "rotation" {
-  name   = "orders-db-rotation"
-  vpc_id = var.vpc_id
-}
-
-resource "aws_vpc_security_group_ingress_rule" "db_from_rotation" {
-  security_group_id            = aws_security_group.db.id
-  referenced_security_group_id = aws_security_group.rotation.id
-  ip_protocol                  = "tcp"
-  from_port                    = 5432
-  to_port                      = 5432
-}
-
-resource "aws_vpc_security_group_egress_rule" "rotation_to_db" {
-  security_group_id            = aws_security_group.rotation.id
-  referenced_security_group_id = aws_security_group.db.id
-  ip_protocol                  = "tcp"
-  from_port                    = 5432
-  to_port                      = 5432
-}
-
-resource "aws_vpc_security_group_egress_rule" "rotation_to_endpoints" {
-  security_group_id            = aws_security_group.rotation.id
-  referenced_security_group_id = aws_security_group.endpoints.id
-  ip_protocol                  = "tcp"
-  from_port                    = 443
-  to_port                      = 443
 }
 
 # DB の中身を調べる踏み台(SSM のポート転送)。インバウンドのルールは置かない。
@@ -286,22 +267,22 @@ resource "aws_vpc_security_group_egress_rule" "bastion_to_endpoints" {
 }
 
 resource "aws_db_instance" "orders" {
-  identifier                      = "orders-db"
-  engine                          = "postgres"
-  instance_class                  = "db.t4g.micro"
-  allocated_storage               = 20
-  storage_type                    = "gp3"
-  storage_encrypted               = true
-  publicly_accessible             = false
-  manage_master_user_password     = true # マスターのパスワードは RDS が Secrets Manager で管理し、7 日ごとにローテーションする
-  db_subnet_group_name            = aws_db_subnet_group.private.name
-  vpc_security_group_ids          = [aws_security_group.db.id]
-  backup_retention_period         = 7
-  skip_final_snapshot             = false
-  multi_az                        = false # 本番は true。検証は費用を抑えて Single-AZ
+  identifier                  = "orders-db"
+  engine                      = "postgres"
+  instance_class              = "db.t4g.micro"
+  allocated_storage           = 20
+  storage_type                = "gp3"
+  storage_encrypted           = true
+  publicly_accessible         = false
+  manage_master_user_password = true # マスターのパスワードは RDS が Secrets Manager で管理し、7 日ごとにローテーションする
+  db_subnet_group_name        = aws_db_subnet_group.private.name
+  vpc_security_group_ids      = [aws_security_group.db.id]
+  backup_retention_period     = 7
+  skip_final_snapshot         = false
+  multi_az                    = false # 本番は true。検証は費用を抑えて Single-AZ
 }
 
-# VPC エンドポイント:タスク、ローテーションの Lambda、踏み台からの HTTPS だけを受ける。
+# VPC エンドポイント:タスク、Web、踏み台からの HTTPS だけを受ける。
 resource "aws_security_group" "endpoints" {
   name   = "orders-api-endpoints"
   vpc_id = var.vpc_id
@@ -315,9 +296,9 @@ resource "aws_vpc_security_group_ingress_rule" "endpoints_from_task" {
   to_port                      = 443
 }
 
-resource "aws_vpc_security_group_ingress_rule" "endpoints_from_rotation" {
+resource "aws_vpc_security_group_ingress_rule" "endpoints_from_web" {
   security_group_id            = aws_security_group.endpoints.id
-  referenced_security_group_id = aws_security_group.rotation.id
+  referenced_security_group_id = aws_security_group.web.id
   ip_protocol                  = "tcp"
   from_port                    = 443
   to_port                      = 443
@@ -402,9 +383,9 @@ resource "aws_ecs_service" "api" {
 | 2. 全ポート(`ip_protocol = "-1"`)を `0.0.0.0/0` に開ける | Collector の 4317、4318 にも届き、誰でも偽のトレースやメトリクスを送り込める |
 | 3. 外へ全部許可する | 侵入されたとき、インターネットの任意の宛先へ出られ、持ち出しを止められない |
 | 4. パブリックサブネットに置き、`assign_public_ip = true` にする | 1〜3 の誤りが、そのままインターネットに公開される |
-| 5. DB のセキュリティグループを `0.0.0.0/0` に開ける(または `publicly_accessible = true` にする) | VPC 内の任意のリソースから DB に届く。パブリックサブネットに置くとインターネットからも届く。DB の SG はタスクの SG からの 5432 だけを許可する |
+| 5. DB のセキュリティグループを `0.0.0.0/0` に開ける(または `publicly_accessible = true` にする) | VPC 内の任意のリソースから DB に届く。パブリックサブネットに置くとインターネットからも届く。DB の SG はタスクと踏み台の SG からの 5432 だけを許可する |
 
-- 例は Terraform 1.17.3、AWS provider 6.75.0 で `terraform validate` と `terraform fmt -check` が通ることを確かめた(2026-12-29)。実際の AWS には作っていない。
+- 例は Terraform 1.17.3、AWS provider 6.75.0 で `terraform validate` と `terraform fmt -check` が通ることを確かめた(2027-01-02)。実際の AWS には作っていない。
 - `aws_security_group` で作ると、AWS が既定で付ける「外へ全部許可」のルールを Terraform が消す。外への通信は、必要なものを明示して足す。
 - ルールは `aws_security_group` の中に書かず、`aws_vpc_security_group_ingress_rule` と `aws_vpc_security_group_egress_rule` で 1 つずつ書く。AWS provider の推奨の書き方である。
 

@@ -76,3 +76,127 @@ jobs:
       - name: Check ADR format
         working-directory: stacks/serverless-jp
         run: scripts/check-adr-format.sh docs/adr/*.md
+
+      - name: Check Go layering
+        working-directory: stacks/serverless-jp
+        run: scripts/check-go-layering.sh
+
+      - name: Check Web layering
+        working-directory: stacks/serverless-jp
+        run: scripts/check-web-layering.sh
+
+      - name: Check shell scripts
+        working-directory: stacks/serverless-jp
+        run: shellcheck scripts/*.sh
+
+  serverless-jp-go:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: stacks/serverless-jp/examples/otel-go
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          # テスト用の使い捨ての DB で、外からは届かない。
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: stacks/serverless-jp/examples/otel-go/go.mod
+          cache-dependency-path: stacks/serverless-jp/examples/otel-go/go.sum
+
+      - name: Check format
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        env:
+          TEST_DATABASE_DSN: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+        run: go test ./...
+
+      - name: Build for Lambda
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: arm64
+        run: go build -tags lambda.norpc -o /dev/null ./cmd/api && go build -tags lambda.norpc ./...
+
+  serverless-jp-web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: stacks/serverless-jp/examples/web
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: stacks/serverless-jp/examples/web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npx vitest run
+
+      - name: Build
+        env:
+          VITE_COGNITO_USER_POOL_ID: ap-northeast-1_example
+          VITE_COGNITO_CLIENT_ID: example
+        run: npm run build
+
+      - name: Check file size
+        run: ../../scripts/check-web-size.sh
+
+  serverless-jp-terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: stacks/serverless-jp/terraform
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+
+      - name: Set up TFLint
+        uses: terraform-linters/setup-tflint@v6
+
+      - name: Check format
+        run: terraform fmt -check -recursive -diff
+
+      # どの手順も AWS には接続しない(state は使わず、テストの provider はモックである)。
+      - name: Init
+        run: terraform init -backend=false -input=false
+
+      - name: Validate
+        run: terraform validate
+
+      - name: Lint
+        run: tflint
+
+      - name: Test
+        run: terraform test

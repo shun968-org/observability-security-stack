@@ -40,7 +40,7 @@ Lambda が S3 からオブジェクトを取得して返す。静的配信のル
 | ECS + ALB(ecs 構成) | 外す | 国内限定は守れるが、タスクの常時費用とコンテナの管理が戻る |
 
 - 独自ドメインは、API Gateway のリージョナルカスタムドメイン(ACM 東京)でフロントエンドと API の両方に使える。ADR-0002 で「持てない」としていた不利益は解消した。
-- SPA のパスルーティングは、Lambda が拡張子のないパスや見つからないパスに `index.html` を返す(またはハッシュルーティングにする)。詳細は [ADR-0006](adr/0006-serve-spa-through-api-gateway-and-lambda.md) の「結果」にある。
+- SPA の画面は URL のハッシュで切り替え、存在しないパスは 404 にする。理由は [ADR-0013](adr/0013-route-spa-by-hash.md) にある。
 - Lambda の同期レスポンスは 6 MB までである(公式ドキュメント: "Invocation payload (request and response): 6 MB each for request and response (synchronous)")。それより大きい静的ファイルは置かない。
 - 費用の上限と、データ転送量に完全な上限がないことは、[abuse-and-cost.md](abuse-and-cost.md) の「費用の上限」に書いた。
 
@@ -74,6 +74,7 @@ REST API のステージにリージョナル AWS WAF の Web ACL を関連付�
 
 - ルートは、`GET /` と `GET /{proxy+}` を静的配信(オーサライザーなし)、`ANY /api/{proxy+}` を API(`COGNITO_USER_POOLS`)にする。REST API は具体的なリソースを優先するので、`/api/*` は `/api/{proxy+}` の API の Lambda に届き、それ以外のパスは `/{proxy+}` の静的配信に届く。
 - オーサライザーのトークンソースは `Authorization` ヘッダーにする。スコープを指定しない場合は ID トークン、スコープを指定する場合はアクセストークンで検証される(公式ドキュメント)。クレームは `$context.authorizer.claims` で Lambda に渡る。
+- ログイン画面は SPA に作り、東京のユーザープール API を SRP で直接呼ぶ。Cognito のホストされた画面は、独自ドメインが CloudFront を通り、プレフィックスドメインも国内で完結することを確認できないので使わない([ADR-0012](adr/0012-build-login-page-in-spa.md))。
 - WAF を付ける決定とルールは [ADR-0009](adr/0009-use-rest-api-and-regional-waf.md) と [ADR-0010](adr/0010-dynamic-ip-deny-list.md)、[abuse-and-cost.md](abuse-and-cost.md) の「費用の上限」にある。
 
 ## データベース(Aurora DSQL)
@@ -94,7 +95,7 @@ DSQL のパブリックエンドポイントは東京リージョンにあるの
 - DSQL のパブリックエンドポイントは既定で公開されている(公式ドキュメントの [domestic-only.md](domestic-only.md) の「国内限定の根拠」)。東京のクラスタエンドポイントと IAM のトークン、TLS で使う。エンドポイント自体を非公開にするなら PrivateLink のインターフェースエンドポイントが 2 種要るが、VPC と費用が戻るので採らない。
 
 - 接続プールの持ち方(モジュールスコープ、最大接続数 1〜3、最大寿命 55 分、公式の Go 向けコネクタ)と、DB の中身を調べるときの手順は、[ADR-0001](adr/0001-use-lambda-and-dsql.md) の「結果」にある。
-- 実行ロールに `dsql:DbConnect` の権限を付ける。接続は TLS が必須(`sslmode=require` 以上)。
+- API の Lambda は専用の DB ロール `orders_api` で接続し、実行ロールには `dsql:DbConnect` だけを付ける。接続は TLS が必須(`sslmode=require` 以上)。
 - 20 GB のストレージで、DPU が無料枠(月 10 万 DPU)に収まるなら月 $7.60(19 GB × $0.40)である。通常時(API 20 万リクエスト、1 リクエスト 1 DPU と仮定)は 10 万 DPU を超えるので、+$1.00 で月 $8.60 になる。
 
 ## 計測と収集(OpenTelemetry、ADOT の Lambda レイヤー)

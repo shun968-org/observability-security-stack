@@ -408,3 +408,45 @@ S3 バケット: 0件
 IAM ロール(obs-sec): 0件
 ACM: 0件
 SES: 0件
+## RDS(PostgreSQL)のログの抜粋(ロググループを消す前に保存。時刻は UTC)
+[2027-01-02 14:31:44] 期間 2027-01-02 03:46:09 〜 2027-01-02 05:22:49、全 234 行
+- V12: 認証の失敗(password authentication failed / 28P01 / FATAL)
+0
+- V12: ローテーション(04:03:50)の前後と、新しい接続(05:04:23、05:04:27)の前後の行
+2027-01-02 04:02:49 UTC::@:[1361]:LOG:  checkpoint starting: time
+2027-01-02 04:02:56 UTC::@:[1361]:LOG:  checkpoint complete: wrote 74 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=7.040 s, sync=0.002 s, total=7.048 s; sync files=61, longest=0.002 s, average=0.001 s; distance=65633 kB, estimate=65633 kB; lsn=0/14000838, redo lsn=0/10018FD8
+2027-01-02 05:02:49 UTC::@:[1361]:LOG:  checkpoint starting: time
+2027-01-02 05:02:49 UTC::@:[1361]:LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.203 s, sync=0.002 s, total=0.210 s; sync files=3, longest=0.001 s, average=0.001 s; distance=131071 kB, estimate=131071 kB; lsn=0/44000488, redo lsn=0/44000430
+- V5: users の照会の失敗の件数(500 を 45 件と 40 件起こした)
+85
+- V5: たどったトレース(14:13:48)と同じ時刻の行
+2027-01-02 05:13:48 UTC:<PRIVATE_IP>(37406):<EMAIL>:[5039]:ERROR:  relation "users" does not exist at character 49
+2027-01-02 05:13:48 UTC:<PRIVATE_IP>(37406):<EMAIL>:[5039]:STATEMENT:  SELECT email, role, created_at, updated_at FROM users WHERE email = $1
+## AWS が自動で作った 3 つ(ロググループ 2 つ、ECR のリポジトリ 1 つ)を削除
+[2027-01-02 14:31:51] 削除の確認
+ECS クラスター: 0件
+RDS インスタンス: 0件
+RDS スナップショット: 0件
+RDS 自動バックアップ: 0件
+VPC エンドポイント: 0件
+ALB: 0件
+ターゲットグループ: 0件
+EC2(終了済みを除く): 0件
+EBS ボリューム: 0件
+Elastic IP: 0件
+ENI: 0件
+VPC(既定を除く): 0件
+AMG: 0件
+AMP: 0件
+GuardDuty: 0件
+WAF: 0件
+ロググループ: (別の用途のロググループ 3 つ)
+シークレット(削除予定を含む): obs-sec-stack/google-oauth 2027-01-02T14:29:14.955000+09:00
+ECR: 0件
+アラーム: 0件
+SNS: 0件
+S3 バケット: 0件
+ホストゾーン: <DOMAIN>.
+IAM ロール(obs-sec): 0件
+ACM: 0件
+SES: 0件

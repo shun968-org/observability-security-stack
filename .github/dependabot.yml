@@ -50,6 +50,25 @@ updates:
     schedule:
       interval: "weekly"
 
+  # 国内限定のサーバーレス構成(stacks/serverless-jp)
+  # Go の依存(OpenTelemetry の SDK、AWS SDK、Aurora DSQL のコネクタなど)。
+  - package-ecosystem: "gomod"
+    directory: "/stacks/serverless-jp/examples/otel-go"
+    schedule:
+      interval: "weekly"
+
+  # Web の npm の依存(React、Vite、Cognito の SDK など)。
+  - package-ecosystem: "npm"
+    directory: "/stacks/serverless-jp/examples/web"
+    schedule:
+      interval: "weekly"
+
+  # Terraform の provider(aws)。
+  - package-ecosystem: "terraform"
+    directory: "/stacks/serverless-jp/terraform"
+    schedule:
+      interval: "weekly"
+
   # GitHub Actions のアクションのバージョン。
   - package-ecosystem: "github-actions"
     directory: "/"

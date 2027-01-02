@@ -34,7 +34,7 @@
 
 ログインには自分の Google アカウントを使う。ダミーのアカウントは使わない(テスト用のアカウントは自動テストの中だけに出てくる)。
 
-リポジトリのルートで、`.env` を用意してから起動する。`.env` は git にコミットしない。
+`stacks/ecs/` で、`.env` を用意してから起動する。`.env` は git にコミットしない。
 
 ```sh
 cp .env.example .env
@@ -80,6 +80,12 @@ curl -sS -b "_oauth2_proxy=<ブラウザの Cookie の値>" http://localhost:300
 curl -i -b "_oauth2_proxy=<ブラウザの Cookie の値>" http://localhost:3000/logout
 ```
 
+本番の `/logout`(Web の nginx)とローカルの `/logout`(疑似 ALB)の応答は、次のスクリプトでまとめて検査できる。Google のログインも `.env` も要らない。
+
+```sh
+scripts/check-web-logout.sh
+```
+
 ## 招待メールの確認
 
 ユーザ管理画面の「ユーザーを登録」で新しい email を登録すると、API が招待メールを送る。ローカルでは compose の `mailpit` が受け取る。
@@ -101,6 +107,7 @@ npm run dev
 
 - http://localhost:5173 で開く。
 - `/api` へのリクエストは `http://localhost:8080`(compose の API)にプロキシされる。
+- ログインを通さない(`AUTH_DEV_EMAIL` のユーザーとして動く)ので、「ログアウト」は使えない。ログアウトは http://localhost:3000 で確かめる。
 
 ## DB への接続(DBeaver)
 
@@ -183,7 +190,7 @@ Vitest で実行し、カバレッジは lcov で `examples/web/coverage/lcov.in
 | --- | --- | --- |
 | 認証 | ALB の OIDC(Google)。アプリは `x-amzn-oidc-data` の署名と `signer` を検証してから email を使う(ADR-0013) | `oauth2-proxy` が Google の OIDC で認証し、疑似 ALB(`local-alb`)が `x-amzn-oidc-data` を付ける。ローカルでは `ALB_ARN` を設定しないので署名は検証しない。API を直接叩くときは `AUTH_DEV_EMAIL`(`INITIAL_ADMIN_EMAIL` と同じ) |
 | DB 接続 | Secrets Manager からパスワードを取得して RDS に接続する | `DATABASE_DSN` で Postgres に直接接続する |
-| ログとトレース | ADOT Collector から X-Ray、AMP、CloudWatch Logs へ送る | `OTEL_SDK_DISABLED=true` で無効にする |
+| ログとトレース | トレースとメトリクスは ADOT Collector から X-Ray、AMP へ送る。ログは標準出力に書き、ECS の awslogs が CloudWatch Logs へ送る | ADOT Collector を置かない。ログは標準出力に出るだけである。`compose.yaml` は `OTEL_SDK_DISABLED=true` を渡しているが、API も使っている Go の SDK(v1.48.0)もこの変数を読まないので、トレースとメトリクスは無効にならない |
 | 配信 | ALB がパスで `/` を Web、`/api` を API に振り分ける | nginx が `/api/` を `http://api:8080` にプロキシする |
 | 初期 admin | Terraform の `initial_admin_email` | `INITIAL_ADMIN_EMAIL`(`.env`)。ダミーのシードは使わない |
 | 招待メール | Amazon SES(API、VPC エンドポイント `email` 経由) | Mailpit(SMTP、http://localhost:8025 で確認) |
@@ -194,4 +201,4 @@ Vitest で実行し、カバレッジは lcov で `examples/web/coverage/lcov.in
 - `.env` には自分の Google アカウントの email と OAuth クライアントの認証情報を書く。`.env` は git にコミットしない(`.gitignore` に入っている)。
 - ローカルの OAuth クライアントは `http://localhost:3000/oauth2/callback` をリダイレクト URI にした開発専用のもの。本番のクライアントとは分ける。
 - 認証情報やパスワードを git に書かない。`compose.yaml` の値はローカル専用の固定値である。
-- 疑似 ALB(`dev/local-alb/`)はローカル専用で、本番の構成(Terraform)には含めない。本番の `/logout` は ALB が処理する。
+- 疑似 ALB(`dev/local-alb/`)はローカル専用で、本番の構成(Terraform)には含めない。本番の `/logout` は Web の nginx が処理し、ALB の認証セッション Cookie を消して `/signed-out` へ移す([ADR-0016](adr/0016-expire-alb-session-cookie-in-web-on-logout.md))。ローカルでは疑似 ALB が先に処理するので、Web の nginx の `/logout` には届かない。

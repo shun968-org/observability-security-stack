@@ -41,7 +41,8 @@ services:
       # ローカル専用: ALB の x-amzn-oidc-data ヘッダがないとき(API を直接叩くとき)、
       # この email で認証されたものとして扱う。本番の Terraform には設定しない。
       AUTH_DEV_EMAIL: *initial_admin_email
-      # ローカル専用: ADOT Collector がないので OpenTelemetry を無効にする。
+      # ローカル専用: ADOT Collector がないので OpenTelemetry を無効にする意図で渡している。
+      # ただし、API も使っている Go の SDK(v1.48.0)もこの変数を読まないので、実際には無効にならない。
       OTEL_SDK_DISABLED: "true"
       # 初期 admin の email。users が空のときだけ投入する。
       INITIAL_ADMIN_EMAIL: *initial_admin_email

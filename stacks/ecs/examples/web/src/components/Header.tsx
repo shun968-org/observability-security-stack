@@ -1,10 +1,11 @@
 import { ROLE_LABELS, type Me } from '../api/client';
+import { LogoutButton } from './LogoutButton';
 
 interface HeaderProps {
   me: Me;
 }
 
-// ヘッダー。ログイン中のユーザ情報とログアウトのリンクを表示する。
+// ヘッダー。ログイン中のユーザ情報とログアウトのボタンを表示する。
 // ログイン画面は持たない(ALB の OIDC 認証が未認証のリクエストを Google にリダイレクトする)。
 export function Header({ me }: HeaderProps) {
   return (
@@ -25,9 +26,7 @@ export function Header({ me }: HeaderProps) {
           ) : (
             <span className="identity-groups-empty">グループなし</span>
           )}
-          <a className="logout-link" href="/logout">
-            ログアウト
-          </a>
+          <LogoutButton />
         </div>
       </div>
     </header>

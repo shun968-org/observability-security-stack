@@ -5,7 +5,7 @@ sandbox のアカウント(東京)で行った検証のログと画面を、外�
 ## 2027-01-02
 
 - 結果の一覧は [verification.md](../verification.md)、コマンドと出力は [cli-log-2027-01-02.txt](cli-log-2027-01-02.txt)、手順と合格の基準は [plan-2027-01-02.md](plan-2027-01-02.md) にある。
-- 画像は 15 枚とも実際の画面で、加工は切り抜きと塗りつぶしだけである。値は書き換えていない。
+- 画像は 16 枚とも実際の画面で、加工は切り抜きと塗りつぶしだけである。値は書き換えていない。
 - PNG に再保存し、画素のデータ以外(テキスト、EXIF、作成時刻など)を除いた。
 - 画面に出る `verify-*@example.com` と `new-member@example.com` は、検証用の架空のアドレスである。
 
@@ -23,6 +23,7 @@ sandbox のアカウント(東京)で行った検証のログと画面を、外�
 | `blocked-reload.png` | R16 | ブロックされたまま読み込み直したとき | なし |
 | `slack-budget-guardduty.png` | R5、R15 | 予算と GuardDuty の見本の通知 | アカウント ID |
 | `slack-estimated-charges.png` | R15 | us-east-1 の概算料金のアラーム(`set-alarm-state`) | アカウント ID |
+| `slack-api-concurrency.png` | R12、R15 | 予約同時実行(5)に達したときの API の同時実行のアラーム(実際の負荷) | アカウント ID |
 | `slack-record-blocked-errors.png` | R17 | `record-blocked` の失敗のアラーム | アカウント ID |
 | `slack-sync-errors.png` | R17 | `sync-ipset` の失敗のアラーム | アカウント ID |
 | `slack-sync-stopped.png` | R17 | 同期の停止のアラーム(5 分 × 3 回に直したあと) | アカウント ID |

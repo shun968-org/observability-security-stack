@@ -66,7 +66,7 @@ API サーバーのコードに監視サービス専用の SDK が入り込み�
 | アプリのメトリクス | Amazon Managed Service for Prometheus(AMP) | PromQL で集計できる。マネージド。基準 5、6 |
 | AWS のサービスのメトリクスとログ | CloudWatch | 最初からここに出る。基準 3 |
 | 可視化 | Amazon Managed Grafana(AMG) | X-Ray、AMP、CloudWatch を 1 つの画面で見られる。マネージド |
-| アラート | CloudWatch アラーム、SNS、Slack | `practice-terraform` の演習 12 の仕組みを使い回す |
+| アラート | CloudWatch アラーム、SNS、Amazon Q Developer、Slack | `practice-terraform` の演習 12 の仕組みを使い回す。Amazon Q Developer は東京リージョンの外で処理される([公式ドキュメント](https://docs.aws.amazon.com/chatbot/latest/adminguide/chatbot-regions.html)) |
 | 脅威検知 | Amazon GuardDuty | エージェントの管理が要らない。Fargate のランタイムも見られる |
 | データベース | Amazon RDS for PostgreSQL(プライベートサブネット) | 本番で一般的。マスターパスワードは RDS が Secrets Manager で管理し、7 日ごとにローテーションする(Lambda は使わない)。メトリクスは CloudWatch、DB のスパンは OpenTelemetry、ログは CloudWatch Logs。[ADR-0008](adr/0008-use-rds-for-postgresql-in-private-subnets.md) |
 

@@ -70,7 +70,7 @@ ecs 構成の 4 つのうち、次の 3 つは serverless-jp 構成でも守る�
 | アプリのメトリクス | Amazon Managed Service for Prometheus(AMP) | PromQL で集計できる。最初の 40M サンプルと 10 GB の保存が無料 |
 | AWS のサービスのメトリクスとログ | CloudWatch | 最初からここに出る(基準 3) |
 | 可視化 | Amazon Managed Grafana(AMG) | X-Ray、AMP、CloudWatch を 1 つの画面で見られる |
-| アラート | CloudWatch アラーム、SNS、Amazon Q Developer、Slack | ecs 構成と同じ仕組みを使い回す |
+| アラート | CloudWatch アラーム、SNS、Amazon Q Developer、Slack | ecs 構成と同じ仕組みを使い回す。Amazon Q Developer は東京リージョンの外で処理される(ADR-0005) |
 | 脅威検知 | Amazon GuardDuty(Lambda Protection) | Lambda のネットワーク活動を分析する |
 
 ## 構成

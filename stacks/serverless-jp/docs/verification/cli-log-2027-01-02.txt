@@ -84,6 +84,25 @@ INSERT 0 2
 2027-01-02T16:33:00+09:00	1.0
 2027-01-02T16:35:00+09:00	1.0
 
+# [2027-01-02 18:55:46] 60 分を超える試験のやり直し: API の Lambda を 3 分おきに直接呼び、注文の作成と GET /api/me を 28 回ずつ行った(17:33:33〜18:54:33)。1 回目の試験は、負荷に使った Cognito の ID トークンが 1 時間で切れて呼び出しが減り、同じ実行環境の記録が 59 分 19 秒で終わったため、Cognito を通さない方法に替えた
+
+[2027-01-02 18:55:46] $ r3b.log の先頭と末尾
+2027-01-02 17:33:33 回=1 POST /api/orders 応答=201 RequestId: c912db4a-c7b7-4a0f-8192-e2ce94619a94 	Duration: 653.57 ms Duration: 1299 ms Init Duration: 645.09 ms
+2027-01-02 17:33:34 回=1 GET /api/me 応答=200 RequestId: 8602fd4a-3434-4dfc-98ce-82d03ef93846 	Duration: 110.21 ms Duration: 111 ms
+...
+2027-01-02 18:54:32 回=28 POST /api/orders 応答=201 RequestId: a5acf18e-af59-4aaf-806e-ee8013edfa65 	Duration: 161.97 ms Duration: 162 ms
+2027-01-02 18:54:33 回=28 GET /api/me 応答=200 RequestId: fc67768f-2ad9-4ae0-9e74-8c89ba5ff352 	Duration: 78.73 ms Duration: 79 ms
+応答が 200 と 201 以外: 0 件
+
+[2027-01-02 18:55:46] $ 呼び出しの RequestId を Lambda のログの REPORT 行と突き合わせ、ログストリーム(=実行環境)ごとに数える
+REPORT 行 73 呼び出し 56 ログと一致 56
+2027/01/02/[$LATEST]f2ceac59f64a4ed9aa2fe982eeaf5e49 56 回 17:33:33 〜 18:54:33 長さ 1:21:00
+
+[2027-01-02 18:56:06] $ aws cloudwatch get-metric-statistics --namespace AWS/AuroraDSQL --metric-name DbConnectCallCount(1 分ごと、17:30〜18:55)
+2027-01-02T17:34:00+09:00	1.0
+2027-01-02T18:31:00+09:00	1.0
+2027-01-02T18:34:00+09:00	1.0
+
 ## R4: テレメトリの 3 つの保存先
 
 [2027-01-02 15:13:13] $ psql(admin) -c "ALTER TABLE app.orders RENAME TO orders_verify"(API の 500 を起こす)
@@ -167,6 +186,47 @@ arn:aws:sns:ap-northeast-1:<ACCOUNT_ID>:obs-sec-jp-findings	https
 終了コード 0
 
 # [2027-01-02 15:39:22] 15:24:47 と 15:34:17 に検知された見本は、どちらも同じ分のうちに SNS へ公開され、Slack に届いた(Slack の投稿時刻 15:24、15:34)。15:09:12 の 1 件目(検知器の作成から約 4 分後)は、EventBridge の MatchedEvents に出ず、Slack にも届かなかった
+
+# [2027-01-02 18:52:06] 通知も国内で処理する案の検証: SNS → Lambda → SES(東京)→ SES のメール受信(東京)→ S3(東京)。この構成は検証用で、スタックとは別の state で作った
+
+[2027-01-02 18:53:20] $ aws sesv2 get-email-identity(検証用のサブドメイン。東京)
+True	SUCCESS
+
+[2027-01-02 18:53:21] $ aws guardduty create-sample-findings --finding-types UnauthorizedAccess:Lambda/MaliciousIPCaller.Custom
+作成した
+
+[2027-01-02 18:53:22] $ aws guardduty create-sample-findings --finding-types UnauthorizedAccess:Lambda/TorClient
+作成した
+
+[2027-01-02 18:53:23] $ aws guardduty create-sample-findings --finding-types Backdoor:Lambda/C&CActivity.B
+作成した
+
+[2027-01-02 18:55:47] $ 東京の S3 に届いたメールのヘッダーを読む(受信時刻は日本時間)
+18:53:28 受信 | UnauthorizedAccess:Lambda/TorClient | 送信元 e234-10.smtp-out.ap-northeast-1.amazonses.com | 受信側 inbound-smtp.ap-northeast-1.amazonaws.com | spf=pass dkim=pass dkim=pass dmarc=none
+18:53:29 受信 | UnauthorizedAccess:Lambda/MaliciousIPCaller.Custom | 送信元 e234-12.smtp-out.ap-northeast-1.amazonses.com | 受信側 inbound-smtp.ap-northeast-1.amazonaws.com | spf=pass dkim=pass dkim=pass dmarc=none
+18:53:35 受信 | Backdoor:Lambda/C&CActivity.B | 送信元 e234-10.smtp-out.ap-northeast-1.amazonses.com | 受信側 inbound-smtp.ap-northeast-1.amazonaws.com | spf=pass dkim=pass dkim=pass dmarc=none
+
+[2027-01-02 18:55:47] $ aws logs tail /aws/lambda/obs-sec-jp-verify-ses(SNS の発行時刻と、送信に使った SES のエンドポイント)
+2027-01-02T09:53:28 {"sns": "175de2d9-e66e-559b-bd1c-816b2d3958eb", "topic": "obs-sec-jp-findings", "published": "2027-01-02T09:53:27.296Z", "ses": "010601a2d5d1866a-31367cf0-9fad-4b27-98a8-9074b51a97d2-000000", "endpoint": "https://email.ap-northeast-1.amazonaws.com"}
+2027-01-02T09:53:29 {"sns": "49580a00-ae62-5f77-8d4b-69b2653ba139", "topic": "obs-sec-jp-findings", "published": "2027-01-02T09:53:29.280Z", "ses": "010601a2d5d18b43-3d58df21-1be9-42bc-955f-9253cb1877ee-000000", "endpoint": "https://email.ap-northeast-1.amazonaws.com"}
+2027-01-02T09:53:35 {"sns": "8850102e-f734-501a-95bb-739c3c6b748c", "topic": "obs-sec-jp-findings", "published": "2027-01-02T09:53:35.454Z", "ses": "010601a2d5d1a34f-2fe3edbf-8cb2-4f36-bf8a-2633aa7e3266-000000", "endpoint": "https://email.ap-northeast-1.amazonaws.com"}
+
+[2027-01-02 18:55:48] $ aws s3api get-bucket-location(メールを受けたバケット)
+ap-northeast-1
+
+[2027-01-02 18:59:38] $ 届いたメールと、Lambda のログにある SNS の発行時刻を突き合わせる(検知結果 3 件と、R12 の負荷で鳴ったアラーム 3 件)
+SNS の発行 18:53:27 | 受信 18:53:28 | obs-sec-jp-findings | GuardDuty finding
+SNS の発行 18:53:29 | 受信 18:53:29 | obs-sec-jp-findings | GuardDuty finding
+SNS の発行 18:53:35 | 受信 18:53:35 | obs-sec-jp-findings | GuardDuty finding
+SNS の発行 18:56:30 | 受信 18:56:31 | obs-sec-jp-alarms | ALARM: "obs-sec-jp-static-throttles" in Asia Pacific (Tokyo)
+SNS の発行 18:56:34 | 受信 18:56:34 | obs-sec-jp-alarms | ALARM: "obs-sec-jp-api-concurrency" in Asia Pacific (Tokyo)
+SNS の発行 18:56:49 | 受信 18:56:50 | obs-sec-jp-alarms | ALARM: "obs-sec-jp-api-throttles" in Asia Pacific (Tokyo)
+送信 6 届いた 6
+
+[2027-01-02 18:59:39] $ アラームのメールのヘッダー
+18:56:31 受信 | obs-sec-jp-static-throttles ALARM | 送信元 e234-11.smtp-out.ap-northeast-1.amazonses.com | 受信側 inbound-smtp.ap-northeast-1.amazonaws.com | spf=pass dkim=pass dkim=pass dmarc=none
+18:56:34 受信 | obs-sec-jp-api-concurrency ALARM | 送信元 e234-9.smtp-out.ap-northeast-1.amazonses.com | 受信側 inbound-smtp.ap-northeast-1.amazonaws.com | spf=pass dkim=pass dkim=pass dmarc=none
+18:56:50 受信 | obs-sec-jp-api-throttles ALARM | 送信元 e234-10.smtp-out.ap-northeast-1.amazonses.com | 受信側 inbound-smtp.ap-northeast-1.amazonaws.com | spf=pass dkim=pass dkim=pass dmarc=none
 
 ## R6: 使わない月の費用
 
@@ -564,6 +624,136 @@ Count 72480.0
 4XXError 36633.0
 5XXError 0.0
 TotalDPU 286.76224187402335
+
+[2027-01-02 18:55:27] $ aws lambda get-account-settings(上限の引き上げ後)
+1000	1000
+
+[2027-01-02 18:55:28] $ terraform apply(enable_lambda_reserved_concurrency を true に変更)
+aws_lambda_function.this["static"]: Modifications complete after 1s [id=obs-sec-jp-static]
+aws_lambda_function.this["api"]: Modifications complete after 1s [id=obs-sec-jp-api]
+Apply complete! Resources: 0 added, 2 changed, 0 destroyed.
+
+[2027-01-02 18:55:32] $ aws lambda get-function-concurrency(予約の値)
+api 5
+static 5
+
+[2027-01-02 18:56:34] $ 予約の枠が埋まっている間に、API Gateway 経由で / を 1 秒おきに 10 回(IPv4、ブラウザの User-Agent)
+      5 200
+      5 500
+
+[2027-01-02 18:58:35] $ Lambda を直接、20 並列で 180 秒呼び続けた結果(API。10 秒ごと。再試行なし)
+18:55:34 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2330,"応答 200":562}
+18:55:44 {"応答 200":663,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2418}
+18:55:54 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2423,"応答 200":662}
+18:56:04 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2431,"応答 200":668}
+18:56:14 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2433,"応答 200":665}
+18:56:24 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2442,"応答 200":658}
+18:56:34 {"応答 200":655,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2430}
+18:56:44 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2430,"応答 200":666}
+18:56:54 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2434,"応答 200":667}
+18:57:04 {"応答 200":666,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2444}
+18:57:14 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2424,"応答 200":666}
+18:57:24 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2435,"応答 200":664}
+18:57:34 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2416,"応答 200":653}
+18:57:44 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2422,"応答 200":652}
+18:57:54 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2432,"応答 200":654}
+18:58:04 {"応答 200":665,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2422}
+18:58:14 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2420,"応答 200":664}
+18:58:24 {"応答 200":675,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2430}
+18:58:34 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":16,"応答 200":4}
+合計 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":43632,"応答 200":11829}
+
+[2027-01-02 18:58:35] $ Lambda を直接、20 並列で 180 秒呼び続けた結果(静的配信。10 秒ごと。再試行なし)
+18:55:34 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2044,"応答 200":1127}
+18:55:44 {"応答 200":1262,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2080}
+18:55:54 {"応答 200":1240,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2092}
+18:56:04 {"応答 200":1245,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2088}
+18:56:14 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2105,"応答 200":1243}
+18:56:24 {"応答 200":1256,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2097}
+18:56:34 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2085,"応答 200":1263}
+18:56:44 {"応答 200":1238,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2111}
+18:56:54 {"応答 200":1243,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2090}
+18:57:04 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2086,"応答 200":1253}
+18:57:14 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2083,"応答 200":1262}
+18:57:24 {"応答 200":1266,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2093}
+18:57:34 {"応答 200":1260,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2070}
+18:57:44 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2095,"応答 200":1255}
+18:57:54 {"応答 200":1254,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2094}
+18:58:04 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2093,"応答 200":1238}
+18:58:14 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2085,"応答 200":1248}
+18:58:24 {"応答 200":1236,"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":2111}
+18:58:34 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":15,"応答 200":5}
+合計 {"TooManyRequestsException ReservedFunctionConcurrentInvocationLimitExceeded":37617,"応答 200":22394}
+
+[2027-01-02 18:58:47] $ aws cloudwatch get-metric-statistics --namespace AWS/Lambda(1 分ごと。ConcurrentExecutions は最大、ほかは合計。18:54〜19:00)
+== api ConcurrentExecutions
+2027-01-02T18:54:00+09:00	1.0
+2027-01-02T18:55:00+09:00	5.0
+2027-01-02T18:56:00+09:00	5.0
+2027-01-02T18:57:00+09:00	5.0
+2027-01-02T18:58:00+09:00	5.0
+== api Throttles
+2027-01-02T18:54:00+09:00	0.0
+2027-01-02T18:55:00+09:00	5976.0
+2027-01-02T18:56:00+09:00	14600.0
+2027-01-02T18:57:00+09:00	13882.0
+2027-01-02T18:58:00+09:00	3392.0
+== api Invocations
+2027-01-02T18:54:00+09:00	2.0
+2027-01-02T18:55:00+09:00	1562.0
+2027-01-02T18:56:00+09:00	3973.0
+2027-01-02T18:57:00+09:00	3843.0
+2027-01-02T18:58:00+09:00	1055.0
+== static ConcurrentExecutions
+2027-01-02T18:55:00+09:00	5.0
+2027-01-02T18:56:00+09:00	5.0
+2027-01-02T18:57:00+09:00	5.0
+2027-01-02T18:58:00+09:00	5.0
+== static Throttles
+2027-01-02T18:55:00+09:00	5184.0
+2027-01-02T18:56:00+09:00	12585.0
+2027-01-02T18:57:00+09:00	12121.0
+2027-01-02T18:58:00+09:00	3445.0
+== static Invocations
+2027-01-02T18:55:00+09:00	3016.0
+2027-01-02T18:56:00+09:00	7493.0
+2027-01-02T18:57:00+09:00	7378.0
+2027-01-02T18:58:00+09:00	2197.0
+
+[2027-01-02 18:58:52] $ aws cloudwatch get-metric-statistics --namespace AWS/AuroraDSQL(接続を開いた回数の合計と、クラスタの接続数の最大。1 分ごと)
+== DbConnectCallCount
+2027-01-02T18:55:00+09:00	2.0
+2027-01-02T18:56:00+09:00	2.0
+2027-01-02T18:58:00+09:00	1.0
+== ClusterConnectionCount
+2027-01-02T18:54:00+09:00	2.0
+2027-01-02T18:55:00+09:00	2.0
+2027-01-02T18:56:00+09:00	6.0
+2027-01-02T18:57:00+09:00	6.0
+2027-01-02T18:58:00+09:00	7.0
+
+[2027-01-02 18:58:55] $ aws cloudwatch describe-alarm-history(実際の負荷で鳴った 3 本)
+2027-01-02T18:56:34.289000+09:00	obs-sec-jp-api-concurrency	Alarm updated from OK to ALARM
+2027-01-02T18:56:49.752000+09:00	obs-sec-jp-api-throttles	Alarm updated from OK to ALARM
+2027-01-02T18:56:30.943000+09:00	obs-sec-jp-static-throttles	Alarm updated from OK to ALARM
+
+[2027-01-02 19:01:17] $ Slack のスレッドの最後の投稿(static-throttles。画面の文字を読んだもの)
+Amazon Q ¦ アプリ  4分前 ¦  CloudWatch Alarm | obs-sec-jp-static-throttles | ap-northeast-1 | Account: <ACCOUNT_ID> ¦ Threshold Crossed: 1 datapoint [3327.0 (02/01/27 09:51:00)] was greater than the threshold (0.0). ¦ Show error logs ¦ Show logs ¦ ⋮ ¦ Namespace ¦ A
+
+[2027-01-02 19:01:17] $ Slack のスレッドの最後の投稿(api-throttles。画面の文字を読んだもの)
+Amazon Q ¦ アプリ  4分前 ¦  CloudWatch Alarm | obs-sec-jp-api-throttles | ap-northeast-1 | Account: <ACCOUNT_ID> ¦ Threshold Crossed: 1 datapoint [5531.0 (02/01/27 09:51:00)] was greater than the threshold (0.0). ¦ Show error logs ¦ Show logs ¦ ⋮ ¦ Namespace ¦ AWS/
+
+# [2027-01-02 19:01:44] 枠が埋まっているあいだの 10 回のうち 5 回は 500。静的配信の Lambda の Errors は 0 なので、関数の失敗ではない。スロットルされた呼び出しを API Gateway が 500 で返したと考えられる(アクセスログがないので、直接は確かめていない)
+
+[2027-01-02 19:02:00] $ aws cloudwatch get-metric-statistics(枠が埋まっているあいだの 500 の出どころ。API Gateway の 5XXError と、静的配信の Lambda の Errors。1 分ごとの合計)
+== API Gateway 5XXError
+2027-01-02T18:56:00+09:00	1.0
+2027-01-02T18:57:00+09:00	4.0
+== Lambda static Errors
+2027-01-02T18:55:00+09:00	0.0
+2027-01-02T18:56:00+09:00	0.0
+2027-01-02T18:57:00+09:00	0.0
+2027-01-02T18:58:00+09:00	0.0
 
 ## R13: 配信するファイルの大きさ
 

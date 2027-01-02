@@ -3,10 +3,12 @@ package auth
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"example.com/orders-api/internal/user"
@@ -140,6 +142,49 @@ func TestMiddlewareMatchesEscapedPath(t *testing.T) {
 	// Assert
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("403 のはず: got %d", rec.Code)
+	}
+}
+
+// 未登録の 403 だけにコードを付ける。画面は、WAF の 403 やロール不足と区別して案内する。
+func TestMiddlewareMarksOnlyUnregisteredUser(t *testing.T) {
+	store := fakeStore{users: map[string]user.User{
+		"viewer@example.com": {Email: "viewer@example.com", Role: user.RoleViewer},
+	}}
+	cases := []struct {
+		name     string
+		email    string
+		method   string
+		path     string
+		wantCode bool
+	}{
+		{"未登録", "stranger@example.com", http.MethodGet, "/api/me", true},
+		{"ロール不足", "viewer@example.com", http.MethodPost, "/api/orders", false},
+		{"表にないルート", "stranger@example.com", http.MethodGet, "/api/unknown", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := Middleware(store, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				t.Fatal("ハンドラを呼んではいけない")
+			}))
+			rec := httptest.NewRecorder()
+
+			// Act
+			h.ServeHTTP(rec, verified(httptest.NewRequest(tc.method, tc.path, nil), tc.email))
+
+			// Assert
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("403 のはず: got %d", rec.Code)
+			}
+			var body struct{ Code string }
+			_ = json.Unmarshal(rec.Body.Bytes(), &body)
+			if got := body.Code == CodeUserNotRegistered; got != tc.wantCode {
+				t.Fatalf("コードの有無が違う: got %q, want %v", body.Code, tc.wantCode)
+			}
+			if isJSON := strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json"); isJSON != tc.wantCode {
+				t.Fatalf("Content-Type が違う: %q", rec.Header().Get("Content-Type"))
+			}
+		})
 	}
 }
 

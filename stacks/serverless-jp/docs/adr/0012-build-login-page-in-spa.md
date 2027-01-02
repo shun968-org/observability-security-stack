@@ -47,9 +47,9 @@ API の認証には Cognito のユーザープールを使う(ADR-0009)。ログ
 - us-east-1 の証明書と CloudFront が要らないままになる。通信先は R1 と R11 で確かめる。
 - 利用者は、管理者が Cognito と DB の両方に登録する。手順は [terraform/README.md](../../terraform/README.md) にある。
 - **パスワードを忘れたときは、管理者が再設定する。** 利用者が自分で再設定する画面はない。必要になったら、確認メールの送信元も含めて決める。
-- **多要素認証(MFA)は設定しない。** 短期間の検証が目的だからである。本番で使うなら、TOTP の登録と入力の画面を足して必須にする。
+- **多要素認証(MFA)は設定しない。** 短期間の検証が目的で、利用者は管理者が作る数人に限り、扱うのは検証用のデータだからである。パスワードが漏れれば、それだけでサインインされることを受け入れる。本番で使うなら、TOTP の登録と入力の画面を足して必須にする。
 - **トークンは JavaScript から読める。** 自分のオリジンでスクリプトを実行されると盗まれる。CSP、外部スクリプトを使わないこと、1 時間の有効期限で影響を抑える。
-- **サインアウトしても、発行済みの ID トークンは期限(1 時間)まで API で通る。** オーサライザーは署名と期限を見るためである。すぐに止めるときは、DB のユーザを消す。API は呼び出しごとに DB のロールを見る。
-- **サインインは、API Gateway に付けた WAF を通らない。** ユーザープール API を直接呼ぶためである。Cognito の組み込みのクォータと、スロットリングのアラームで見張る(ADR-0008)。
+- **サインアウトしても、発行済みの ID トークンは期限(1 時間)まで API で通る。** 公式ドキュメントに "revoked tokens will still be valid if they are verified using any JWT library that verifies the signature and expiration of the token."([Ending user sessions with token revocation](https://docs.aws.amazon.com/cognito/latest/developerguide/token-revocation.html))とあり、API Gateway のオーサライザーが失効を確かめるとは書かれていないので、確かめない前提に立つ。失効まで見るには呼び出しごとに Cognito へ問い合わせる処理が要り、この検証には見合わない。期限を短くすると更新が増えるので、1 時間を受け入れる。すぐに止めるときは、DB のユーザを消す。API は呼び出しごとに DB のロールを見る。
+- **サインインは、API Gateway に付けた WAF を通らない。** ユーザープール API を直接呼ぶためである。ユーザープールにも WAF を付けられるが、固定費がもう 1 リソース分(2027-02-01 以降 約 $7.30/月)増える。サインアップは閉じてあり、利用者は数人なので、MAU の課金が膨らむこともない。このため付けない。パスワードの総当たりは WAF では止まらないことを受け入れ、Cognito の組み込みのクォータと、スロットリングのアラームで見張る(ADR-0008)。
 - SDK のバージョン 10 は 2026-12 に出た作り直しである。サインインの流れは、単体テストで送信内容とエラーの変換までを、R9 と R14 で本物のユーザープールとのやり取りを確かめる。
 - メールアドレスは API がユーザを見分ける鍵なので、利用者自身には書き換えさせない。アプリクライアントの書き込み属性から `email` を外す。省略すると "the app client has write access to all standard and custom attributes."([公式ドキュメント](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-attributes.html))になるためである。

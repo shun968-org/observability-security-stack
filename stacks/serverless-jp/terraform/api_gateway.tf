@@ -86,6 +86,19 @@ resource "aws_lambda_permission" "api_gateway" {
   source_arn    = "${aws_api_gateway_rest_api.this.execution_arn}/${local.stage_name}/${each.value}"
 }
 
+# WAF のブロックを、API が返す 403(未登録、ロール不足)と画面で見分けるためのコードを付ける。
+# 設定しないと既定の 403 になり、本文だけでは理由が分からない。文言は SPA が決める。
+# WAF_BLOCKED は examples/web/src/api/client.ts と合わせる。
+resource "aws_api_gateway_gateway_response" "waf_blocked" {
+  rest_api_id   = aws_api_gateway_rest_api.this.id
+  response_type = "WAF_FILTERED"
+  status_code   = "403"
+
+  response_templates = {
+    "application/json" = jsonencode({ code = "WAF_BLOCKED", message = "Blocked by AWS WAF" })
+  }
+}
+
 # REST API の変更はデプロイするまで反映されない。定義が変わったら作り直す。
 resource "aws_api_gateway_deployment" "this" {
   rest_api_id = aws_api_gateway_rest_api.this.id
@@ -97,6 +110,7 @@ resource "aws_api_gateway_deployment" "this" {
       aws_api_gateway_authorizer.cognito,
       aws_api_gateway_method.this,
       aws_api_gateway_integration.this,
+      aws_api_gateway_gateway_response.waf_blocked,
     ]))
   }
 

@@ -5,6 +5,7 @@ import {
   NetworkError,
   REQUEST_TIMEOUT_MS,
   TimeoutError,
+  WAF_BLOCKED_MESSAGE,
   errorMessage,
   request,
   setTokenProvider,
@@ -39,6 +40,25 @@ describe('api クライアント', () => {
     await expect(promise).rejects.toMatchObject({
       status: 403,
       message: '権限がありません',
+    });
+  });
+
+  it('WAF がブロックした 403 は、専用のメッセージとコードにする', async () => {
+    // Arrange: 業務の API でも、API のロール不足と区別する。
+    server.use(
+      http.get('/api/orders', () =>
+        HttpResponse.json({ code: 'WAF_BLOCKED', message: 'Blocked by AWS WAF' }, { status: 403 }),
+      ),
+    );
+
+    // Act
+    const promise = request('/orders');
+
+    // Assert
+    await expect(promise).rejects.toMatchObject({
+      status: 403,
+      code: 'WAF_BLOCKED',
+      message: WAF_BLOCKED_MESSAGE,
     });
   });
 
@@ -202,6 +222,7 @@ describe('api クライアント', () => {
 
     // Assert
     expect(state).toEqual({
+      code: null,
       status: 401,
       message: 'セッションが切れました。再ログインしてください',
     });

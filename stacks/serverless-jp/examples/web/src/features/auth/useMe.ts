@@ -11,7 +11,7 @@ export interface UseMeResult {
 
 // 初回・再試行で取得し、別タブから戻ったとき(window の focus)も取り直す。
 // ロールが変わっていれば、タブの表示や権限のない操作をすぐ追従させる。
-// 権限がなくなっていた(403)ときは、古い me を残さずエラーにする。
+// 登録が消えていた(403)ときなど、取得に失敗したら古い me を残さずエラーにする。
 export function useMe(): UseMeResult {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<ErrorState | null>(null);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { SESSION_EXPIRED_MESSAGE } from './api/client';
+import { CODE_USER_NOT_REGISTERED, SESSION_EXPIRED_MESSAGE } from './api/client';
 import { ErrorNotice } from './components/ErrorNotice';
 import { Header } from './components/Header';
 import { ReloginContext } from './components/ReloginContext';
@@ -155,9 +155,10 @@ function Workspace({ onSignOut }: { onSignOut: () => void }) {
   }
 
   if (error) {
-    // 403 は未登録のアカウント。管理者に登録を依頼するよう案内する。
+    // 未登録のアカウントには、管理者に登録を依頼するよう案内する。
+    // WAF や API Gateway も 403 を返すので、ステータスではなく API が付けるコードで見分ける。
     const message =
-      error.status === 403
+      error.code === CODE_USER_NOT_REGISTERED
         ? 'このアカウントはまだ登録されていません。管理者に登録を依頼してください'
         : error.message;
     return (
@@ -168,7 +169,7 @@ function Workspace({ onSignOut }: { onSignOut: () => void }) {
         <main id="main" className="app-main">
           <h1>注文・ユーザ管理</h1>
           <h2 tabIndex={-1}>読み込みに失敗しました</h2>
-          <ErrorNotice error={{ status: error.status, message }} />
+          <ErrorNotice error={{ ...error, message }} />
           <div className="error-actions">
             <button
               type="button"

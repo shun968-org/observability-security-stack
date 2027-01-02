@@ -61,7 +61,7 @@ ecs 構成の 4 つのうち、次の 3 つは serverless-jp 構成でも守る�
 | API の入口 | Amazon API Gateway(REST API、東京、リージョナル)+ Cognito ユーザープールオーサライザー | 独自ドメインと ACM 東京が使える。静的配信・認証・スロットリングを入口に集約でき、リージョナル AWS WAF を関連付けられる。[ADR-0009](adr/0009-use-rest-api-and-regional-waf.md) |
 | ログイン画面 | SPA に自作し、東京の Cognito を SRP で直接呼ぶ | Cognito のホストされた画面は、独自ドメインが CloudFront を通る。[ADR-0012](adr/0012-build-login-page-in-spa.md) |
 | WAF | 付ける(リージョナル AWS WAF)。レートベース(1 IP あたり 5 分で 200 回)、マネージドルール(CommonRuleSet、Amazon IP reputation、Anonymous IP、Bot Control common)、Allow/Deny の IP セット、動的 IP 拒否リスト、Block のみのログ | HTTP API には付けられず、`429` の課金有無も不明で費用上限を固めないため、REST API に替えて WAF を付ける。IP 拒否とボット対策を要件にできる。[ADR-0009](adr/0009-use-rest-api-and-regional-waf.md)、[ADR-0010](adr/0010-dynamic-ip-deny-list.md) |
-| 費用の上限 | WAF のルールと IP 拒否、ルート単位スロットリング(静的 5 rps・burst 20 / API 5 rps・burst 10)、Lambda の予約同時実行(各 5)、Cognito のサインアップ制限、CloudWatch アラーム 10 本、AWS Budgets(月 $50・日 $5) | 悪用時の費用を抑える。WAF のレートベースで 1 IP からの集中を入口で止め、動的 IP 拒否で継続的な超過を 24 時間止める。データ転送量には完全な上限がないことを明記する。[ADR-0008](adr/0008-abuse-and-cost-guardrails.md)、[ADR-0009](adr/0009-use-rest-api-and-regional-waf.md)、[ADR-0010](adr/0010-dynamic-ip-deny-list.md) |
+| 費用の上限 | WAF のルールと IP 拒否、ルート単位スロットリング(静的 5 rps・burst 20 / API 5 rps・burst 10)、Lambda の予約同時実行(各 5)、Cognito のサインアップ制限、CloudWatch アラーム 13 本、AWS Budgets(月 $50・日 $5) | 悪用時の費用を抑える。WAF のレートベースで 1 IP からの集中を入口で止め、動的 IP 拒否で継続的な超過を 24 時間止める。データ転送量には完全な上限がないことを明記する。[ADR-0008](adr/0008-abuse-and-cost-guardrails.md)、[ADR-0009](adr/0009-use-rest-api-and-regional-waf.md)、[ADR-0010](adr/0010-dynamic-ip-deny-list.md) |
 | API | AWS Lambda | VPC が要らない。使った分だけ。[ADR-0001](adr/0001-use-lambda-and-dsql.md) |
 | データベース | Amazon Aurora DSQL(パブリックエンドポイント、東京) | 時間課金がない。IAM のトークンだけで認証し、Secrets Manager が要らない。[ADR-0001](adr/0001-use-lambda-and-dsql.md) |
 | 計測(アプリ側) | OpenTelemetry SDK | 送り先に依存しない標準(基準 1) |
@@ -92,9 +92,11 @@ S3 は Block Public Access を 4 つとも有効にし、バケットポリシ�
 TLS の終端は API Gateway で東京リージョンに行われ、経路と処理の場所は国内で完結する。
 VPC エンドポイントも NAT Gateway もセキュリティグループも、us-east-1 の証明書も要らない。
 利用者は SPA のログイン画面から東京の Cognito に SRP でサインインし、ID トークンを付けて API を呼ぶ(ADR-0012)。
+MFA を付けないこと、サインインが WAF を通らないこと、サインアウト後も ID トークンが最長 1 時間使えることは、受け入れた制約である。理由は ADR-0012 の「結果」にある。
+API が返す 403 と WAF の 403 は、本文のコードで見分ける。画面は、未登録のときだけ管理者への登録の依頼を案内する。
 
 フロントエンドと API は同じ API Gateway のオリジンなので、CORS は要らない(ADR-0006)。
-WAF のレートベースルールと IP 拒否リスト、ルート単位のスロットリング、Lambda の予約同時実行、Cognito のサインアップ制限、CloudWatch アラーム 10 本、AWS Budgets で費用の上限を作る(ADR-0008、ADR-0009、ADR-0010)。
+WAF のレートベースルールと IP 拒否リスト、ルート単位のスロットリング、Lambda の予約同時実行、Cognito のサインアップ制限、CloudWatch アラーム 13 本、AWS Budgets で費用の上限を作る(ADR-0008、ADR-0009、ADR-0010)。
 
 ## ページ一覧
 
@@ -141,7 +143,7 @@ WAF のレートベースルールと IP 拒否リスト、ルート単位のス
 | 2 | S3 を非公開(Block Public Access 全有効)で作り、SPA を置く | R1、R2、R11 |
 | 3 | API Gateway の REST API を `endpointConfiguration.types = REGIONAL` で作り、静的配信の Lambda(`GET /`・`GET /{proxy+}`)と API の Lambda(`ANY /api/{proxy+}`)を Lambda プロキシ統合でつなぐ。Cognito はセルフサインアップを無効にして、`COGNITO_USER_POOLS` オーサライザーを API に付ける。リージョナルカスタムドメイン(ACM 東京)を設定する | R1、R2、R8、R9、R10、R11、R14 |
 | 4 | リージョナル WAF の Web ACL(東京、スコープ `REGIONAL`)を作り、Allow IP セット、Deny IP セット、レートベースルール(300 秒・200 回)、マネージドルール(CommonRuleSet、Amazon IP reputation、Anonymous IP)、Bot Control common を優先度順に置く。最初は Count で誤検知を確かめてから Block に切り替える。REST API のステージに関連付ける。WAF ログを Block のみ・保持 7 日・`Authorization` と Cookie を伏せて出力する | R8、R16、R18 |
-| 5 | ステージ既定とルート単位のスロットリング(静的 5 rps・burst 20、API 5 rps・burst 10)、Lambda の予約同時実行(各 5)、CloudWatch アラーム 10 本、AWS Budgets(月 $50・日 $5)を設定する | R12、R15 |
+| 5 | ステージ既定とルート単位のスロットリング(静的 5 rps・burst 20、API 5 rps・burst 10)、Lambda の予約同時実行(各 5)、CloudWatch アラーム 13 本、AWS Budgets(月 $50・日 $5)を設定する | R12、R15 |
 | 6 | 動的 IP 拒否リスト(DynamoDB の TTL、`record-blocked` と `sync-ipset` の Lambda、EventBridge の 5 分ごとのルール、CloudWatch Logs のサブスクリプションフィルタ)を作る | R17 |
 | 7 | OpenTelemetry で計測し、ADOT の Lambda レイヤーから X-Ray へ送る | R4 |
 | 8 | AMP と AMG を作り、メトリクスと画面を足す | R4 |

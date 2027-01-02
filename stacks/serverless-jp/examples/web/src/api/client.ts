@@ -24,6 +24,8 @@ export interface Me {
 export interface ErrorState {
   status: number | null;
   message: string;
+  // 応答の本文にあったエラーのコード。403 の理由を見分けるのに使う。
+  code?: string | null;
 }
 
 // 応答を待つ上限(ミリ秒)。これを超えたらタイムアウトとして扱う。
@@ -33,16 +35,26 @@ export const SESSION_EXPIRED_MESSAGE = 'セッションが切れました。再�
 export const TIMEOUT_MESSAGE = '応答がありません。再試行してください';
 export const NETWORK_ERROR_MESSAGE =
   'ネットワークに接続できません。接続を確認して再試行してください';
+export const WAF_BLOCKED_MESSAGE =
+  'セキュリティの設定により、アクセスがブロックされました。時間をおいて再試行し、続く場合は管理者に連絡してください';
 export const SERVER_ERROR_MESSAGE = 'サーバーでエラーが発生しました';
+
+// 403 の理由を見分けるコード。403 は API だけでなく WAF や API Gateway も返す。
+// API が返す(examples/otel-go/internal/auth)。ログインはできたが DB に登録がない。
+export const CODE_USER_NOT_REGISTERED = 'USER_NOT_REGISTERED';
+// API Gateway が WAF_FILTERED のゲートウェイレスポンスで返す(terraform/api_gateway.tf)。
+export const CODE_WAF_BLOCKED = 'WAF_BLOCKED';
 
 // HTTP ステータスとメッセージを持つ API のエラー。
 export class ApiError extends Error {
   readonly status: number;
+  readonly code: string | null;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code: string | null = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -80,22 +92,27 @@ function defaultMessage(status: number): string {
   }
 }
 
-// エラー応答の本文から message を取り出す。
+// エラー応答を ApiError にする。本文に message と code があれば使う。
 // Content-Type が JSON でない本文(途中の機器が返す HTML ページなど)は表示せず汎用メッセージにする。
-async function readErrorMessage(response: Response): Promise<string> {
+async function readError(response: Response): Promise<ApiError> {
   const contentType = response.headers.get('content-type') ?? '';
   if (!contentType.includes('application/json')) {
-    return defaultMessage(response.status);
+    return new ApiError(response.status, defaultMessage(response.status));
   }
+  let message = defaultMessage(response.status);
+  let code: string | null = null;
   try {
-    const body = (await response.json()) as { message?: unknown };
+    const body = (await response.json()) as { message?: unknown; code?: unknown };
     if (typeof body.message === 'string' && body.message) {
-      return body.message;
+      message = body.message;
+    }
+    if (typeof body.code === 'string') {
+      code = body.code;
     }
   } catch {
     // JSON として読めなければ既定のメッセージにする。
   }
-  return defaultMessage(response.status);
+  return new ApiError(response.status, code === CODE_WAF_BLOCKED ? WAF_BLOCKED_MESSAGE : message, code);
 }
 
 // ID トークンを返す関数。サインインしていなければ null を返す。main.tsx が設定する。
@@ -148,7 +165,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     clearTimeout(timer);
   }
   if (!response.ok) {
-    throw new ApiError(response.status, await readErrorMessage(response));
+    throw await readError(response);
   }
   if (response.status === 204) {
     return undefined as T;
@@ -178,5 +195,6 @@ export function toErrorState(error: unknown): ErrorState {
   return {
     status: error instanceof ApiError ? error.status : null,
     message: errorMessage(error),
+    code: error instanceof ApiError ? error.code : null,
   };
 }

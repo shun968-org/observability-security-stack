@@ -359,7 +359,10 @@ describe('App', () => {
     server.use(
       http.get('/api/me', () =>
         deleted
-          ? HttpResponse.json({ message: '権限がありません' }, { status: 403 })
+          ? HttpResponse.json(
+              { code: 'USER_NOT_REGISTERED', message: 'このアカウントは登録されていません' },
+              { status: 403 },
+            )
           : HttpResponse.json({ email: 'admin@example.com', role: 'admin', groups: [] }),
       ),
       http.get('/api/orders', () => HttpResponse.json({ orders: [] })),
@@ -380,11 +383,14 @@ describe('App', () => {
     expect(screen.queryByRole('tab', { name: '注文' })).not.toBeInTheDocument();
   });
 
-  it('/api/me が 403 のときは未登録である旨を表示する', async () => {
+  it('/api/me が未登録の 403 を返したときは、未登録である旨を表示する', async () => {
     // Arrange
     server.use(
       http.get('/api/me', () =>
-        HttpResponse.json({ message: '権限がありません' }, { status: 403 }),
+        HttpResponse.json(
+              { code: 'USER_NOT_REGISTERED', message: 'このアカウントは登録されていません' },
+              { status: 403 },
+            ),
       ),
     );
 
@@ -395,6 +401,32 @@ describe('App', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'このアカウントはまだ登録されていません。管理者に登録を依頼してください',
     );
+  });
+
+  it.each([
+    {
+      name: 'WAF がブロックした 403',
+      body: { code: 'WAF_BLOCKED', message: 'Blocked by AWS WAF' },
+      expected:
+        'セキュリティの設定により、アクセスがブロックされました。時間をおいて再試行し、続く場合は管理者に連絡してください',
+    },
+    {
+      name: 'コードのない 403',
+      body: { message: '権限がありません' },
+      expected: '権限がありません',
+    },
+  ])('/api/me が$nameのときは、未登録と表示しない', async ({ body, expected }) => {
+    // Arrange
+    server.use(http.get('/api/me', () => HttpResponse.json(body, { status: 403 })));
+
+    // Act
+    render(<App session={fakeSession()} />);
+
+    // Assert
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(expected);
+    expect(alert).not.toHaveTextContent('登録されていません');
+    expect(screen.getByRole('button', { name: '再試行' })).toBeInTheDocument();
   });
 
   it('サインインしていなければログイン画面を出し、API を呼ばない', async () => {

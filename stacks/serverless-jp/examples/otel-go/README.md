@@ -29,7 +29,7 @@ serverless-jp 構成の Go のアプリです。すべて VPC の外の Lambda(�
 
 - API Gateway の Cognito オーサライザーが `Authorization` ヘッダの ID トークンを検証し、通ったリクエストだけが Lambda に届く。
 - Lambda は、イベントの `requestContext.authorizer.claims` からユーザを決める。`token_use` が `id` で、`email_verified` が真のときだけ認める。**HTTP のヘッダからは決めない**(serverless 構成の検証用の `X-User-Email` は受け付けない)。
-- ロールは DB の `app.users` で決める。Cognito にいても、DB に登録がなければ 403 になる。
+- ロールは DB の `app.users` で決める。Cognito にいても、DB に登録がなければ 403 になる。この 403 の本文にだけ `code: "USER_NOT_REGISTERED"` を付け、WAF の 403 と画面で見分ける。
 - 監査ログには、email の代わりに Cognito の `sub`(`actor_sub`)とルートの形(`/api/users/{email}`)を残す。
 
 | メソッド | パス | 必要ロール | 応答 |

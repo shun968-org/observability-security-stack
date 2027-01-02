@@ -130,6 +130,39 @@ run "cost_guardrails" {
   }
 }
 
+run "denylist_is_watched" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for f in ["record-blocked", "sync-ipset"] :
+      aws_cloudwatch_metric_alarm.denylist_errors[f].metric_name == "Errors" &&
+      aws_cloudwatch_metric_alarm.denylist_errors[f].dimensions.FunctionName == aws_lambda_function.this[f].function_name &&
+      aws_cloudwatch_metric_alarm.denylist_errors[f].threshold == 0 &&
+      length(aws_cloudwatch_metric_alarm.denylist_errors[f].alarm_actions) == 1
+    ])
+    error_message = "動的 IP 拒否リストの Lambda の失敗を通知する。"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.sync_ipset_stopped.treat_missing_data == "breaching"
+    error_message = "sync-ipset が起動しないとメトリクスが出ないので、データなしを異常とみなす。"
+  }
+}
+
+run "waf_block_is_distinguishable" {
+  command = plan
+
+  assert {
+    condition = (
+      aws_api_gateway_gateway_response.waf_blocked.response_type == "WAF_FILTERED" &&
+      aws_api_gateway_gateway_response.waf_blocked.status_code == "403" &&
+      jsondecode(aws_api_gateway_gateway_response.waf_blocked.response_templates["application/json"]).code == "WAF_BLOCKED"
+    )
+    error_message = "SPA が WAF の 403 を見分けるコードを返す。"
+  }
+}
+
 run "options" {
   command = plan
 

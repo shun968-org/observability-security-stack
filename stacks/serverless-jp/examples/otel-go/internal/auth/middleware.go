@@ -8,6 +8,7 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -90,6 +91,20 @@ func IdentityFromContext(ctx context.Context) (Identity, bool) {
 	return id, ok
 }
 
+// CodeUserNotRegistered は、ログインはできたが DB に登録がないことを表すエラーのコード。
+// 403 は WAF や API Gateway も返すので、画面はステータスではなくこのコードで見分ける。
+const CodeUserNotRegistered = "USER_NOT_REGISTERED"
+
+// writeNotRegistered は、未登録のユーザへの 403 を返す。
+func writeNotRegistered(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusForbidden)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"code":    CodeUserNotRegistered,
+		"message": "このアカウントは登録されていません",
+	})
+}
+
 // Middleware は、context のクレームの email で UserGetter からロールを引き、
 // ルートごとの必要ロールと比べる。結果は Debug レベルの slog でのみ出す。
 // リクエストごとの info ログは出さない(ログの量を抑える)。
@@ -113,7 +128,7 @@ func Middleware(store UserGetter, next http.Handler) http.Handler {
 		u, err := store.Get(ctx, email)
 		if errors.Is(err, user.ErrNotFound) {
 			logAuthz(ctx, subject, "", r, false, "unregistered")
-			http.Error(w, "権限がない", http.StatusForbidden)
+			writeNotRegistered(w)
 			return
 		}
 		if err != nil {

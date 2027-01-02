@@ -7,7 +7,7 @@
 
 | 構成 | ディレクトリ | 条件 | 実行基盤と入口 | DB | 費用の目安(東京) |
 | --- | --- | --- | --- | --- | --- |
-| ecs 構成 | [stacks/ecs/](stacks/ecs/README.md) | 通信の経路と処理の場所を国内に限定。実行環境は VPC のプライベートサブネット | ECS Fargate + ALB(WAF、OIDC) | RDS for PostgreSQL | 常時 月 $240 超 |
+| ecs 構成 | [stacks/ecs/](stacks/ecs/README.md) | 通信の経路と処理の場所を国内に限定。実行環境は VPC のプライベートサブネット | ECS Fargate + ALB(WAF、OIDC) | RDS for PostgreSQL | 常時 月 $341 程度 |
 | serverless-jp 構成 | [stacks/serverless-jp/](stacks/serverless-jp/README.md) | 国内限定を守る。VPC と CloudFront を使わない | API Gateway(REST API、東京)+ リージョナル WAF + Lambda | Aurora DSQL | 正常時 月 $33 程度(2027-02-01 以降の WAF 料金) |
 | serverless 構成 | [stacks/serverless/](stacks/serverless/README.md) | 国内限定を外す。VPC を使わない | CloudFront(定額 Pro)+ WAF + Lambda(Function URL) | Aurora DSQL | 正常時 月 $35〜45 程度 |
 

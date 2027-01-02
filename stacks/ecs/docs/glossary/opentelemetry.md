@@ -319,7 +319,7 @@ service:
 
 - AMP には AWS の署名(SigV4)が要るため、`sigv4auth` 拡張を使う。
 - `sigv4auth` は、Collector の起動時に AWS の認証情報を取りにいく。取れないと Collector が起動しない。ECS では、タスクロールに AMP への書き込み(`aps:RemoteWrite`)と X-Ray への送信の権限を付ける。
-- この設定は、ADOT Collector v0.52.0 で起動できることを確かめた。手元には AWS の認証情報がないため、ダミーの認証情報を渡して起動だけを確かめた。実際の送信はまだ確かめていない。
+- この設定は、ADOT Collector v0.52.0 で起動できることを確かめた。手元には AWS の認証情報がないため、ダミーの認証情報を渡して起動だけを確かめた。実際の送信はまだ確かめていない。なお、ecs 構成で使う Collector の設定(`terraform/locals.tf`)では、X-Ray と AMP へ送れることを検証 V3 で確かめた([verification.md](../verification.md))。
 - 送り先を替えるときも、アプリは変えない。`exporters` を替えるだけである。
 
 ## 確かめた版
@@ -349,7 +349,7 @@ Collector は [collector-debug.yaml](../../examples/otel-go/collector-debug.yaml
    どちらにもエグゼンプラーとして同じトレース ID が付いていた。
 4. アプリのログにも、同じトレース ID が出ていた。
 
-手順は次のとおりである。
+手順は次のとおりである。上の結果を確かめたあとに API のパッケージ、パス、認証が変わったので、今のコードで動く形に直してある(パスは `/api/orders`、ユーザは `AUTH_DEV_EMAIL` で渡す)。
 
 ```bash
 cd examples/otel-go
@@ -357,14 +357,16 @@ docker network create otel-sample
 docker run -d --name otel-col --network otel-sample \
   -v "$PWD/collector-debug.yaml":/etc/col.yaml \
   public.ecr.aws/aws-observability/aws-otel-collector:v0.52.0 --config /etc/col.yaml
-docker run --rm -v "$PWD":/src -w /src -e CGO_ENABLED=0 golang:1.27 go build -o app .
+docker run --rm -v "$PWD":/src -w /src -e CGO_ENABLED=0 golang:1.27 go build -o app ./cmd/api
 docker run -d --name otel-app --network otel-sample -v "$PWD":/src -w /src \
   -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-col:4317 -e OTEL_EXPORTER_OTLP_INSECURE=true \
   -e OTEL_TRACES_SAMPLER=parentbased_traceidratio -e OTEL_TRACES_SAMPLER_ARG=1.0 \
+  -e AUTH_DEV_EMAIL=admin@example.com -e INITIAL_ADMIN_EMAIL=admin@example.com \
   golang:1.27 ./app
 docker run --rm --network otel-sample curlimages/curl -s -X POST \
   -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' \
-  http://otel-app:8080/orders
+  -d '{"item":"book"}' \
+  http://otel-app:8080/api/orders
 sleep 35   # メトリクスは 30 秒ごとに送る
 docker logs otel-col
 docker rm -f otel-app otel-col && docker network rm otel-sample && rm -f app

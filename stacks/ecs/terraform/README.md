@@ -4,10 +4,10 @@
 
 [design.md](../docs/design.md) で決めた構成を、1 つのルートモジュールで作る。
 ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプライベートサブネットに置き、
-外への通信は VPC エンドポイントだけにする(NAT Gateway は置かない)。
+外への通信は VPC エンドポイントだけにする(NAT Gateway は置かない)。例外は、ALB の公開鍵を取るプロキシ 1 台への通信である(ADR-0013)。
 
 - インターネットから届くのは ALB だけにし、セキュリティグループは許可のルールだけを対で書く。
-- タスクの外への通信を、VPC エンドポイントと S3 のゲートウェイ型エンドポイントの 443 だけに絞る。
+- タスクの外への通信を、VPC エンドポイントと S3 のゲートウェイ型エンドポイントの 443 に絞る。API のタスクだけは、ALB の公開鍵を取るプロキシへの 3128 も許可する。
 - OpenTelemetry のトレースを X-Ray、メトリクスを AMP に送り、AMG で見る。
 - GuardDuty のランタイム監視で脅威を検知し、検知結果とアラームを Slack に通知する。
 - DB のパスワードをコードに書かず、RDS と Secrets Manager に管理させる。
@@ -112,14 +112,15 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
    - プライベート用: `10.20.10.0/24`、`10.20.11.0/24`(2 つの AZ)
 5. インターネットゲートウェイを作って VPC にアタッチし、パブリック用のルートテーブルに `0.0.0.0/0` のルートを追加する。
    プライベート用のルートテーブルにはルートを追加しない。
-6. セキュリティグループを 6 つ作る(ALB、タスク、Web、DB、踏み台、VPC エンドポイント)。
+6. セキュリティグループを 7 つ作る(ALB、タスク、Web、DB、踏み台、VPC エンドポイント、ALB の公開鍵を取るプロキシ)。
    それぞれの既定のアウトバウンドを消し、次のルールを足す。
-   - ALB: インバウンド 443 を `0.0.0.0/0` から。アウトバウンド 8080 をタスクと Web のグループへ。
-   - タスク: インバウンド 8080 を ALB のグループから。アウトバウンド 443 を VPC エンドポイントのグループと S3 のプレフィックスリストへ、5432 を DB のグループへ。
-   - Web: インバウンド 8080 を ALB のグループから。アウトバウンド 443 を VPC エンドポイントのグループへ。
+   - ALB: インバウンド 443 を `0.0.0.0/0` から。アウトバウンド 8080 をタスクと Web のグループへ、443 を `0.0.0.0/0` へ(Google の OIDC 認証のため)。
+   - タスク: インバウンド 8080 を ALB のグループから。アウトバウンド 443 を VPC エンドポイントのグループと S3 のプレフィックスリストと VPC の CIDR(GuardDuty のエージェント用)へ、5432 を DB のグループへ、3128 をプロキシのグループへ。
+   - Web: インバウンド 8080 を ALB のグループから。アウトバウンド 443 を VPC エンドポイントのグループと S3 のプレフィックスリストと VPC の CIDR(GuardDuty のエージェント用)へ。
    - DB: インバウンド 5432 をタスクのグループと踏み台のグループから。
    - 踏み台: インバウンドなし。アウトバウンド 5432 を DB のグループへ、443 を VPC エンドポイントのグループへ。
    - VPC エンドポイント: インバウンド 443 をタスクと Web のグループと踏み台のグループから。
+   - ALB の公開鍵を取るプロキシ: インバウンド 3128 をタスクのグループから。アウトバウンド 443 を `0.0.0.0/0` へ。
 7. VPC コンソールの「エンドポイント」で、インターフェース型を 10 種(X-Ray、AMP、CloudWatch Logs、ECR 2 種、Secrets Manager、SES、SSM 3 種)を 2 AZ に、S3 のゲートウェイ型をプライベート用ルートテーブルに関連付けて作る。
 8. ECR で API 用と Web 用のリポジトリを作り、イメージを push する。ADOT Collector のイメージ用に、`ecr-public` のプルスルーキャッシュのルールを作る。
 9. RDS で DB サブネットグループ(プライベート用サブネット 2 つ)を作り、PostgreSQL のデータベースを作る。
@@ -127,11 +128,13 @@ ECS Fargate のタスク(Go の API と ADOT Collector のサイドカー)をプ
    認証情報の管理は「AWS Secrets Manager で管理」を選び、CloudWatch Logs への PostgreSQL ログのエクスポートを有効にする。
 10. IAM でロールを 4 つ作る。
    - ECS のタスク実行ロール(`AmazonECSTaskExecutionRolePolicy`)
-   - タスクロール(`AmazonPrometheusRemoteWriteAccess`、`AWSXRayDaemonWriteAccess`、DB のシークレットの取得)
+   - タスクロール(`AmazonPrometheusRemoteWriteAccess`、`AWSXRayDaemonWriteAccess`、DB のシークレットの取得、検証済みドメインからの `ses:SendEmail`)
    - AMG のロール(信頼されたエンティティは `grafana.amazonaws.com`。CloudWatch、X-Ray、AMP の読み取り)
    - 踏み台のロール(`AmazonSSMManagedInstanceCore`)とインスタンスプロファイル
 11. ECS でクラスタを作り、タスク定義を 2 つ作る(Fargate)。
     - API(0.5 vCPU・1 GB): コンテナは API(ポート 8080)と ADOT Collector の 2 つ。
+      ALB が付けるヘッダの署名を検証するため(ADR-0013)、先にパブリックサブネットに EC2(`t4g.nano`、パブリック IP あり、プロキシのグループ)を 1 台作り、Squid で公開鍵のホストへの CONNECT だけを許可する(設定は `oidc-proxy.tf` の `user_data`)。
+      API には環境変数 `ALB_ARN`(手順 12 で作る ALB の ARN)、`OIDC_KEYS_URL`、`OIDC_KEYS_PROXY` を渡す。`ALB_ARN` が空だと署名を検証しない。
     - Web(0.25 vCPU・0.5 GB): コンテナは Web(ポート 8080)と ADOT Collector の 2 つ。
     Collector の設定は環境変数 `AOT_CONFIG_CONTENT` で渡す。
 12. ALB を作り、ターゲットグループ 2 つ(API 用と Web 用。HTTP 8080、`target_type = ip`)と HTTPS 443 のリスナー(手順 2 の証明書)を付ける。
@@ -256,6 +259,8 @@ docker push "$(terraform output -raw web_image)"
 - **Dependabot**(`.github/dependabot.yml`)が、週 1 回、次の更新の PR を作る。
   - `examples/otel-go` の Go の依存(`go.mod`、`go.sum`)
   - `examples/otel-go` の Docker のベースイメージ(`Dockerfile`)
+  - `examples/web` の npm の依存(`package.json`、`package-lock.json`)
+  - `examples/web` の Docker のベースイメージ(`Dockerfile`)
   - `terraform` の AWS provider(`.terraform.lock.hcl`)
   - GitHub Actions のアクションのバージョン
 - **SonarQube Cloud**(旧 SonarCloud)は、public リポジトリなら無料で使える。

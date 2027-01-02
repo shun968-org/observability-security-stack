@@ -1,4 +1,4 @@
-# CloudWatch アラーム 10 本。値と目的は docs/abuse-and-cost.md の表と同じである(ADR-0008)。
+# CloudWatch アラーム 13 本。値と目的は docs/abuse-and-cost.md の表と同じである(ADR-0008)。
 
 # 1. リクエスト数。既定の 1,200 は、rate 5 rps × 300 秒の 80% に当たる。
 resource "aws_cloudwatch_metric_alarm" "api_requests" {
@@ -210,7 +210,57 @@ resource "aws_cloudwatch_metric_alarm" "waf_blocked" {
   depends_on    = [aws_sns_topic_policy.alarms]
 }
 
-# 10. 概算料金。請求のメトリクスは us-east-1 にしかなく、アカウント全体の当月の累計である。
+# 10・11. 動的 IP 拒否リストの 2 つの Lambda のエラー(例外とタイムアウト)。
+# 利用者のリクエストでは動かないので、API Gateway の 5XX には出ない(ADR-0010)。
+resource "aws_cloudwatch_metric_alarm" "denylist_errors" {
+  for_each = toset(["record-blocked", "sync-ipset"])
+
+  alarm_name        = "${local.name}-${each.key}-errors"
+  alarm_description = "動的 IP 拒否リストの Lambda(${each.key})が失敗した"
+
+  namespace   = "AWS/Lambda"
+  metric_name = "Errors"
+  dimensions = {
+    FunctionName = local.function_names[each.key]
+  }
+
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 0
+  treat_missing_data  = "notBreaching"
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+  ok_actions    = [aws_sns_topic.alarms.arn]
+  depends_on    = [aws_sns_topic_policy.alarms]
+}
+
+# 12. sync-ipset が動いていない。起動しなければ Errors も出ず、期限の切れた IP が拒否されたままになる。
+# 5 分ごとに動くので、15 分に 1 回もなければ止まっている。データがないことを異常とみなす。
+resource "aws_cloudwatch_metric_alarm" "sync_ipset_stopped" {
+  alarm_name        = "${local.name}-sync-ipset-stopped"
+  alarm_description = "動的 IP 拒否リストの同期(sync-ipset)が 15 分間動いていない"
+
+  namespace   = "AWS/Lambda"
+  metric_name = "Invocations"
+  dimensions = {
+    FunctionName = local.function_names["sync-ipset"]
+  }
+
+  statistic           = "Sum"
+  period              = 900
+  evaluation_periods  = 1
+  comparison_operator = "LessThanThreshold"
+  threshold           = 1
+  treat_missing_data  = "breaching"
+
+  alarm_actions = [aws_sns_topic.alarms.arn]
+  ok_actions    = [aws_sns_topic.alarms.arn]
+  depends_on    = [aws_sns_topic_policy.alarms]
+}
+
+# 13. 概算料金。請求のメトリクスは us-east-1 にしかなく、アカウント全体の当月の累計である。
 # 同じ月にほかの構成で使った分も含む。事前に請求アラートの有効化が要る(README)。
 resource "aws_cloudwatch_metric_alarm" "estimated_charges" {
   provider = aws.us_east_1

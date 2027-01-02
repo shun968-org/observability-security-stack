@@ -14,7 +14,7 @@
 | `denylist.tf` | 動的 IP 拒否リスト(DynamoDB、サブスクリプションフィルタ、5 分ごとのスケジュール) |
 | `dsql.tf`、`s3.tf` | Aurora DSQL のクラスタ、非公開の S3 バケット 2 つ |
 | `observability.tf` | AMP、Amazon Managed Grafana(`enable_grafana = false` で外せる) |
-| `alarms.tf`、`budgets.tf`、`sns.tf`、`chatbot.tf` | アラーム 10 本、予算 2 つ、SNS、Slack への通知 |
+| `alarms.tf`、`budgets.tf`、`sns.tf`、`chatbot.tf` | アラーム 13 本、予算 2 つ、SNS、Slack への通知 |
 | `guardduty.tf` | GuardDuty と Lambda Protection |
 
 すべて東京(`ap-northeast-1`)に作る。例外は、概算料金のアラームとその SNS トピック(us-east-1)と、Slack の設定(ap-southeast-1)である(ADR-0005、ADR-0008)。

@@ -12,7 +12,7 @@
 | フロントエンドと API のオリジン | 同じ(ALB) | 同じ(CloudFront) | 同じ(API Gateway)。CORS は要らない |
 | サイドカー | ADOT Collector と GuardDuty のエージェント | なし(レイヤーと Lambda Protection) | なし(レイヤーと Lambda Protection) |
 | 常時かかる費用 | 月 $240 を超える | 月 $25〜30 程度 | 月 $33〜37 程度(下の表) |
-| 悪用時の費用の上限 | 固定費として把握できる | CloudFront の従量 | WAF のレートベースと IP 拒否、スロットリングで約 $456/月(データ転送 100 KB・1 DPU/req 前提。完全な上限ではない) |
+| 悪用時の費用の上限 | 固定費として把握できる | CloudFront の従量 | WAF のレートベースと IP 拒否、スロットリングで約 $457/月(データ転送 100 KB・1 DPU/req 前提。完全な上限ではない) |
 | 国内限定 | 満たす | 満たさない | 満たす |
 | 独自ドメインの HTTPS | 持てる(ACM 東京) | 持てる(ACM us-east-1) | 持てる(ACM 東京。API Gateway のリージョナルカスタムドメインで両方に使える) |
 
@@ -34,7 +34,7 @@
 | AMP | 最初の 40M サンプルと 10 GB の保存が無料 | $0 | [料金ページ](https://aws.amazon.com/prometheus/pricing/)、Price List `AmazonPrometheus`(2026-10-14) |
 | AMG | Editor $9/月、Viewer $5/月 | $9 | [料金ページ](https://aws.amazon.com/grafana/pricing/)、Price List `AmazonGrafana`(2026-09-11) |
 | CloudWatch Logs | 取り込み $0.76/GB、保存 $0.033/GB・月 | 約 $0.80 | [料金ページ](https://aws.amazon.com/cloudwatch/pricing/)、Price List `AmazonCloudWatch`(2026-12-17) |
-| CloudWatch アラーム | $0.10/アラーム・月 | 約 $1.00(10 本) | 同上 |
+| CloudWatch アラーム | $0.10/アラーム・月 | 約 $1.40(13 本、14 メトリクス) | 同上 |
 | GuardDuty | CloudTrail のイベント $4.72/100 万、Lambda Protection $1.18/GB | 数ドル | [料金ページ](https://aws.amazon.com/guardduty/pricing/)、Price List `AmazonGuardDuty`(2026-12-16) |
 | 合計 | | 月 $33〜37 程度(GuardDuty の数ドルを含む) | |
 

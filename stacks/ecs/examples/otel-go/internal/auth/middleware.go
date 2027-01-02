@@ -85,7 +85,7 @@ func Middleware(store UserGetter, devEmail string, verifier *Verifier, next http
 			return
 		}
 		if err != nil {
-			slog.ErrorContext(ctx, "ユーザの取得に失敗した", "error", err)
+			slog.ErrorContext(ctx, "ユーザの取得に失敗した", append([]any{"error", err}, traceAttrs(ctx)...)...)
 			http.Error(w, "サーバーエラー", http.StatusInternalServerError)
 			return
 		}
@@ -118,9 +118,14 @@ func logAuthz(ctx context.Context, email string, role user.Role, r *http.Request
 	if reason != "" {
 		attrs = append(attrs, "reason", reason)
 	}
-	// トレースがあれば trace_id も付けて、ログとトレースを突き合わせられるようにする。
-	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
-		attrs = append(attrs, "trace_id", sc.TraceID().String())
+	slog.InfoContext(ctx, "認可の結果", append(attrs, traceAttrs(ctx)...)...)
+}
+
+// traceAttrs は、ログとトレースを突き合わせるための trace_id を返す。トレースがなければ空を返す。
+func traceAttrs(ctx context.Context) []any {
+	sc := trace.SpanContextFromContext(ctx)
+	if !sc.IsValid() {
+		return nil
 	}
-	slog.InfoContext(ctx, "認可の結果", attrs...)
+	return []any{"trace_id", sc.TraceID().String()}
 }
